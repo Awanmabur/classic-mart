@@ -28,6 +28,7 @@ export async function readablePublicCatalogueImage(publicId) {
         { $limit: 1 }, { $project: { _id: 1 } }], as: '_markets' } },
     { $match: { '_markets.0': { $exists: true } } },
     { $project: { publicId: 1, productId: 1, storeId: 1, storageKey: 1, thumbnailStorageKey: 1, status: 1,
+      checksumSha256: 1, updatedAt: 1,
       '_product._id': 1, '_product.ownerUserId': 1,
       '_product.moderation.riskLevel': 1, '_product.moderation.secondReviewRequired': 1,
       '_product.moderation.firstApprovalByUserId': 1, '_product.moderation.reviewedByUserId': 1,

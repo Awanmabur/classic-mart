@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { cleanRuntimeScripts } from '../scripts/runtime-package.js';
+import { createStorefrontCache } from '../src/services/storefront-cache.js';
 
 const read = (file) => fs.readFileSync(file, 'utf8');
 
@@ -107,12 +108,30 @@ test('development command is stable by default and watch mode is opt-in', () => 
   assert.equal(cleanRuntimeScripts['dev:watch'], 'node --watch src/server.js');
 });
 
-test('storefront cache serves recently stale catalogue immediately while one refresh runs', () => {
-  const source = read('src/services/storefront.js');
-  assert.match(source, /STALE_CACHE_TTL_MS/);
-  assert.match(source, /staleUntil/);
-  assert.match(source, /refreshStorefrontCache/);
-  assert.match(source, /current\.value[\s\S]*current\.staleUntil\s*>\s*now/);
+test('storefront cache serves recently stale catalogue immediately while one refresh runs', async () => {
+  const country = { code: 'UG', currency: 'UGX' };
+  const before = { country, products: [{ id: 'first' }] };
+  const after = { country, products: [{ id: 'updated' }] };
+  const refresh = Promise.withResolvers();
+  let now = 0;
+  let reads = 0;
+  const cache = createStorefrontCache({
+    load: () => ++reads === 1 ? before : refresh.promise,
+    ready: () => false,
+    getClient: () => null,
+    database: 'fixture',
+    build: 'fixture',
+    now: () => now,
+  });
+
+  assert.equal(await cache.get(country), before);
+  now = 30_001;
+  assert.equal(cache.get(country), before);
+  assert.equal(cache.get(country), before);
+  assert.equal(reads, 2);
+  refresh.resolve(after);
+  await refresh.promise;
+  assert.equal(cache.get(country), after);
 });
 
 test('sponsored product decoration does not execute three Mongo queries on every page hit', () => {

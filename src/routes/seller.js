@@ -287,7 +287,7 @@ router.post(
     } finally {
       await session.endSession();
     }
-    clearStorefrontCache();
+    await clearStorefrontCache();
     setFlash(request, 'success', 'Product draft and first variant created. Add media and warehouse inventory before review.');
     return response.redirect(`/seller/products/${createdProduct.publicId}`);
   }),
@@ -1358,6 +1358,7 @@ router.post(
     product.status = 'published';
     product.publishedAt = new Date();
     await product.save();
+    await clearStorefrontCache();
     await addOutboxEvent({
       type: 'catalogue.product_published',
       aggregateType: 'product',
@@ -1380,6 +1381,7 @@ router.post(
     product.status = 'archived';
     product.archivedAt = new Date();
     await product.save();
+    await clearStorefrontCache();
     await writeAudit(request, 'catalogue.product_archived', {
       targetType: 'product',
       targetPublicId: product.publicId,
@@ -1737,7 +1739,7 @@ router.post(
     } finally {
       await session.endSession();
     }
-    clearStorefrontCache();
+    await clearStorefrontCache();
     await writeAudit(request, 'catalogue.products_imported', {
       targetType: 'store',
       targetPublicId: request.store.publicId,
