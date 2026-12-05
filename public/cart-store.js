@@ -81,7 +81,6 @@
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload?.error?.message || 'Cart request failed.');
     if (payload.csrfToken) csrfToken = payload.csrfToken;
-    if (payload.cart) setProjection(payload.cart);
     return payload;
   }
 
@@ -179,5 +178,9 @@
   initialize();
   document.addEventListener('DOMContentLoaded', decorateLinks);
   window.addEventListener('classicmart:cartchange', decorateLinks);
-  window.addEventListener('pageshow', () => { refresh().catch(() => {}); decorateLinks(); });
+  window.addEventListener('pageshow', (event) => {
+    // Initialization already loads the cart. Refresh when a cached page is restored.
+    if (event.persisted) refresh().catch(() => {});
+    decorateLinks();
+  });
 })();

@@ -1,7 +1,12 @@
 <footer class="site-footer">
   <div class="container footer-grid">
     <div class="footer-about">
-      <a class="brand footer-brand" href="/"><img class="brand-logo" src="/assets/classic-mart-logo.png" alt="Classic Mart"/></a>
+      <a class="brand footer-brand" href="/">
+        <picture>
+          <source type="image/webp" srcset="<%= assetUrl('/assets/classic-mart-storefront-logo.webp') %>"/>
+          <img class="brand-logo" src="/assets/classic-mart-logo.png" alt="Classic Mart" width="1197" height="517" loading="lazy" decoding="async"/>
+        </picture>
+      </a>
       <p>Shop products from verified sellers with secure checkout and support. Sell your products, or join eligible product promotion campaigns to earn commissions on qualifying sales without holding stock.</p>
       <%- include("social-links") %>
     </div>

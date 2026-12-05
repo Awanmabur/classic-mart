@@ -27,7 +27,8 @@ for (const [rel, pattern, message] of [
 ]) forbidText(rel, pattern, message);
 
 for (const [rel, pattern, message] of [
-  ['src/routes/public.js', /publishedCmsList\(\{ prefix: 'home\.hero\.'/,'homepage heroes are not sourced from published CMS records'],
+  ['src/routes/public.js', /publishedHomeCms\(request\.country\?\.code\)/,'homepage bypasses published CMS content for the current market'],
+  ['src/services/stage9.js', /publishedHomeCms[\s\S]*key: \/\^home\\\.hero\\\.\/, type: 'hero'[\s\S]*selectPublishedCmsList\(content\?\.heroes/,'homepage heroes are not sourced from published CMS records'],
   ['src/routes/public.js', /publishedTestimonials\(request\.country\?\.code/,'homepage testimonials are not sourced from published verified-purchase reviews'],
   ['src/routes/public.js', /router\.get\('\/press'.*publishedCmsList/s,'press page is not sourced from published CMS records'],
   ['views/index.ejs', /homeHeroSlides/,'homepage does not render database CMS hero records'],

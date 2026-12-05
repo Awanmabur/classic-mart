@@ -23,6 +23,8 @@ import { applyCountryCmsApproval } from './country-admin-growth-pages.js';
 import { writeAudit } from './audit.js';
 import { scanMaintenanceBatch } from './maintenance-scan.js';
 import { hasCurrentStrongMfa } from './mfa-assurance.js';
+import { clearCountryCache } from './country.js';
+import { clearStorefrontCache } from './storefront.js';
 
 const exportDir=env.exportDir;
 
@@ -126,7 +128,7 @@ function safeFlagPayload(payload={}){
 
 export async function applyApproval(approval,decider,{request,beforeApply,dryRun=false,decisionReason=''}={}){
   if(!approval)throw new AppError('Approval request is no longer pending.',409,'APPROVAL_STATE');
-  const session=await mongoose.startSession();let result={},postCommitExportPublicId='',invalidateFeatureFlags=false;
+  const session=await mongoose.startSession();let result={},postCommitExportPublicId='',invalidateFeatureFlags=false,invalidateMarkets=false;
   const dryRunRollback=new Error('Approval preview transaction rolled back.');
   try{
     await session.withTransaction(async()=>{
@@ -147,6 +149,7 @@ export async function applyApproval(approval,decider,{request,beforeApply,dryRun
         if(freshApproval.payload.sourceDigest){const {countryPolicyDigest}=await import('./super-admin-operations.js');if(countryPolicyDigest(setting)!==freshApproval.payload.sourceDigest)throw new AppError('Country policy changed after this request.',409,'COUNTRY_POLICY_CHANGED');}
         const patch=safeCountryPatch(freshApproval.payload);patch.growth.rewardCatalogue=freshApproval.payload.rewardCatalogue??setting.growth?.rewardCatalogue??[];patch.growth.clubBenefits=freshApproval.payload.clubBenefits??setting.growth?.clubBenefits??[];const {marketRewardCatalogue}=await import('./customer-rewards.js');marketRewardCatalogue({growth:patch.growth});Object.assign(setting,patch);await setting.save({session});result={country:setting.code};
         if(typeof freshApproval.payload.policyVersion==='string'){setting.policyVersion=freshApproval.payload.policyVersion.slice(0,40);await setting.save({session});}
+        invalidateMarkets=true;
       }else if(freshApproval.type==='feature_flag'){
         const p=safeFlagPayload(freshApproval.payload);
         if(freshApproval.country&&(p.countries.length!==1||p.countries[0]!==freshApproval.country))throw new AppError('Country-scoped feature approval must target exactly its country.',403,'COUNTRY_SCOPE');
@@ -251,6 +254,7 @@ export async function applyApproval(approval,decider,{request,beforeApply,dryRun
   if(dryRun)return result;
   if(postCommitExportPublicId){const exp=await DataExport.findOne({publicId:postCommitExportPublicId});if(exp)await generateExport(exp);}
   if(invalidateFeatureFlags) clearActiveFeatureCache();
+  if(invalidateMarkets){clearCountryCache();await clearStorefrontCache();}
   return result;
 }
 
@@ -490,16 +494,38 @@ export async function platformReport(user,{country:requestedCountry=''}={}){
 }
 export async function stage9Maintenance(){return {cmsActivated:await publishScheduledCms(),campaignsQueued:await queueDueCampaigns(),exportsExpired:await expireExports()};}
 export async function revealGiftCard(publicId,user){const card=await GiftCard.findOne({publicId,...adminCountryScope(user)}).select('+codeEncrypted').lean();if(!card)throw new AppError('Gift card not found.',404,'GIFT_CARD_NOT_FOUND');return {...card,code:decryptSensitive(card.codeEncrypted)};}
+
+async function publishedCmsRevision(doc) {
+  const revision = doc.revisions.find(row => row.version === doc.activeVersion);
+  if (!revision) return null;
+  const { safeCmsData } = await import('./country-admin-growth-pages.js');
+  return { key: doc.key, type: doc.type, country: doc.country, version: revision.version,
+    title: revision.title, body: revision.body, data: safeCmsData(revision.data) };
+}
+
+async function firstPublishedCms(docs) {
+  // A scoped record with no valid active revision does not mask global copy.
+  for (const doc of docs) {
+    const published = await publishedCmsRevision(doc);
+    if (published) return published;
+  }
+  return null;
+}
+
 export async function publishedCms(key,country){
   const clean=String(key||'').toLowerCase();
   const docs=await CmsContent.find({key:clean,country:{$in:[String(country||'').toUpperCase(),'']},status:{$in:['published','scheduled']},activeVersion:{$gt:0}}).sort({country:-1}).limit(2).lean();
-  // Prefer a scoped active revision. A first scheduled publication or a stale
-  // revision reference must not conceal the already published global copy.
-  for(const doc of docs){
-    const revision=doc.revisions.find(row=>row.version===doc.activeVersion);
-    if(revision)return {key:doc.key,type:doc.type,country:doc.country,version:revision.version,title:revision.title,body:revision.body,data:(await import('./country-admin-growth-pages.js')).safeCmsData(revision.data)};
+  return firstPublishedCms(docs);
+}
+
+async function selectPublishedCmsList(docs, country, limit) {
+  const byKey = new Map();
+  for (const doc of docs) {
+    if (byKey.get(doc.key)?.country === country || !doc.activeVersion) continue;
+    const published = await publishedCmsRevision(doc);
+    if (published) byKey.set(doc.key, published);
   }
-  return null;
+  return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key)).slice(0, limit);
 }
 
 export async function publishedCmsList({prefix='',type='',country='',limit=20}={}){
@@ -509,15 +535,45 @@ export async function publishedCmsList({prefix='',type='',country='',limit=20}={
   if(type)query.type=String(type).trim().toLowerCase();
   if(cleanPrefix)query.key={$regex:`^${cleanPrefix.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`};
   query.country={$in:[cleanCountry,'']};
-  const docs=await CmsContent.find(query).sort({country:-1,key:1}).limit(Math.min(100,Math.max(1,Number(limit)||20))*2).lean();
-  const byKey=new Map();
-  for(const doc of docs){
-    const current=byKey.get(doc.key);
-    if(current&&current.country===cleanCountry)continue;
-    if(!doc.activeVersion)continue;
-    const revision=doc.revisions.find(row=>row.version===doc.activeVersion);
-    if(!revision)continue;
-    byKey.set(doc.key,{key:doc.key,type:doc.type,country:doc.country,version:revision.version,title:revision.title,body:revision.body,data:(await import('./country-admin-growth-pages.js')).safeCmsData(revision.data)});
-  }
-  return [...byKey.values()].sort((a,b)=>a.key.localeCompare(b.key)).slice(0,Math.min(100,Math.max(1,Number(limit)||20)));
+  const size = Math.min(100, Math.max(1, Number(limit) || 20));
+  const docs = await CmsContent.find(query).sort({ country: -1, key: 1 }).limit(size * 2).lean();
+  return selectPublishedCmsList(docs, cleanCountry, size);
+}
+
+const homeCmsKeys = Object.freeze({
+  cmsBanner: 'home.banner.primary',
+  cmsHomeModule: 'home.module.primary',
+  cmsCollection: 'home.collection.primary',
+});
+
+export async function publishedHomeCms(country) {
+  const market = String(country || '').toUpperCase();
+  const modules = { key: { $in: Object.values(homeCmsKeys) }, activeVersion: { $gt: 0 } };
+  const heroes = { key: /^home\.hero\./, type: 'hero' };
+  const articles = { key: /^press\.article\./, type: 'press' };
+  const limit = 6;
+  const sort = { $sort: { country: -1, key: 1 } };
+  // Keep only the active revision in the MongoDB sort and response. Unresolved
+  // rows still count toward each list's preexisting query limit.
+  const project = { $project: {
+    _id: 0, key: 1, type: 1, country: 1, activeVersion: 1,
+    revisions: { $filter: {
+      input: { $ifNull: ['$revisions', []] }, as: 'revision', limit: 1,
+      cond: { $eq: ['$$revision.version', '$activeVersion'] },
+    } },
+  } };
+  const list = scope => [{ $match: scope }, sort, { $limit: limit * 2 }];
+  const [content] = await CmsContent.aggregate([
+    { $match: { country: { $in: [market, ''] }, status: { $in: ['published', 'scheduled'] }, $or: [modules, heroes, articles] } },
+    project,
+    { $facet: { modules: [{ $match: modules }, sort], heroes: list(heroes), articles: list(articles) } },
+  ]);
+  const [modulePairs, homeHeroSlides, pressArticles] = await Promise.all([
+    Promise.all(Object.entries(homeCmsKeys).map(async ([name, key]) => [name,
+      await firstPublishedCms((content?.modules || []).filter(doc => doc.key === key)),
+    ])),
+    selectPublishedCmsList(content?.heroes || [], market, limit),
+    selectPublishedCmsList(content?.articles || [], market, limit),
+  ]);
+  return { ...Object.fromEntries(modulePairs), homeHeroSlides, pressArticles };
 }
