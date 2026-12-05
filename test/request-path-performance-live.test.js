@@ -64,26 +64,31 @@ test('public photo delivery avoids account work while fresh publication and priv
       title: 'Published image fixture', slug: 'request-' + suffix, description: 'A real source record used for publication and media request verification.', countries: ['UG'], status: 'published' });
     const bytes = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#ec6c22' } }).webp().toBuffer();
     const storageKey = `products/${store.publicId}/request-${suffix}.webp`;
+    const thumbnailStorageKey = `products/${store.publicId}/request-${suffix}-thumb.webp`;
     await putMediaObject(storageKey, bytes, { contentType: 'image/webp' });
-    const media = await ProductMedia.create({ publicId: `med_req_${suffix}`, productId: product._id, storeId: store._id, storageKey, thumbnailStorageKey: storageKey,
+    await putMediaObject(thumbnailStorageKey, bytes, { contentType: 'image/webp' });
+    const media = await ProductMedia.create({ publicId: `med_req_${suffix}`, productId: product._id, storeId: store._id, storageKey, thumbnailStorageKey,
       mimeType: 'image/webp', width: 64, height: 64, sizeBytes: bytes.length, checksumSha256: crypto.createHash('sha256').update(bytes).digest('hex'), status: 'approved' });
     const href = '/media/catalogue/' + media.publicId + '?size=thumb';
     const app = createApp(null), signed = request.agent(app);
     const login = await signed.get('/login').expect(200);
     await signed.post('/login').type('form').send({ email: shopper.email, password, _csrf: csrf(login.text) }).expect(302);
 
-    await t.test('a real signed-in browser receives identical public bytes with two publication reads and no identity/navigation/feature work', async () => {
+    await t.test('public photos check publication twice on cold reads and once on cache hits without account work', async () => {
       commands.length = 0;
       const response = await signed.get(href).expect(200);
       assert.deepEqual(response.body, bytes);
       assert.match(response.headers['cache-control'], /^public,/);
       assert.equal(response.headers['set-cookie'], undefined, 'Public image delivery must not roll or create a browser session.');
       assert.deepEqual(commands, [{ command: 'aggregate', collection: 'productmedias' }, { command: 'aggregate', collection: 'productmedias' }]);
+      commands.length = 0;
       const anonymous = await request(app).get(href).expect(200);
       assert.deepEqual(anonymous.body, bytes);
+      assert.deepEqual(commands, [{ command: 'aggregate', collection: 'productmedias' }]);
       const head = await signed.head(href).expect(200);
       assert.equal(head.text, undefined);
       assert.match(head.headers['cache-control'], /^public,/);
+      await signed.get(href).set('If-None-Match', response.headers.etag).expect(304);
     });
 
     await t.test('public photos disappear immediately when any authoritative publication source is withdrawn', async () => {
@@ -125,7 +130,7 @@ test('public photo delivery avoids account work while fresh publication and priv
         if (path.basename(String(file)) === path.basename(storageKey)) await Product.updateOne({ _id: product._id }, { $set: { status: 'suspended' } });
         return data;
       });
-      const denied = await signed.get(href).expect(404);
+      const denied = await signed.get('/media/catalogue/' + media.publicId).expect(404);
       assert.match(denied.headers['cache-control'], /no-store/);
       assert.notDeepEqual(denied.body, bytes);
       mock.mock.restore();

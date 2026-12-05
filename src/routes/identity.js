@@ -30,7 +30,6 @@ import {
   resetSchema,
   signUpSchema,
 } from '../validation/identity.js';
-import { noStore } from '../middleware/request.js';
 import { requireAuth } from '../middleware/auth.js';
 import { setFlash } from '../middleware/view.js';
 import { getCountries } from '../services/country.js';
@@ -44,7 +43,6 @@ import { acceptPlatformStaffInvitation, platformStaffInvitationPreview } from '.
 import { customerTransaction } from '../services/customer-access.js';
 
 const router = Router();
-router.use(noStore);
 
 router.get('/staff/invitations/:token',requireAuth,asyncHandler(async(request,response)=>{
   const invitation=await platformStaffInvitationPreview(request,request.params.token);

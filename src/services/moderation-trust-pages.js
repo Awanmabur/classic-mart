@@ -10,6 +10,7 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { queueModerationAlert } from './moderation-notifications.js';
 import { queueCountryAdminAlert } from './country-admin-notifications.js';
 import { sellerOperationsAccess } from './seller-operations-access.js';
+import { clearStorefrontCache } from './storefront.js';
 
 const SIZE = 25;
 const idValue = z.string().trim().min(4).max(100).regex(/^[A-Za-z0-9_-]+$/);
@@ -228,7 +229,7 @@ export async function createOwnedVerifiedReview(request, body) {
 
 export async function disputeOwnedReview(request, reviewId, reasonOrInput, { sellerWorkspace = false } = {}) {
   const id = idValue.parse(reviewId), input = z.object({ reason: z.string().trim().min(10).max(1000), version: sellerWorkspace ? versionValue : versionValue.optional() }).parse(typeof reasonOrInput === 'string' ? { reason: reasonOrInput } : reasonOrInput);
-  return transaction(async session => {
+  const disputed = await transaction(async session => {
     const sellerContext = sellerWorkspace ? await sellerOperationsAccess(request, 'support', { session, write: true }) : null;
     const actor = sellerContext?.actor || await authorizeCustomerCaseActor(request, session);
     const review = await Review.findOne({ publicId: id, status: 'published' }).session(session);
@@ -256,6 +257,8 @@ export async function disputeOwnedReview(request, reviewId, reasonOrInput, { sel
     await queueCountryAdminAlert({country:review.country,kind:'escalation',sourceType:'review',sourcePublicId:review.publicId},session);
     return review;
   });
+  await clearStorefrontCache();
+  return disputed;
 }
 
 export async function createOwnedTrustIssue(request, body) {
@@ -419,7 +422,7 @@ export async function moderationTrustAction(request, kind, recordId, body, { wor
   const id = idValue.parse(recordId), input = z.object({ action: z.enum(ACTIONS[kind]), version: requireClaim ? versionValue : versionValue.optional(),
     reason: z.string().trim().max(kind === 'reviews' ? 500 : 1000).optional(), message: z.string().trim().max(1000).optional(), enforcement: enforcementValue.default('none') }).parse(body);
   if (input.enforcement !== 'none' && (kind !== 'cases' || input.action !== 'action')) throw new AppError('Enforcement requires an actioned trust case.', 422, 'TRUST_ENFORCEMENT_STATE');
-  return transaction(async session => {
+  const result = await transaction(async session => {
     const context = await moderationAccess(request, { session, workspace }), doc = await config.Model.findOne(mongoose.trusted({ $and: [context.countryScope, { publicId: id }] })).session(session);
     if (!doc) throw new AppError('Moderation record not found.', 404, 'MODERATION_RECORD_NOT_FOUND');
     versionCheck(doc, input.version);
@@ -469,6 +472,10 @@ export async function moderationTrustAction(request, kind, recordId, body, { wor
         version: doc.__v, enforcement: input.enforcement, ...(reason ? { reason } : {}), appealReview: Boolean(doc.appealCount || doc.sellerAppealCount) } });
     return doc;
   });
+  if (input.enforcement !== 'none' || kind === 'reviews' && ['publish', 'reject'].includes(input.action)) {
+    await clearStorefrontCache();
+  }
+  return result;
 }
 
 async function sourceCountryRequest(request, kind, rawId) {

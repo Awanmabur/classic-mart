@@ -26,7 +26,7 @@ test('Stage 11 background/offline behavior cannot fabricate trusted commerce sta
   for (const prefix of ['/api/','/account','/cart','/checkout','/track-order','/payments','/ask-classic','/webhooks']) {
     assert.match(sw, new RegExp(prefix.replace(/\//g, '\\/')));
   }
-  assert.match(sw, /fetch\(request,\{cache:'no-store'\}\)/);
+  assert.match(sw, /fetch\(request,\s*\{\s*cache:\s*'no-store'\s*\}\)/);
   assert.match(sw, /caches\.match\('\/offline'\)/);
   assert.match(sw, /showNotification/);
   const maintenance = read('src/services/maintenance.js');

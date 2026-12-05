@@ -64,6 +64,21 @@ async function normaliseArtwork(image) {
     .resize(128, 128, { fit: 'contain', background: '#ffffff' }).removeAlpha().raw().toBuffer();
 }
 
+test('the storefront uses a smaller version of the approved logo', async () => {
+  const page = await request(app).get('/').expect(200);
+  const logos = [...page.text.matchAll(/<source type="image\/webp" srcset="(\/assets\/classic-mart-storefront-logo\.webp\?v=[a-f0-9]{16})"/g)];
+  assert.equal(logos.length, 2, 'the header and footer both offer the WebP logo');
+  assert.equal(logos[0][1], logos[1][1]);
+
+  const original = await read('public/assets/classic-mart-logo.png');
+  const optimized = await request(app).get(logos[0][1]).buffer(true).parse(binary).expect(200).expect('content-type', /^image\/webp/);
+  assert.ok(optimized.body.length < original.length / 5);
+  const artwork = await normaliseArtwork(optimized.body);
+  const reference = await normaliseArtwork(original);
+  const error = artwork.reduce((total, value, index) => total + Math.abs(value - reference[index]), 0) / artwork.length;
+  assert.ok(error < 2, `mean colour error ${error.toFixed(2)}`);
+});
+
 test('HTTP PNG assets have valid sizes and retain the cart and red bag from the actual homepage logo', async () => {
   const source = await sharp(await read('public/assets/classic-mart-logo.png'))
     .extract({ left: 0, top: 0, width: 476, height: 517 }).png().toBuffer();
