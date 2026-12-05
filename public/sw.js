@@ -23,6 +23,37 @@ async function immutableStaticAsset(request){
 }
 async function staleWhileRevalidate(request){const cached=await caches.match(request);const update=fetch(request,{cache:'no-cache'}).then(response=>{if(cacheableResponse(response)){const clone=response.clone();caches.open(CACHE).then(cache=>cache.put(request,clone));}return response;}).catch(()=>null);if(cached){eventually(update);return cached;}const response=await update;if(response)return response;throw new Error('Asset unavailable');}
 function eventually(promise){promise.catch(()=>{});return promise;}
-self.addEventListener('fetch',event=>{const request=event.request;if(request.method!=='GET')return;const url=new URL(request.url);if(url.origin!==self.location.origin)return;if(isPrivate(url.pathname)){event.respondWith(fetch(request,{cache:'no-store'}));return;}if(request.mode==='navigate'){event.respondWith(fetch(request,{cache:'no-store'}).catch(()=>caches.match('/offline')));return;}if(url.pathname.startsWith('/media/catalogue/')){event.respondWith(fetch(request,{cache:'no-cache'}));return;}if(fingerprintedStaticAsset(url)){event.respondWith(immutableStaticAsset(request));return;}const liveAsset=url.pathname.endsWith('.css')||url.pathname.endsWith('.js')||url.pathname==='/favicon.ico'||url.pathname==='/favicon.png';if(liveAsset||url.pathname.startsWith('/assets/')){event.respondWith(staleWhileRevalidate(request));return;}event.respondWith(fetch(request));});
+function browseNavigation(path) {
+  return path === '/' || path === '/products' || /^\/categories(?:\/[a-z0-9-]{1,100})?$/.test(path);
+}
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (request.mode === 'navigate' && browseNavigation(url.pathname)) {
+    // The server only grants an HTTP cache lifetime to signed-out browsing.
+    event.respondWith(fetch(request).catch(() => caches.match('/offline')));
+    return;
+  }
+  if (isPrivate(url.pathname)) {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
+    return;
+  }
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => caches.match('/offline')));
+    return;
+  }
+  if (url.pathname.startsWith('/media/catalogue/')) {
+    event.respondWith(fetch(request, { cache: 'no-cache' }));
+    return;
+  }
+  if (fingerprintedStaticAsset(url)) {
+    event.respondWith(immutableStaticAsset(request));
+    return;
+  }
+  const liveAsset = /\.(?:css|js)$/.test(url.pathname) || ['/favicon.ico', '/favicon.png'].includes(url.pathname);
+  event.respondWith(liveAsset || url.pathname.startsWith('/assets/') ? staleWhileRevalidate(request) : fetch(request));
+});
 self.addEventListener('push',event=>{let data={};try{data=event.data?.json()||{};}catch{data={body:event.data?.text()||'Classic Mart update'};}const title=String(data.title||'Classic Mart');const options={body:String(data.body||''),icon:'/assets/pwa-192.png',badge:'/assets/pwa-192.png',data:{url:String(data.deepLink||'/account/profile')},tag:String(data.tag||'classic-mart-update')};event.waitUntil(self.registration.showNotification(title,options));});
 self.addEventListener('notificationclick',event=>{event.notification.close();const target=event.notification.data?.url||'/account/profile';event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>{for(const client of clients){if('focus'in client){client.navigate(target);return client.focus();}}return self.clients.openWindow(target);}));});

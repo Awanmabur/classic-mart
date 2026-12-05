@@ -56,7 +56,7 @@ async function transaction(work) {
   try {
     let result;
     await session.withTransaction(async () => { result = await work(session); });
-    clearStorefrontCache();
+    await clearStorefrontCache();
     return result;
   } catch (error) {
     if (error.code === 11000) throw new AppError('This store already uses that SKU, barcode or warehouse name. Choose a unique value.', 409, 'CATALOGUE_DUPLICATE');

@@ -1,11 +1,12 @@
 import mongoose from 'mongoose';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
+import { parseCookies } from '../middleware/request.js';
 import { getStorefront, publishedCategory, publishedProduct, publishedSeller, publishedSellers } from '../services/storefront.js';
 import { publicPromoter, publicPromoters } from '../services/promoters.js';
 import { AppError } from '../core/errors.js';
 import { absoluteUrl, breadcrumbSchema, canonicalUrl, collectionSchema, hasDuplicateQuery, jsonForHtml, pageSeo, plainText, productSeo, publicOrganizationSchema } from '../services/seo.js';
-import { publishedCms, publishedCmsList } from '../services/stage9.js';
+import { publishedCms, publishedCmsList, publishedHomeCms } from '../services/stage9.js';
 import { Review, User } from '../models/index.js';
 import { activeSponsoredProducts } from '../services/seller-growth.js';
 import { homeHero } from '../services/home-hero.js';
@@ -25,6 +26,23 @@ export function publicCache(response, value = 'public, max-age=10, stale-while-r
     return;
   }
   if (!response.get('Set-Cookie') && !String(response.get('Cache-Control') || '').includes('no-store')) response.set('Cache-Control', value);
+}
+
+function varyByMarket(response) {
+  response.vary('Cookie');
+  response.vary('CF-IPCountry');
+}
+
+function cacheGuestBrowsePage(request, response, available = true) {
+  varyByMarket(response);
+  if (!available || request.method !== 'GET') return;
+  const cookies = parseCookies(request.get('cookie'));
+  if (request.user || response.locals.csrfToken || response.locals.flash || response.get('Set-Cookie')
+    || Object.hasOwn(cookies, 'cm.sid') || Object.keys(request.session || {}).some(key => key !== 'cookie')) return;
+  // HTML carries a per-response CSP nonce and market-specific content. Keep
+  // this cache in the visitor's browser; share catalogue data at the origin.
+  response.set('Cache-Control', 'private, max-age=10, must-revalidate');
+  response.removeHeader('Pragma');
 }
 function setSeo(request, response, overrides = {}) {
   const seo = pageSeo(request, overrides);
@@ -120,19 +138,15 @@ router.get('/', async (request, response, next) => {
   try {
     const connected = mongoose.connection.readyState === 1;
     const emptyCatalogue = { country: request.country, products: [], categories: [], brands: [], sellers: [] };
-    const [catalogue, cmsBanner, cmsHomeModule, cmsCollection, homeHeroSlides, pressArticles, homeTestimonials] = connected
+    const [catalogue, homeCms, homeTestimonials] = connected
       ? await Promise.all([
           getStorefront(request.country).then((row) => decorateSponsored(row, request.country.code)),
-          publishedCms('home.banner.primary', request.country?.code),
-          publishedCms('home.module.primary', request.country?.code),
-          publishedCms('home.collection.primary', request.country?.code),
-          publishedCmsList({ prefix: 'home.hero.', type: 'hero', country: request.country?.code, limit: 6 }),
-          publishedCmsList({ prefix: 'press.article.', type: 'press', country: request.country?.code, limit: 6 }),
+          publishedHomeCms(request.country?.code),
           publishedTestimonials(request.country?.code, 3),
         ])
-      : [emptyCatalogue, null, null, null, [], [], []];
-    const hero = homeHero({ publishedSlides: homeHeroSlides, catalogue, country: request.country });
-    publicCache(response);
+      : [emptyCatalogue, { cmsBanner: null, cmsHomeModule: null, cmsCollection: null, homeHeroSlides: [], pressArticles: [] }, []];
+    const hero = homeHero({ publishedSlides: homeCms.homeHeroSlides, catalogue, country: request.country });
+    cacheGuestBrowsePage(request, response, connected);
     setSeo(request, response, { schema: [
       { ...publicOrganizationSchema(), '@id': absoluteUrl('/') + '#organization' },
       { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Classic Mart', url: absoluteUrl('/') },
@@ -140,7 +154,7 @@ router.get('/', async (request, response, next) => {
     return response.render('index', {
       initialStorefront: catalogue,
       initialStorefrontJson: jsonForHtml(catalogue),
-      cmsBanner, cmsHomeModule, cmsCollection, homeHeroSlides: hero.slides, homeHeroSource: hero.source, pressArticles, homeTestimonials,
+      ...homeCms, homeHeroSlides: hero.slides, homeHeroSource: hero.source, homeTestimonials,
     });
   } catch (error) { return next(error); }
 });
@@ -150,7 +164,7 @@ router.get('/press', async (request, response, next) => {
     const pressArticles = mongoose.connection.readyState === 1
       ? await publishedCmsList({ prefix: 'press.article.', type: 'press', country: request.country?.code, limit: 50 })
       : [];
-    publicCache(response, 'public, max-age=30, stale-while-revalidate=120');
+    varyByMarket(response);
     // Keep the public journal usable, but do not invite indexing an empty CMS directory.
     // The page becomes indexable automatically when a real published article appears.
     setSeo(request, response, { noindex: !pressArticles.length || hasDuplicateQuery(request), schema: [collectionSchema(request, 'Classic Mart news and buying guides', pressArticles.map(article => [article.title, '/press/' + encodeURIComponent(article.key)]))] });
@@ -168,7 +182,7 @@ router.get('/press/:key', async (request, response, next) => {
       { '@context': 'https://schema.org', '@type': 'Article', headline: article.title, description: plainText(article.body, 220), articleBody: plainText(article.body, 20000), mainEntityOfPage: canonical, url: canonical, image: image || undefined, publisher: { '@type': 'Organization', name: 'Classic Mart', url: absoluteUrl('/') } },
       breadcrumbSchema([['Home','/'],['News & guides','/press'],[article.title,request.path]], request.country?.code),
     ] });
-    publicCache(response);
+    varyByMarket(response);
     return response.render('press', { cmsContent: null, pressArticles: [article], currentArticle: article });
   } catch (error) { next(error); }
 });
@@ -176,7 +190,7 @@ router.get('/products', async (request, response, next) => {
   try {
     const catalogue = await publicCatalogue(request);
     setSeo(request, response, { schema: [collectionSchema(request, 'Marketplace products', catalogue.products.slice(0,12).map(product => [product.name, '/products/' + encodeURIComponent(product.id)]))] });
-    publicCache(response);
+    cacheGuestBrowsePage(request, response, mongoose.connection.readyState === 1);
     return response.render('products', { initialCatalogue: catalogue, initialCatalogueJson: jsonForHtml(catalogue), initialCategory: null });
   } catch (error) { next(error); }
 });
@@ -184,7 +198,7 @@ router.get('/categories', async (request, response, next) => {
   try {
     const catalogue = await publicCatalogue(request);
     setSeo(request, response, { schema: [collectionSchema(request, 'Product categories', catalogue.categories.filter(category => category.count > 0).map(category => [category.name, '/categories/' + encodeURIComponent(category.id)]))] });
-    publicCache(response);
+    cacheGuestBrowsePage(request, response, mongoose.connection.readyState === 1);
     return response.render('categories', { initialCatalogue: catalogue, initialCatalogueJson: jsonForHtml(catalogue) });
   } catch (error) { next(error); }
 });
@@ -196,7 +210,7 @@ router.get('/categories/:slug', async (request, response, next) => {
     const { category, catalogue: scoped } = result;
     const title = `${category.name} — Classic Mart${request.country?.name ? ' · ' + request.country.name : ''}`;
     setSeo(request, response, { title, description: `${category.note || category.name}. Browse published ${category.name.toLowerCase()} listings, current prices and availability from verified marketplace sellers.`, noindex: !scoped.products.length || hasDuplicateQuery(request), schema: [collectionSchema(request, category.name, scoped.products.slice(0,12).map(product => [product.name, '/products/' + encodeURIComponent(product.id)])), breadcrumbSchema([['Home','/'],['Categories','/categories'],[category.name,request.path]], request.country?.code)] });
-    publicCache(response);
+    cacheGuestBrowsePage(request, response);
     return response.render('products', { initialCatalogue: scoped, initialCatalogueJson: jsonForHtml(scoped), initialCategory: category });
   } catch (error) { next(error); }
 });
@@ -227,7 +241,7 @@ router.get('/sellers/:slug', async (request, response, next) => {
       { '@context': 'https://schema.org', '@type': 'ProfilePage', name: seller.name, url: canonicalUrl(request.path, request.country.code), mainEntity: { '@type': 'Organization', name: seller.name, description: seller.description, url: canonicalUrl(request.path, request.country.code) } },
       breadcrumbSchema([['Home','/'],['Sellers','/sellers'],[seller.name,request.path]], request.country.code),
     ] });
-    publicCache(response);
+    varyByMarket(response);
     return response.render('seller-profile', { initialProfile: seller });
   } catch (error) { next(error); }
 });
@@ -240,7 +254,7 @@ router.get('/promoters/:id', async (request, response, next) => {
     const promoter = mongoose.connection.readyState === 1 ? await publicPromoter(request.params.id, request.country) : null;
     if (!promoter) throw new AppError('Promoter not found.', 404, 'PROMOTER_NOT_FOUND');
     setSeo(request, response, { title: `${promoter.name} — Classic Mart`, description: promoter.description || `Explore active product campaigns from ${promoter.name}, a verified Classic Mart promoter.`, noindex: hasDuplicateQuery(request), image: absoluteUrl(promoter.image || '/assets/image-placeholder.svg'), imageAlt: promoter.name });
-    publicCache(response);
+    varyByMarket(response);
     return response.render('promoter-profile', { initialProfile: promoter });
   } catch (error) { next(error); }
 });
@@ -248,7 +262,7 @@ router.get('/products/:productId', async (request, response, next) => {
   try {
     const product = mongoose.connection.readyState === 1 ? await publishedProduct(request.params.productId, request.country) : null;
     if (!product) return response.status(404).render('error', { status: 404, code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
-    publicCache(response);
+    varyByMarket(response);
     const seo = productSeo(request, product);
     response.locals.seo = seo;
     const catalogue = await getStorefront(request.country).then((row) => decorateSponsored(row, request.country.code));

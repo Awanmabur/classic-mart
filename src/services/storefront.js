@@ -1,8 +1,11 @@
 import mongoose from 'mongoose';
+import { env } from '../config/env.js';
+import { getRedisClient, isRedisReady } from '../config/redis.js';
 import { publicProductImageUrl } from './product-media-url.js';
 import { createBoundedPublicDirectoryCache } from './public-directory-cache.js';
 import { assembleSellerDirectoryCards } from './seller-directory-cards.js';
 import { cursorScope, decodeCursor, pageResult } from './pagination.js';
+import { createStorefrontCache } from './storefront-cache.js';
 import {
   Brand,
   Category,
@@ -24,11 +27,15 @@ const MEDIA_FIELDS = 'publicId productId source originalName altText position cr
 const CATEGORY_FIELDS = 'publicId name slug description active restricted countries';
 const BRAND_FIELDS = 'publicId name slug status';
 const STORE_FIELDS = 'publicId ownerUserId slug name description country currency status verifiedAt';
-const CACHE_TTL_MS = 30_000;
-const STALE_CACHE_TTL_MS = 5 * 60_000;
-const cache = new Map();
 const sellerDirectoryCache = createBoundedPublicDirectoryCache({ ttlMs: 10_000, maxEntries: 48 });
-let cacheGeneration = 0;
+const currencyFractionDigits = new Map();
+const storefrontCache = createStorefrontCache({
+  load: loadStorefront,
+  ready: isRedisReady,
+  getClient: getRedisClient,
+  database: `${env.nodeEnv}:${env.mongoUri.replace(/\/\/[^/]*@/, '//').split('?')[0]}`,
+  build: env.buildSha,
+});
 
 function key(value) {
   return String(value);
@@ -91,14 +98,18 @@ async function eligibleProductCount(scope, country) {
 }
 
 function currencyDigits(currency) {
+  if (currencyFractionDigits.has(currency)) return currencyFractionDigits.get(currency);
+  let digits = 2;
   try {
-    return new Intl.NumberFormat('en', {
+    digits = new Intl.NumberFormat('en', {
       style: 'currency',
       currency,
     }).resolvedOptions().maximumFractionDigits;
   } catch {
-    return 2;
+    // Preserve the default for legacy or malformed market currency values.
   }
+  currencyFractionDigits.set(currency, digits);
+  return digits;
 }
 
 function majorUnits(value, currency) {
@@ -469,42 +480,8 @@ async function loadStorefront(country) {
   return hydrateProducts(products, country, { brandMetrics });
 }
 
-async function refreshStorefrontCache(country) {
-  const cacheKey = country.code;
-  const current = cache.get(cacheKey);
-  if (current?.promise) return current.promise;
-  const generation = cacheGeneration;
-  const promise = loadStorefront(country);
-  cache.set(cacheKey, { ...current, promise });
-  try {
-    const value = await promise;
-    if (generation === cacheGeneration) {
-      const now = Date.now();
-      cache.set(cacheKey, {
-        value,
-        expiresAt: now + CACHE_TTL_MS,
-        staleUntil: now + STALE_CACHE_TTL_MS,
-        promise: null,
-      });
-    }
-    return value;
-  } catch (error) {
-    if (current?.value) cache.set(cacheKey, { ...current, promise: null });
-    else cache.delete(cacheKey);
-    throw error;
-  }
-}
-
 export async function getStorefront(country) {
-  const cacheKey = country.code;
-  const current = cache.get(cacheKey);
-  const now = Date.now();
-  if (current?.value && current.expiresAt > now) return current.value;
-  if (current?.value && current.staleUntil > now) {
-    void refreshStorefrontCache(country).catch(() => {});
-    return current.value;
-  }
-  return refreshStorefrontCache(country);
+  return storefrontCache.get(country);
 }
 
 export async function searchStorefront(
@@ -590,9 +567,12 @@ export async function searchStorefront(
 }
 
 export function clearStorefrontCache() {
-  cacheGeneration += 1;
-  cache.clear();
   sellerDirectoryCache.clear();
+  return storefrontCache.invalidate();
+}
+
+export function clearLocalStorefrontCache() {
+  storefrontCache.clearLocal();
 }
 
 export async function publishedProductsByPublicIds(publicIds, country) {
