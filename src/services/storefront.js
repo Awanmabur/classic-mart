@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
+import { env } from '../config/env.js';
+import { getRedisClient, isRedisReady } from '../config/redis.js';
 import { publicProductImageUrl } from './product-media-url.js';
+import { createBoundedPublicDirectoryCache } from './public-directory-cache.js';
+import { assembleSellerDirectoryCards } from './seller-directory-cards.js';
 import { cursorScope, decodeCursor, pageResult } from './pagination.js';
+import { createStorefrontCache } from './storefront-cache.js';
 import {
   Brand,
   Category,
@@ -22,10 +27,15 @@ const MEDIA_FIELDS = 'publicId productId source originalName altText position cr
 const CATEGORY_FIELDS = 'publicId name slug description active restricted countries';
 const BRAND_FIELDS = 'publicId name slug status';
 const STORE_FIELDS = 'publicId ownerUserId slug name description country currency status verifiedAt';
-const CACHE_TTL_MS = 30_000;
-const STALE_CACHE_TTL_MS = 5 * 60_000;
-const cache = new Map();
-let cacheGeneration = 0;
+const sellerDirectoryCache = createBoundedPublicDirectoryCache({ ttlMs: 10_000, maxEntries: 48 });
+const currencyFractionDigits = new Map();
+const storefrontCache = createStorefrontCache({
+  load: loadStorefront,
+  ready: isRedisReady,
+  getClient: getRedisClient,
+  database: `${env.nodeEnv}:${env.mongoUri.replace(/\/\/[^/]*@/, '//').split('?')[0]}`,
+  build: env.buildSha,
+});
 
 function key(value) {
   return String(value);
@@ -88,14 +98,18 @@ async function eligibleProductCount(scope, country) {
 }
 
 function currencyDigits(currency) {
+  if (currencyFractionDigits.has(currency)) return currencyFractionDigits.get(currency);
+  let digits = 2;
   try {
-    return new Intl.NumberFormat('en', {
+    digits = new Intl.NumberFormat('en', {
       style: 'currency',
       currency,
     }).resolvedOptions().maximumFractionDigits;
   } catch {
-    return 2;
+    // Preserve the default for legacy or malformed market currency values.
   }
+  currencyFractionDigits.set(currency, digits);
+  return digits;
 }
 
 function majorUnits(value, currency) {
@@ -466,42 +480,8 @@ async function loadStorefront(country) {
   return hydrateProducts(products, country, { brandMetrics });
 }
 
-async function refreshStorefrontCache(country) {
-  const cacheKey = country.code;
-  const current = cache.get(cacheKey);
-  if (current?.promise) return current.promise;
-  const generation = cacheGeneration;
-  const promise = loadStorefront(country);
-  cache.set(cacheKey, { ...current, promise });
-  try {
-    const value = await promise;
-    if (generation === cacheGeneration) {
-      const now = Date.now();
-      cache.set(cacheKey, {
-        value,
-        expiresAt: now + CACHE_TTL_MS,
-        staleUntil: now + STALE_CACHE_TTL_MS,
-        promise: null,
-      });
-    }
-    return value;
-  } catch (error) {
-    if (current?.value) cache.set(cacheKey, { ...current, promise: null });
-    else cache.delete(cacheKey);
-    throw error;
-  }
-}
-
 export async function getStorefront(country) {
-  const cacheKey = country.code;
-  const current = cache.get(cacheKey);
-  const now = Date.now();
-  if (current?.value && current.expiresAt > now) return current.value;
-  if (current?.value && current.staleUntil > now) {
-    void refreshStorefrontCache(country).catch(() => {});
-    return current.value;
-  }
-  return refreshStorefrontCache(country);
+  return storefrontCache.get(country);
 }
 
 export async function searchStorefront(
@@ -587,8 +567,12 @@ export async function searchStorefront(
 }
 
 export function clearStorefrontCache() {
-  cacheGeneration += 1;
-  cache.clear();
+  sellerDirectoryCache.clear();
+  return storefrontCache.invalidate();
+}
+
+export function clearLocalStorefrontCache() {
+  storefrontCache.clearLocal();
 }
 
 export async function publishedProductsByPublicIds(publicIds, country) {
@@ -615,7 +599,39 @@ export async function publishedCategory(slug, country) {
   return { category: { id: category.slug, name: category.name, note: category.description || `Shop ${category.name}` }, catalogue: await hydrateProducts(products, country) };
 }
 
+export function publicSellerSampleStages(country, perStore = 8) {
+  if (!Number.isInteger(perStore) || perStore < 1 || perStore > 8) {
+    throw new RangeError('Public seller sample size must be between 1 and 8 per store.');
+  }
+  return [
+    // Apply ALL marketplace eligibility rules before sampling: restricted
+    // categories, store verification, brand approval, independent moderation
+    // and a valid active in-market priced variant.
+    ...publicEligibilityStages(country),
+    { $project: { _id: 1, storeId: 1, publishedAt: 1, '_publicCategory.name': 1 } },
+    // A global top-N would let one large store starve other verified sellers.
+    // MongoDB $topN keeps at most eight products per store in bounded memory.
+    { $group: {
+      _id: '$storeId',
+      products: { $topN: { n: perStore, sortBy: { publishedAt: -1, _id: -1 }, output: { _id: '$_id', storeId: '$storeId', publishedAt: '$publishedAt', _publicCategory: '$_publicCategory' } } },
+    } },
+    { $unwind: '$products' },
+    { $replaceRoot: { newRoot: '$products' } },
+    { $sort: { storeId: 1, publishedAt: -1, _id: -1 } },
+  ];
+}
+
 export async function publishedSellers(country, { after = '', limit = 50 } = {}) {
+  // Directory content is public and country-scoped. Personalized follow state
+  // is supplied separately by the HTTP route, never retained in this cache.
+  const pageSize = Math.min(Math.max(Number(limit) || 50, 10), 100);
+  const normalizedAfter = decodeCursor(after, { type: 'date' }) ? String(after) : '';
+  const cacheKey = JSON.stringify([country.code, country.currency, normalizedAfter, pageSize]);
+  return sellerDirectoryCache.get(cacheKey, () =>
+    loadPublishedSellers(country, { after: normalizedAfter, limit: pageSize }));
+}
+
+async function loadPublishedSellers(country, { after = '', limit = 50 } = {}) {
   const pageSize=Math.min(Math.max(Number(limit)||50,10),100),countryCode=country.code;
   const cursor=decodeCursor(after,{type:'date'});
   const common=[
@@ -632,9 +648,35 @@ export async function publishedSellers(country, { after = '', limit = 50 } = {})
   const rawPage=pageResult(stores,{field:'createdAt',direction:-1,type:'date',limit:pageSize,total});
   if(!rawPage.items.length)return {items:[],page:rawPage.page};
   const storeIds=rawPage.items.map(store=>store._id);
-  const sampleProducts=await Product.find({storeId:mongoose.trusted({$in:storeIds}),status:'published',countries:countryCode}).sort({publishedAt:-1}).limit(Math.min(800,storeIds.length*8)).lean();
-  const hydrated=await hydrateProducts(sampleProducts,country),derivedBySlug=new Map(hydrated.sellers.map(seller=>[seller.slug,seller]));
-  const items=rawPage.items.map(store=>{const derived=derivedBySlug.get(store.slug);return{id:store.publicId,slug:store.slug,name:store.name,description:store.description,country:store.country,currency:store.currency,verified:true,image:derived?.image||'/assets/product-placeholder.svg',productImages:derived?.productImages||[],productCount:Number(store.productCount||0),categories:derived?.categories||[],rating:derived?.rating||0,reviews:derived?.reviews||0,sold:derived?.sold||0,followed:false};});
+  // The directory needs a seller cover, category names and public review/sales
+  // totals—not the full catalogue's variants, warehouse stock, brand and store
+  // hydration. The eligibility pipeline still enforces every public approval,
+  // store/market scope and available selling variant before accepting a sample.
+  const sampleProducts = await Product.aggregate([
+    { $match: { storeId: { $in: storeIds }, status: 'published', countries: countryCode } },
+    ...publicSellerSampleStages(country),
+  ]).option({ maxTimeMS: 15_000 });
+  const productIds = sampleProducts.map(product => product._id);
+  const [media, reviewMetrics, salesMetrics] = productIds.length
+    ? await Promise.all([
+      ProductMedia.find({ productId: mongoose.trusted({ $in: productIds }), status: 'approved' })
+        .select('publicId productId source originalName altText position createdAt')
+        .sort({ productId: 1, position: 1, createdAt: 1 }).lean(),
+      Review.aggregate([
+        { $match: { productId: { $in: productIds }, status: 'published', verifiedPurchase: true } },
+        { $group: { _id: '$productId', reviews: { $sum: 1 }, rating: { $avg: '$rating' } } },
+      ]),
+      Order.aggregate([
+        { $match: { country: country.code, status: { $in: ['confirmed', 'paid', 'partially_refunded'] }, 'items.productId': { $in: productIds } } },
+        { $unwind: '$items' },
+        { $match: { 'items.productId': { $in: productIds } } },
+        { $group: { _id: '$items.productId', sold: { $sum: '$items.quantity' } } },
+      ]),
+    ])
+    : [[], [], []];
+  const items = assembleSellerDirectoryCards({
+    stores: rawPage.items, products: sampleProducts, media, reviewMetrics, salesMetrics,
+  });
   return {items,page:rawPage.page};
 }
 

@@ -8,7 +8,7 @@ import { readVerificationDocumentBuffer } from '../services/verification-media.j
 import { Store } from '../models/index.js';
 import { writeAudit } from '../services/audit.js';
 import { currentRequestDevice } from '../services/moderation-workspace-access.js';
-import { sendStoredMedia } from '../services/media-delivery.js';
+import { sendMediaObject, sendStoredMedia } from '../services/media-delivery.js';
 import { readableVerificationDocument } from '../services/seller-verification.js';
 import { readableSellerProductImage } from '../services/seller-products.js';
 
@@ -16,27 +16,29 @@ const router = Router();
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const productPlaceholder = path.join(projectRoot, 'public', 'assets', 'product-placeholder.svg');
 
-async function sendFirstStoredMedia(response, keys, options) {
-  for (const key of keys.filter(Boolean)) {
+export async function sendCatalogueImage(request, response, { media, isPublic }, authorize, {
+  readObject,
+  getCachedObject,
+} = {}) {
+  if (!isPublic) response.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  const preferredKey = request.query.size === 'thumb' ? media.thumbnailStorageKey : media.storageKey;
+  const options = {
+    cacheControl: isPublic ? 'public, max-age=60, must-revalidate' : 'private, no-store',
+    contentType: 'image/webp',
+  };
+  // The public router already checked publication. Only an immediately
+  // available rendition can skip checking again after asynchronous storage.
+  const cached = isPublic && getCachedObject?.(preferredKey || media.storageKey);
+  if (cached) return sendMediaObject(response, cached, options);
+
+  for (const key of new Set([preferredKey, media.storageKey].filter(Boolean))) {
     try {
-      await sendStoredMedia(response, key, options);
-      return true;
+      return await sendStoredMedia(response, key, { ...options, readObject, authorize });
     } catch (error) {
       if (!isMediaObjectNotFound(error)) throw error;
     }
   }
-  return false;
-}
 
-export async function sendCatalogueImage(request, response, { media, isPublic }, authorize) {
-  if (!isPublic) response.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-  const preferredKey = request.query.size === 'thumb' ? media.thumbnailStorageKey : media.storageKey;
-  const sent = await sendFirstStoredMedia(response, [preferredKey, media.storageKey], {
-    cacheControl: isPublic ? 'public, max-age=60, must-revalidate' : 'private, no-store',
-    contentType: 'image/webp',
-    authorize,
-  });
-  if (sent) return;
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('Content-Type', 'image/svg+xml');
   response.setHeader('X-Classic-Mart-Media-Fallback', 'missing-object');

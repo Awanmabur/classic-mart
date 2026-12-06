@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { AppError } from '../core/errors.js';
 import { Category, Brand, Product, Store, StoreMember, Review } from '../models/index.js';
 import { writeAudit } from './audit.js';
-import { clearStorefrontCache } from './storefront.js';
+import { clearLocalStorefrontCache, clearStorefrontCache } from './storefront.js';
 import { moderationReviewPipeline, moderationTrustAction } from './moderation-trust-pages.js';
 import { countryAdminAccess, fenceCountryAdminAccess, assertCountryAdminReadAccess, countryAdminPublicContext as publicContext } from './country-admin-workspace-access.js';
 
@@ -209,7 +209,7 @@ export async function actCountryAdminCategory(request, type = 'categories') {
           version: saved.__v, ...(config.kind === 'brand' ? { previousStatus: record.status, status: saved.status } : {}) } });
       result = catalogueDto(saved, config.kind);
     });
-    clearStorefrontCache();
+    await clearStorefrontCache();
     return result;
   } catch (error) {
     if (error.code === 11000) throw new AppError('Choose a unique catalogue name and slug.', 409, 'COUNTRY_ADMIN_CATALOGUE_DUPLICATE');
@@ -259,6 +259,6 @@ export async function actCountryAdminReview(request, action) {
   Object.defineProperty(scoped, 'requiredOperationalWorkspace', { value: 'admin' });
   const saved = await moderationTrustAction(scoped, 'reviews', id, { action: chosen === 'decision' ? input.decision : chosen,
     version: input.version, reason: input.reason, message: input.message }, { workspace: false, requireClaim: true });
-  clearStorefrontCache();
+  clearLocalStorefrontCache();
   return reviewDto(saved, context.actor);
 }

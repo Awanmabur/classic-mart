@@ -24,9 +24,9 @@ This production package contains no development database bootstrap, reset toolin
 10. SIEM endpoint/collector and the Stage 12 launch-evidence controls required by `node scripts/launch-check.js`.
 
 
-## DigitalOcean / Docker deployment
+## Contabo VPS deployment
 
-Classic Mart production is deployed as an immutable Docker image identified by the full reviewed Git SHA. Runtime secrets and infrastructure configuration stay outside the repository. The production host supplies the environment, persistent storage and reverse-proxy configuration; the repository does not contain a provider-specific deployment blueprint.
+Classic Mart production runs on a Contabo VPS as an immutable Docker image identified by the full reviewed Git SHA. Runtime secrets and infrastructure configuration stay outside the repository. The production host supplies the environment, persistent storage and reverse-proxy configuration; the repository does not contain a provider-specific deployment blueprint.
 
 Build from the exact certified commit and keep the image tag equal to that commit SHA. Use a no-cache production rebuild when refreshing ClamAV definitions:
 

@@ -172,6 +172,9 @@ export function createApp(redisClient) {
   // account navigation and HTML metadata for every image on a page. The router
   // falls through for private previews, which retain the full authenticated path.
   app.use(publicCatalogueMediaRoutes);
+  // Dynamic responses start private. Reviewed guest pages can opt into a
+  // short browser cache once the session and response state are known.
+  app.use(noStore);
   app.use(
     express.urlencoded({
       extended: false,
@@ -185,7 +188,6 @@ export function createApp(redisClient) {
   app.use(createSessionMiddleware(redisClient));
   app.use(csrfProtection);
   app.use(loadUser);
-  app.use((request, response, next) => request.user ? noStore(request, response, next) : next());
   app.use(enforcePrivilegedMfaEnrollment);
   app.use(countryContext);
   app.use(seoContext);

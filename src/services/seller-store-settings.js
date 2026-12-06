@@ -43,6 +43,6 @@ export async function saveSellerStoreSettings(request, section) {
       });
     });
   } finally { await session.endSession(); }
-  clearStorefrontCache();
+  await clearStorefrontCache();
   return saved;
 }

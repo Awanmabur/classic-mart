@@ -29,7 +29,7 @@ async function withTransaction(operation) {
   const session = await mongoose.startSession();
   try {
     const result = await session.withTransaction(() => operation(session));
-    clearStorefrontCache();
+    await clearStorefrontCache();
     return result;
   } finally {
     await session.endSession();
@@ -156,7 +156,7 @@ export async function createInventoryLot({storeId,warehouseId,stockItemId,varian
     const docs=await InventoryLot.create([{publicId:publicId('lot'),storeId,warehouseId,stockItemId:stock._id,variantId,batchNumber:String(batchNumber).trim().slice(0,120),serialNumbers:cleanSerials,quantity,expiresAt:expiresAt?new Date(expiresAt):null,notes:String(notes).trim().slice(0,500)}],{session});lot=docs[0];
     await addOutboxEvent({type:'inventory.lot_created',aggregateType:'inventory_lot',aggregatePublicId:lot.publicId,payload:{stockItemPublicId:stock.publicId,quantity,expiresAt:lot.expiresAt}},session);
     if(audit)await audit(lot,session);
-  });}finally{await session.endSession();}clearStorefrontCache();return lot;
+  });}finally{await session.endSession();}await clearStorefrontCache();return lot;
 }
 export async function setInventoryLotStatus({lotPublicId,storeId,status,actorUserId,reason='',expectedVersion=null,expectedLotVersion=null,audit=null,authorize=null}){
   if(!['active','quarantined','expired','depleted'].includes(status))throw new AppError('Lot status is invalid.',422,'LOT_STATUS_INVALID');
@@ -175,7 +175,7 @@ export async function setInventoryLotStatus({lotPublicId,storeId,status,actorUse
     if(before!==nextQuarantined)await InventoryMovement.create([{publicId:publicId('mov'),storeId:stock.storeId,stockItemId:stock._id,variantId:stock.variantId,warehouseId:stock.warehouseId,type:'condition',quantity:0,onHandBefore:stock.onHand,onHandAfter:stock.onHand,reservedBefore:stock.reserved,reservedAfter:stock.reserved,damagedBefore:stock.damaged,damagedAfter:stock.damaged,quarantinedBefore:before,quarantinedAfter:nextQuarantined,reason:reason||`Lot ${lot.publicId} changed to ${status}`,reference:lot.publicId,actorUserId}],{session});
     await addOutboxEvent({type:'inventory.lot_status_changed',aggregateType:'inventory_lot',aggregatePublicId:lot.publicId,payload:{status,stockItemPublicId:stock.publicId}},session);
     if(audit)await audit(lot,session);
-  });}finally{await session.endSession();}clearStorefrontCache();return lot;
+  });}finally{await session.endSession();}await clearStorefrontCache();return lot;
 }
 
 export async function reserveStock({
