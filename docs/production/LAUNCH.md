@@ -71,7 +71,7 @@ Deploy the Docker image or the production archive produced by
 `npm run release:production`; do not deploy the developer workspace. The Docker
 entrypoint runs both web and maintenance worker. From a source checkout use
 `NODE_ENV=production npm run start:production`; in the production archive use
-`NODE_ENV=production npm start`. Both must use the same configuration and build identity. Current production uses an immutable SHA-tagged Docker image on DigitalOcean; environment secrets, persistent storage and reverse-proxy configuration remain outside the repository.
+`NODE_ENV=production npm start`. Both must use the same configuration and build identity. Current production uses an immutable SHA-tagged Docker image on a Contabo VPS; environment secrets, persistent storage and reverse-proxy configuration remain outside the repository.
 
 After the first real HTTPS deployment, register the Pesapal notification:
 
