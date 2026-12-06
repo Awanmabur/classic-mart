@@ -27,7 +27,8 @@ test('shared image fallback handles both declared placeholders and existing imag
   assert.match(code, /addEventListener\(\s*'error'/);
   assert.match(code, /getAttribute\('data-fallback-src'\)/);
   assert.match(code, /image\.src = fallback/);
-  assert.match(code, /image\.dataset\.classicMartImageFallback/);
+  assert.match(code, /sources\.forEach\(\(source\) => source\.remove\(\)\)/);
+  assert.match(code, /if \(image\.src === new URL\(fallback, image\.baseURI\)\.href && !image\.hasAttribute\('srcset'\)\) return/);
   for (const view of [
     'views/index.ejs', 'views/products.ejs', 'views/categories.ejs', 'views/cart.ejs',
     'views/compare.ejs', 'views/wishlist.ejs', 'views/sellers.ejs', 'views/promoters.ejs',
