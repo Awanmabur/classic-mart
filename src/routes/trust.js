@@ -31,7 +31,6 @@ import {
   createVerifiedReview, decideReturn, disputeReview, inspectReturn, markReturnReceived, publishReview, reportTrustIssue,
   reviewRiskSignal, reviewTrustCase, submitSatisfaction, supportRequester, supportScope,
 } from '../services/trust.js';
-import { sendSupportTicketEmail } from '../services/mail.js';
 import { setFlash } from '../middleware/view.js';
 import { assertOperationalCountry, operationalCountriesFor } from '../services/authorization.js';
 import { cursorScope, cursorSort, pageResult } from '../services/pagination.js';
@@ -70,7 +69,7 @@ router.post('/support/request', publicSupportLimit, async(req,res,next)=>{
       priority:publicPriority(raw.topic),
       subject:`${raw.context === 'contact' ? 'Contact' : 'Help'}: ${raw.topic}`,
     });
-    await sendSupportTicketEmail({email:raw.email,name:raw.name,ticketId:ticket.publicId,subject:'Classic Mart support request received',message:`We received your request about ${raw.topic}. Our support team will respond through the contact details you provided.`}).catch(error=>req.log?.warn?.({error:error.message,ticketId:ticket.publicId},'Support acknowledgement email failed'));
+    // Public support submissions must not trigger automatic email to unverified recipients.
     setFlash(req,'success',`Support request ${ticket.publicId} received.`,'Your request is in the support queue and is covered by the applicable service-level target.');
     return res.redirect(raw.context === 'contact' ? '/contact' : '/help');
   }catch(error){return next(error);}
