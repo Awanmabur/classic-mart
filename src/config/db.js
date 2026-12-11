@@ -32,6 +32,7 @@ async function connectWithRetry({ autoIndex = !env.isProduction, autoCreate = au
         minPoolSize: env.isTest ? 0 : 2,
         maxIdleTimeMS: 30_000,
         serverSelectionTimeoutMS: 5_000,
+        waitQueueTimeoutMS: 5_000,
         socketTimeoutMS: 20_000,
       });
       const expectedReplicaSet = mongoUriOption(env.mongoUri, 'replicaSet');

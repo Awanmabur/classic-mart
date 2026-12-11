@@ -70,10 +70,14 @@ test('real Mongo selection/network failures before session locals return safe503
   const diagnostics = [];
   t.mock.method(logger, 'error', (...args) => diagnostics.push(args));
   const secret = 'private-database-credential';
+  class WaitQueueTimeoutError extends mongoose.mongo.MongoDriverError {
+    get name() { return 'WaitQueueTimeoutError'; }
+  }
   const originalErrors = [
     new mongoose.mongo.MongoServerSelectionError(`getaddrinfo ENOTFOUND atlas-private.mongodb.net mongodb://user:${secret}@atlas-private.mongodb.net/app`, { error: null }),
     new mongoose.mongo.MongoNetworkError(`connect ECONNREFUSED mongodb://user:${secret}@127.0.0.1:27017/app`),
     new mongoose.Error.MongooseServerSelectionError(`private topology ${secret}`),
+    new WaitQueueTimeoutError(`Timed out checking out a connection to ${secret}`),
   ];
   for (const [index, original] of originalErrors.entries()) {
     const app = express();
@@ -97,7 +101,7 @@ test('real Mongo selection/network failures before session locals return safe503
       } else assert.match(response.text, /DATABASE UNAVAILABLE/);
     }
   }
-  assert.equal(diagnostics.length, 6);
+  assert.equal(diagnostics.length, originalErrors.length * 2);
   for (const [fields] of diagnostics) {
     assert.equal(fields.statusCode, 503);
     assert.equal(fields.errorCode, 'DATABASE_UNAVAILABLE');

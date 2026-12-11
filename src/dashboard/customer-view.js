@@ -1,15 +1,14 @@
 import { CUSTOMER_ROUTES } from './customer-routes.js';
-import { customerLoyalty, customerWallet, customerCatalogue, customerCartBadge, customerUnread } from './customer-reads.js';
+import { customerLoyalty, customerWallet, customerCatalogue, customerCartBadge, customerUnread, customerAvatar } from './customer-reads.js';
 import { loadCustomerDashboardPage } from './customer-data.js';
 import { publicId } from '../core/ids.js';
-import { customerAvatarUrl } from '../services/customer-avatars.js';
 
 export async function customerView(request, page) {
   const pagePromise = loadCustomerDashboardPage(request, page);
   const [pageData, loyalty, wallet, state, cart, unread, avatarUrl] = await Promise.all([
     pagePromise, customerLoyalty(request), customerWallet(request), customerCatalogue(request),
     ['dashboard', 'cart'].includes(page) ? pagePromise.then(data => data.cart) : customerCartBadge(request),
-    customerUnread(request),customerAvatarUrl(request.user._id),
+    customerUnread(request),customerAvatar(request),
   ]);
   return {
     pageData, customerRoutes: CUSTOMER_ROUTES, walletIdempotencyKey: publicId('idem'), avatarUrl,

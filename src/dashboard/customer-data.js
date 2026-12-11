@@ -3,7 +3,7 @@ import { AppError } from '../core/errors.js';
 import { customerHistoryPage, customerHistoryWindow } from '../services/customer-history.js';
 import { listCustomerAddresses } from '../services/customer-addresses.js';
 import { customerClubSummary } from '../services/customer-club.js';
-import { customerLoyalty, customerWallet, customerCatalogue, customerUnread } from './customer-reads.js';
+import { customerLoyalty, customerWallet, customerCatalogue, customerUnread, customerAvatar } from './customer-reads.js';
 import { getCountries } from '../services/country.js';
 import { getStorefront, publishedProductsByPublicIds, publicEligibilityStages } from '../services/storefront.js';
 import { cartView, getOrCreateCart } from '../services/checkout.js';
@@ -11,7 +11,6 @@ import { supportTicketCustomerDto } from '../services/support-ticket-pages.js';
 import { customerReturnDto, customerRefundDto } from '../services/customer-case-projections.js';
 import { customerTrustCaseDto } from '../services/moderation-trust-pages.js';
 import { customerDisputeDto } from '../services/customer-dispute-pages.js';
-import { customerAvatarUrl } from '../services/customer-avatars.js';
 import { customerWalletActivity } from '../services/customer-wallet-history.js';
 import { customerRewardSummary } from '../services/customer-rewards.js';
 import { customerHistoryFocus, customerSourceMap, customerCaseSource, customerEntrySource } from '../services/customer-source-links.js';
@@ -30,13 +29,14 @@ async function cartData(request){const cart=await getOrCreateCart(request);retur
 async function loadOverview(request){
   const now=new Date();
   const monthStart=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
-  const [recentOrders,orderCount,loyalty,wallet,wishlist,cart,unread,spendRows]=await Promise.all([
+  const [recentOrders,orderCount,loyalty,wallet,wishlist,cart,unread,spendRows,market]=await Promise.all([
     Order.find({userId:request.user._id}).select('publicId status paymentState fulfillmentState totals items createdAt').sort({createdAt:-1}).limit(4).lean(),
     Order.countDocuments({userId:request.user._id}),customerLoyalty(request),customerWallet(request),wishlistData(request),cartData(request),
     customerUnread(request),
     Order.aggregate([{$match:{...activeOrderQuery(request.user._id,request.country.code,request.country.currency)}},{$group:{_id:null,total:{$sum:'$totals.totalMinor'},monthlySavings:{$sum:{$cond:[{$gte:['$createdAt',monthStart]},'$totals.discountMinor',0]}}}}]),
+    CountrySetting.findOne({code:request.country.code,active:true}).lean(),
   ]);
-  return {recentOrders,orderCount,loyalty,wallet,wishlist,cart,unread,monthlySavingsMinor:Number(spendRows[0]?.monthlySavings||0),club:customerClubSummary(loyalty,Number(spendRows[0]?.total||0),await CountrySetting.findOne({code:request.country.code,active:true}).lean())};
+  return {recentOrders,orderCount,loyalty,wallet,wishlist,cart,unread,monthlySavingsMinor:Number(spendRows[0]?.monthlySavings||0),club:customerClubSummary(loyalty,Number(spendRows[0]?.total||0),market)};
 }
 async function loadOrders(request){
   const status=request.query?.status||'all';
@@ -106,7 +106,10 @@ async function loadReturns(request){
   return {returns:returnPage.items.map(row=>customerCaseSource(row,customerReturnDto(row),sources,'return')),refunds:refundPage.items.map(row=>customerCaseSource(row,customerRefundDto(row),sources,'refund')),returnableLines,disputes:disputePage.items.map(row=>customerCaseSource(row,customerDisputeDto(row),sources,'dispute')),cases:casePage.items.map(customerTrustCaseDto),counts:{activeReturns,completedRefunds:completedRefunds[0]?.count||0},pagination:{returns:returnPage.pagination,refunds:refundPage.pagination,eligible:eligiblePage.pagination,disputes:disputePage.pagination,cases:casePage.pagination}};
 }
 async function loadSupport(request){const [ticketPage,knowledge,orderPage]=await Promise.all([customerHistoryPage(SupportTicket,{userId:request.user._id},request,'ticketsCursor',{select:'publicId userId country orderPublicId category subject status priority notes createdAt updatedAt resolvedAt reopenedAt __v'}),SupportKnowledge.find({country:request.user.country,status:'published'}).select('publicId title slug body category').sort({publishedAt:-1}).limit(12).lean(),customerHistoryPage(Order,{userId:request.user._id},request,'supportOrdersCursor',{select:'publicId createdAt'})]);return {tickets:ticketPage.items.map(supportTicketCustomerDto),knowledge,orders:orderPage.items,pagination:{tickets:ticketPage.pagination,orders:orderPage.pagination}};}
-async function loadProfile(request){return {countries:await getCountries(),avatarUrl:await customerAvatarUrl(request.user._id)};}
+async function loadProfile(request){
+  const [countries,avatarUrl]=await Promise.all([getCountries(),customerAvatar(request)]);
+  return {countries,avatarUrl};
+}
 async function loadCategories(request){const storefront=await getStorefront(request.country);return {categories:storefront.categories,featuredProducts:storefront.products.slice(0,12)};}
 async function loadCart(request){const [cart,wallet]=await Promise.all([cartData(request),customerWallet(request)]);return {cart,wallet};}
 async function loadNotifications(request){const page=await customerHistoryPage(Notification,{userId:request.user._id,$or:[{expiresAt:null},{expiresAt:{$gt:new Date()}}]},request,'notificationsCursor');return {notifications:page.items.map((row)=>({...row,href:safeHref(row.href)})),preferences:request.user.preferences?.notifications||{},pagination:page.pagination};}
