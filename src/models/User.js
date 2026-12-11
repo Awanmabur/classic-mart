@@ -184,5 +184,7 @@ const userSchema = new Schema(
 );
 
 userSchema.index({ country: 1, role: 1, status: 1 });
+userSchema.index({ createdAt: -1, _id: -1 });
+userSchema.index({ country: 1, createdAt: -1, _id: -1 });
 
 export const User = mongoose.model('User', userSchema);

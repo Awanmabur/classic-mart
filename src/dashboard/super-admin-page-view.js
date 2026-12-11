@@ -4,7 +4,8 @@ import { noStore } from '../middleware/request.js';
 import { DASHBOARD_PAGES } from './registry.js';
 import { SUPER_ADMIN_LIVE_ROUTES } from './super-admin-routes.js';
 import { liveSellerAccountHeader } from './live-account-header.js';
-import { superAdminAccess, assertSuperAdminReadAccess, superAdminPublicContext } from '../services/super-admin-access.js';
+import { superAdminAccess } from '../services/super-admin-access.js';
+import { loadSuperAdminPage } from '../services/super-admin-pages.js';
 
 export const superAdminNavigation = () => DASHBOARD_PAGES.superadmin.map(([id,label,icon,group]) => ({id,label,icon,group,href:SUPER_ADMIN_LIVE_ROUTES[id],ready:true}));
 export function superAdminPageGates() {
@@ -25,14 +26,13 @@ export function superAdminPageGates() {
       next(error);
     }}];
 }
-export async function renderSuperAdminPage(request,response,pageId,flow) {
+export async function renderSuperAdminPage(request,response,pageId) {
   const page=DASHBOARD_PAGES.superadmin.find(row=>row[0]===pageId);
   if(!page)throw new AppError('Super Admin page not found.',404,'SUPER_ADMIN_PAGE_NOT_FOUND');
-  const context=await assertSuperAdminReadAccess(request,request.superAdminContext||await superAdminAccess(request));
-  flow.context=superAdminPublicContext(context);
-  if(request.accepts(['html','json'])==='json')return response.json(flow);
-  const header=await liveSellerAccountHeader(request);
-  await assertSuperAdminReadAccess(request,context);
+  if(request.accepts(['html','json'])==='json')return response.json(await loadSuperAdminPage(request,pageId));
+  const header = await liveSellerAccountHeader(request);
+  // The loader revalidates the grant and device after all data reads and before rendering.
+  const flow = await loadSuperAdminPage(request, pageId, { deferTotals: request.query?.totals !== '1' });
   return response.render('approved-dashboard',{...header,workspace:'superadmin',initialPage:pageId,allowedWorkspaces:['superadmin'],
     customerRoutes:{...header.customerRoutes,...SUPER_ADMIN_LIVE_ROUTES,dashboard:'/super/overview',profile:'/super/settings'},
     superAdminPage:{id:pageId,label:page[1],eyebrow:page[3],title:page[4],description:page[5],kind:page[6],href:SUPER_ADMIN_LIVE_ROUTES[pageId]},

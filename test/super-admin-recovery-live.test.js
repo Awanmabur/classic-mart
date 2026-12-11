@@ -107,6 +107,66 @@ test('Super Admin uses current global grants, genuine MFA, source records and in
       await author.client.post('/account/mfa/step-up').type('form').send({_csrf:csrf(security.text),currentPassword:password,code:author.codes[0],next:'/super/settings'}).expect(303).expect('location','/super/settings');
     });
 
+    await t.test('Users renders before exact totals and authorizes scoped totals at disclosure', async scope => {
+      const [matching, suspended, foreign] = await Promise.all([
+        identity('customer'), identity('customer'), identity('customer'),
+      ]);
+      const name = 'Scoped totals fixture ' + suffix;
+      await User.updateOne({ _id: matching.user._id }, { $set: { name } });
+      await User.updateOne({ _id: suspended.user._id }, { $set: { name, status: 'suspended' } });
+      await User.updateOne({ _id: foreign.user._id }, { $set: { name, country: 'KE' } });
+      const query = '?' + new URLSearchParams({ country: 'UG', search: name, status: 'active' });
+      const url = '/super/users' + query, summary = '/super/users/summary' + query;
+      const originalAggregate = User.aggregate;
+      let groups = 0, revokeDuringSummary = false;
+      const count = scope.mock.method(User, 'countDocuments');
+      scope.mock.method(User, 'aggregate', function (pipeline, ...options) {
+        const aggregate = originalAggregate.call(this, pipeline, ...options);
+        if (pipeline.some(stage => stage.$group?._id === '$status')) {
+          groups++;
+          if (revokeDuringSummary) {
+            const run = aggregate.exec.bind(aggregate);
+            aggregate.exec = async (...args) => {
+              const result = await run(...args);
+              await PlatformGrant.updateOne({ _id: author.grant._id }, { $set: { status: 'revoked' } });
+              return result;
+            };
+          }
+        }
+        return aggregate;
+      });
+
+      const html = await author.client.get(url).set('accept', 'text/html').expect(200);
+      assert.match(html.text, /data-super-admin-totals="\/super\/users\/summary\?/);
+      assert.match(html.text, /super-admin-user-totals\.js/);
+      assert.ok(html.text.includes(matching.user.publicId));
+      assert.ok(!html.text.includes(suspended.user.publicId));
+      assert.ok(!html.text.includes(foreign.user.publicId));
+      assert.equal(count.mock.callCount(), 0);
+      assert.equal(groups, 0);
+
+      const totals = await author.client.get(summary).set('accept', 'application/json').expect(200);
+      assert.match(totals.headers['cache-control'], /no-store/);
+      assert.equal(totals.body.total, 1);
+      const json = await author.client.get(url).set('accept', 'application/json').expect(200);
+      assert.equal(json.body.page.total, totals.body.total);
+      assert.deepEqual(json.body.metrics.slice(0, 3).map(metric => metric.value),
+        [totals.body.total, totals.body.active, totals.body.attention]);
+      assert.equal(json.body.totalsHref, undefined);
+      const full = await author.client.get(url + '&totals=1').set('accept', 'text/html').expect(200);
+      assert.match(full.text, /1 on this page · 1 total/);
+      await customer.client.get(summary).set('accept', 'application/json').expect(403);
+      await author.client.get('/super/users/summary?status=missing').set('accept', 'application/json').expect(422);
+
+      revokeDuringSummary = true;
+      try {
+        const denied = await author.client.get(summary).set('accept', 'application/json').expect(403);
+        assert.equal(denied.body.total, undefined);
+      } finally {
+        await PlatformGrant.updateOne({ _id: author.grant._id }, { $set: { status: 'active' } });
+      }
+    });
+
     await t.test('complete market-scoped keysets and CSV retain source values and stop on revoked authority',async()=>{
       const createdAt=new Date('2026-01-02T03:04:05Z');
       await Category.create(Array.from({length:65},(_,index)=>({publicId:id('cat'),name:index===0?'  =SUM(1,2)':'UG category '+index,slug:'super-'+suffix+'-'+index,countries:['UG'],createdAt})));
