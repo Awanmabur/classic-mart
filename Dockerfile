@@ -14,7 +14,9 @@ FROM node:24-bookworm-slim
 # Runtime entry points invoke Node directly. Keep npm's build tooling and its
 # bundled dependencies in the installation stage, outside the runtime filesystem.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# Apply current Debian fixes to packages inherited from the Node base image.
 RUN apt-get update \
+  && apt-get upgrade -y \
   && apt-get install -y --no-install-recommends clamav clamav-freshclam ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 ARG BUILD_SHA=
