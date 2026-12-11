@@ -21,6 +21,7 @@
       : isProduct ? '/assets/product-placeholder.svg' : '/assets/image-placeholder.svg';
     if (image.src === new URL(fallback, image.baseURI).href && !image.hasAttribute('srcset')) return;
     image.removeAttribute('srcset');
+    image.dataset.classicMartImageFallback = 'true';
     image.src = fallback;
   }
 
