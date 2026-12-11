@@ -28,7 +28,7 @@ test('homepage hero uses real published CMS or available catalogue records and w
     assert.match(new URL(uri).pathname, /test|verification/i);
     const suffix = crypto.randomBytes(8).toString('hex');
     let server, browser;
-    await mongoose.connect(uri, { dbName: 'classicmart_home_hero_test_' + suffix });
+    await mongoose.connect(uri, { dbName: 'classicmart_home_hero_test_' + suffix, monitorCommands: true });
     try {
       const models = await import('../src/models/index.js');
       const { CountrySetting, User, Store, Warehouse, Category, Product, ProductVariant, ProductMedia, StockItem, CmsContent } = models;
@@ -201,7 +201,7 @@ test('homepage hero uses real published CMS or available catalogue records and w
         }
       });
 
-      await t.test('only active public revisions appear and the current market overrides an equal global key', async () => {
+      await t.test('one homepage CMS query resolves only active public revisions and prefers the current market', async () => {
         const revision = (title, version = 1) => ({ version, title, body: 'Actual published editorial content.',
           data: { category: 'electronics', action: 'Read current electronics' }, reason: 'Owned publication read fixture', createdByUserId: owner._id });
         const shared = 'home.hero.shared';
@@ -214,12 +214,33 @@ test('homepage hero uses real published CMS or available catalogue records and w
           { publicId: id('cms'), key: 'home.hero.current', type: 'hero', country: 'UG', status: 'scheduled', activeVersion: 1, scheduledVersion: 2,
             revisions: [revision('Current active revision'), { ...revision('Future replacement', 2), scheduledFor: new Date(Date.now() + 60_000) }] },
           { publicId: id('cms'), key: 'home.hero.archived', type: 'hero', country: 'UG', status: 'archived', activeVersion: 1, revisions: [revision('Archived hero')] },
+          { publicId: id('cms'), key: 'home.module.primary', type: 'home_module', country: '', status: 'published', activeVersion: 1, revisions: [revision('Global homepage module')] },
+          { publicId: id('cms'), key: 'home.module.primary', type: 'home_module', country: 'UG', status: 'published', activeVersion: 1, revisions: [revision('Uganda homepage module')] },
+          { publicId: id('cms'), key: 'home.collection.primary', type: 'collection', country: '', status: 'published', activeVersion: 1, revisions: [revision('Global homepage collection')] },
+          { publicId: id('cms'), key: 'home.collection.primary', type: 'collection', country: 'UG', status: 'published', activeVersion: 2, revisions: [revision('Stale Uganda collection')] },
+          { publicId: id('cms'), key: 'press.article.shared', type: 'press', country: '', status: 'published', activeVersion: 1, revisions: [revision('Global homepage article')] },
+          { publicId: id('cms'), key: 'press.article.shared', type: 'press', country: 'UG', status: 'scheduled', activeVersion: 1, scheduledVersion: 2,
+            revisions: [revision('Current Uganda article'), revision('Future Uganda article', 2)] },
         ]);
-        let response = await home(), hero = heroMarkup(response.text);
+        const cmsCommands = [];
+        const mongoClient = mongoose.connection.getClient();
+        const monitor = ({ commandName, command }) => {
+          if (command[commandName] === CmsContent.collection.name) cmsCommands.push(commandName);
+        };
+        mongoClient.on('commandStarted', monitor);
+        let response;
+        try { response = await home(); }
+        finally { mongoClient.off('commandStarted', monitor); }
+        let hero = heroMarkup(response.text);
+        assert.deepEqual(cmsCommands, ['aggregate']);
         assert.match(hero, /data-hero-source="cms"/); assert.equal(slideCount(response.text), 2);
         assert.match(hero, /Global active hero/); assert.match(hero, /Current active revision/);
         assert.doesNotMatch(hero, /Unpublished Uganda|Foreign Kenya|Not yet published|Future replacement|Archived hero|Real hero product/);
         assert.ok(hero.includes('href="/products?country=UG&amp;category=electronics"'));
+        assert.match(response.text, /Uganda homepage module/);
+        assert.match(response.text, /Global homepage collection/);
+        assert.match(response.text, /Current Uganda article/);
+        assert.doesNotMatch(response.text, /Global homepage module|Stale Uganda collection|Global homepage article|Future Uganda article/);
         await CmsContent.updateOne({ key: shared, country: 'UG' }, { $set: { status: 'published', activeVersion: 1 } });
         response = await home(); hero = heroMarkup(response.text);
         assert.match(hero, /Unpublished Uganda draft/);

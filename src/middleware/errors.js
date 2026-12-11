@@ -20,7 +20,9 @@ const parserErrors = Object.freeze({
 function databaseUnavailable(error) {
   return error instanceof mongoose.mongo.MongoServerSelectionError
     || error instanceof mongoose.mongo.MongoNetworkError
-    || error instanceof mongoose.Error.MongooseServerSelectionError;
+    || error instanceof mongoose.Error.MongooseServerSelectionError
+    // The driver does not export its pool checkout error class.
+    || (error instanceof mongoose.mongo.MongoDriverError && error.name === 'WaitQueueTimeoutError');
 }
 
 const sharedStoreErrorTypes = [ClientClosedError, ClientOfflineError, ConnectionTimeoutError,

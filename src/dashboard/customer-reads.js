@@ -1,5 +1,6 @@
 import { Cart, CustomerCatalogueState, LoyaltyAccount, Notification, WalletTopUp } from '../models/index.js';
 import { customerWalletSummary } from '../services/customer-wallet.js';
+import { customerAvatarUrl } from '../services/customer-avatars.js';
 
 // Only deduplicate within one authenticated request. Nothing survives a request,
 // so balances, revocations, preference changes and another user's data stay fresh.
@@ -13,6 +14,7 @@ export function customerRead(request, key, loader) {
 export const customerLoyalty = request => customerRead(request, 'loyalty', () => LoyaltyAccount.findOne({ userId: request.user._id, country: request.country.code }).lean().exec());
 export const customerCatalogue = request => customerRead(request, 'catalogue', () => CustomerCatalogueState.findOne({ userId: request.user._id }).select('wishlistProductIds').lean().exec());
 export const customerUnread = request => customerRead(request, 'unread', () => Notification.countDocuments({ userId: request.user._id, readAt: null, $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] }).exec());
+export const customerAvatar = request => customerRead(request, 'avatar', () => customerAvatarUrl(request.user._id));
 export const customerWallet = (request, includeTopUps = false) => {
   const balance = customerRead(request, 'wallet-balance', () => customerWalletSummary({ publicId: request.user.publicId, _id: request.user._id, country: request.country.code, currency: request.country.currency }, { includeTopUps: false }));
   if (!includeTopUps) return balance;

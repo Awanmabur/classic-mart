@@ -84,7 +84,6 @@ export async function loadSellerOverview(request, { period = '30days', now = new
   ];
   const dateGroup = date => ({ $dateToString: { date, format: window.monthly ? '%Y-%m' : '%Y-%m-%d', timezone: window.timeZone } });
   const paidSalesPipeline = [
-    { $match: scope }, ...rootJoin,
     { $lookup: { from: PaymentIntent.collection.name, localField: 'orderId', foreignField: 'orderId', as: 'payment',
       let: { orderPublicId: '$orderPublicId' }, pipeline: [
       { $match: { country: store.country, currency: store.currency, status: { $in: ['succeeded', 'partially_refunded', 'refunded'] }, paidAt: { $type: 'date' },
@@ -95,8 +94,6 @@ export async function loadSellerOverview(request, { period = '30days', now = new
     { $group: { _id: dateGroup('$payment.paidAt'), paidMinor: { $sum: { $max: [0, { $subtract: ['$subtotalMinor', { $ifNull: ['$discountMinor', 0] }] }] } } } },
   ];
   const refundPipeline = [
-    // Start with the indexed store scope instead of scanning marketplace refunds.
-    { $match: scope }, ...rootJoin,
     { $lookup: { from: Refund.collection.name, localField: 'orderId', foreignField: 'orderId', as: 'refund', pipeline: [
       { $match: { currency: store.currency, status: 'completed', completedAt: { $gte: window.start, $lt: window.end },
         $or: [{ 'allocations.storePublicId': store.publicId }, { allocations: { $size: 0 } }] } },
@@ -120,12 +117,16 @@ export async function loadSellerOverview(request, { period = '30days', now = new
     ] } } },
     { $group: { _id: dateGroup('$refund.completedAt'), refundMinor: { $sum: '$itemRefundMinor' } } },
   ];
-  const [sales, refunds, orders, products, ratings, lowStock, members, latestOrders, latestProducts, verification] = await Promise.all([
-    SellerOrder.aggregate(paidSalesPipeline), SellerOrder.aggregate(refundPipeline),
+  const [orderFacts, products, ratings, lowStock, members, latestProducts, verification] = await Promise.all([
+    // Verify each store order against its marketplace source once before the reporting branches.
     SellerOrder.aggregate([{ $match: scope }, ...rootJoin, { $facet: {
+      sales: paidSalesPipeline,
+      refunds: refundPipeline,
       period: [{ $match: { createdAt: { $gte: window.start, $lt: window.end } } }, { $count: 'count' }],
       preparation: [{ $match: { status: { $in: ['confirmed', 'processing'] } } }, { $count: 'count' }],
       awaiting: [{ $match: { status: 'pending_payment' } }, { $count: 'count' }],
+      latestOrders: [{ $sort: { updatedAt: -1, _id: -1 } }, { $limit: 3 },
+        { $project: { _id: 0, publicId: 1, status: 1, updatedAt: 1 } }],
     } }]),
     Product.aggregate([{ $match: { storeId: store._id, countries: store.country } },
       { $group: { _id: '$status', count: { $sum: 1 } } }]),
@@ -143,11 +144,11 @@ export async function loadSellerOverview(request, { period = '30days', now = new
         pipeline: [{ $match: { status: 'active' } }, { $project: { name: 1 } }] } }, { $unwind: '$actor' },
       { $sort: { acceptedAt: 1, _id: 1 } }, { $facet: { total: [{ $count: 'count' }],
         roles: [{ $group: { _id: '$role' } }, { $count: 'count' }], people: [{ $limit: 4 }, { $project: { _id: 0, name: '$actor.name' } }] } }]),
-    SellerOrder.aggregate([{ $match: scope }, ...rootJoin, { $sort: { updatedAt: -1, _id: -1 } }, { $limit: 3 },
-      { $project: { _id: 0, publicId: 1, status: 1, updatedAt: 1 } }]),
     Product.find({ storeId: store._id, countries: store.country }).select('publicId title status updatedAt').sort({ updatedAt: -1, _id: -1 }).limit(3).lean(),
     SellerVerification.findOne({ storeId: store._id }).select('status updatedAt').lean(),
   ]);
+  const [orders] = orderFacts;
+  const { sales = [], refunds = [], latestOrders = [] } = orders || {};
   const paidMap = new Map(sales.map(row => [row._id, integer(row.paidMinor)]));
   const refundMap = new Map(refunds.map(row => [row._id, integer(row.refundMinor)]));
   const trend = window.buckets.map(bucket => ({ key: bucket.key, label: bucket.label,
@@ -157,7 +158,7 @@ export async function loadSellerOverview(request, { period = '30days', now = new
   const paidMinor = integer(trend.reduce((sum, bucket) => sum + bucket.paidMinor, 0));
   const refundMinor = integer(trend.reduce((sum, bucket) => sum + bucket.refundMinor, 0));
   const productCounts = Object.fromEntries(products.map(row => [row._id, integer(row.count)]));
-  const preparation = integer(orders[0]?.preparation[0]?.count || 0);
+  const preparation = integer(orders?.preparation[0]?.count || 0);
   const priority = [
     { text: `Prepare ${preparation} ${preparation === 1 ? 'order' : 'orders'} for handover`, href: '/seller/orders?status=processing' },
     { text: `${integer(lowStock[0]?.count || 0)} low-stock product variants need a stock check`, href: '/seller/products' },
@@ -178,9 +179,9 @@ export async function loadSellerOverview(request, { period = '30days', now = new
     store: { publicId: store.publicId, name: store.name, country: store.country, currency: store.currency, status: store.status },
     period, timeZone: window.timeZone, range: { start: window.start, end: window.end }, entitlements,
     metrics: { paidMinor, refundMinor, netSalesMinor: integer(paidMinor - refundMinor),
-      orders: integer(orders[0]?.period[0]?.count || 0), publishedProducts: integer(productCounts.published || 0),
+      orders: integer(orders?.period[0]?.count || 0), publishedProducts: integer(productCounts.published || 0),
       products: integer(products.reduce((sum, row) => sum + row.count, 0)), rating: ratings[0] ? Number(ratings[0].average.toFixed(1)) : null,
-      reviews: integer(ratings[0]?.count || 0), preparation, awaitingPayment: integer(orders[0]?.awaiting[0]?.count || 0) },
+      reviews: integer(ratings[0]?.count || 0), preparation, awaitingPayment: integer(orders?.awaiting[0]?.count || 0) },
     trend, priority, activity, team, verification: verification?.status || 'not_started',
   };
 }

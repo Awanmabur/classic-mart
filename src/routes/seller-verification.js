@@ -65,7 +65,7 @@ router.get('/seller/verification/documents/:documentId', ...seller, asyncHandler
 }));
 
 async function reviewPage(request, response, error = '') {
-  const flow = await loadModerationCataloguePage(request, 'moderator-sellers');
+  const flow = await loadModerationCataloguePage(request, 'moderator-sellers', { forPageResponse: ['GET', 'HEAD'].includes(request.method) });
   flow.error = error;
   if (flow.selected?.reviewFlow) {
     flow.selected.reviewFlow.error = error;

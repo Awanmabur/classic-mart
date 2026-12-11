@@ -23,7 +23,14 @@ export function financePageGates() {
 export async function renderFinancePage(request, response, pageId, financeFlow) {
   const page = DASHBOARD_PAGES.finance.find(row => row[0] === pageId);
   if (!page) throw new AppError('Finance page not found.', 404, 'FINANCE_PAGE_NOT_FOUND');
-  const context = request.financeContext ? await assertFinanceExportAccess(request, request.financeContext) : await financeAccess(request);
+  const json = request.accepts(['html', 'json']) === 'json';
+  let context = request.financeContext;
+  if (!context) context = await financeAccess(request);
+  else if (json || !['GET', 'HEAD'].includes(request.method)) context = await assertFinanceExportAccess(request, context);
+  const [header, sidebar] = json ? [] : await Promise.all([
+    liveSellerAccountHeader(request), financeFlow.sidebar || loadFinanceSidebar(context),
+  ]);
+  if (!json) context = await assertFinanceExportAccess(request, context);
   const snapshot = financeFlow.context || financeFlow;
   const originalCountries = snapshot.countries || financeFlow.countries;
   if (snapshot.country !== context.country || !Array.isArray(originalCountries)
@@ -33,9 +40,7 @@ export async function renderFinancePage(request, response, pageId, financeFlow) 
     throw new AppError('Your Finance scope changed while this page loaded. Reload it.', 403, 'FINANCE_SCOPE_CHANGED');
   }
   financeFlow.context = financePublicContext(context);
-  if (request.accepts(['html', 'json']) === 'json') return response.json(financeFlow);
-  const [header, sidebar] = await Promise.all([liveSellerAccountHeader(request), financeFlow.sidebar || loadFinanceSidebar(context)]);
-  await assertFinanceExportAccess(request, context);
+  if (json) return response.json(financeFlow);
   return response.render('approved-dashboard', {
     ...header, workspace: 'finance', initialPage: pageId, allowedWorkspaces: ['finance'],
     customerRoutes: { ...header.customerRoutes, ...FINANCE_LIVE_ROUTES, dashboard: '/finance/overview', profile: '/finance/settings' },

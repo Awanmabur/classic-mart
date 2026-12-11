@@ -72,16 +72,24 @@ const totalsLabel = (rows,statuses,locale) => {
 };
 function queryHref(base,query,changes={}) { const params=new URLSearchParams({...query,...changes});for(const [key,value]of [...params])if(!value)params.delete(key);return base+(params.size?'?'+params:''); }
 
-export async function loadFinancePaymentPage(request,pageId) {
+export async function loadFinancePaymentPage(request,pageId, { forPageResponse = false } = {}) {
   if(!['finance-payments','finance-refunds'].includes(pageId))throw new AppError('Finance page not found.',404,'FINANCE_PAGE_NOT_FOUND');
-  const filters=input(request.query,pageId),context=await financeAccess(request,{country:filters.country});
+  // The page renderer performs the fresh access check before sending the result.
+  const pageContext = forPageResponse ? request.financeContext : null;
+  const filters=input(request.query,pageId),context=pageContext || await financeAccess(request,{country:filters.country});
   const paymentPage=pageId==='finance-payments',base=paymentPage?'/finance/payments':'/finance/refunds',locale=context.actor.locale||'en';
   const money=row=>formatMinorUnits(checked(row.amountMinor),row.currency,locale);
   const date=value=>value?new Intl.DateTimeFormat(locale,{timeZone:context.market?.timeZone||'UTC',dateStyle:'medium'}).format(new Date(value)):'—';
   let rows,total,summary;
   if(paymentPage){
-    const result=await Promise.all([PaymentIntent.aggregate([...paymentPipeline(context,filters,filters.after),{$sort:cursorSort()},{$limit:26},{$project:Object.fromEntries(paymentFields.split(' ').filter(key=>key!=='orderId').map(key=>[key,1]))}]),PaymentIntent.aggregate([...paymentPipeline(context,filters),{$count:'count'}]),groupedPaymentSummary(context)]);
-    rows=result[0];total=Number(result[1][0]?.count||0);summary=result[2];
+    const result=await Promise.all([
+      PaymentIntent.aggregate([...paymentPipeline(context,filters,filters.after),{$sort:cursorSort()},{$limit:26},{$project:Object.fromEntries(paymentFields.split(' ').filter(key=>key!=='orderId').map(key=>[key,1]))}]),
+      filters.search ? PaymentIntent.aggregate([...paymentPipeline(context,filters),{$count:'count'}]) : null,
+      groupedPaymentSummary(context),
+    ]);
+    rows=result[0];summary=result[2];
+    total = filters.search ? Number(result[1][0]?.count || 0)
+      : summary.filter(row => filters.status === 'all' || row._id.status === filters.status).reduce((sum,row) => sum + Number(row.count), 0);
   }else{
     const pipeline=await refundPipeline(context,filters),cursorPipeline=await refundPipeline(context,filters,filters.after);
     const result=await Promise.all([Refund.aggregate([...cursorPipeline,{$sort:cursorSort()},{$limit:26},{$project:{publicId:1,orderId:1,paymentIntentId:1,amountMinor:1,currency:1,provider:1,providerStatus:1,status:1,reason:1,createdAt:1,completedAt:1,requestedByUserId:1,completedByUserId:1,manualReference:1,nonDisbursementReview:1,__v:1,'scopedOrder.publicId':1,'scopedOrder.country':1}}]),Refund.aggregate([...pipeline,{$count:'count'}]),groupedRefundSummary(context,{})]);
@@ -129,7 +137,7 @@ export async function loadFinancePaymentPage(request,pageId) {
   const count=statuses=>summary.filter(row=>statuses.includes(row._id.status)).reduce((sum,row)=>sum+Number(row.count),0);
   const statuses=paymentPage?PAYMENT_STATUSES:REFUND_STATUSES;
   const filteredQuery={country:context.country,search:filters.search,status:filters.status};
-  await assertFinanceExportAccess(request,context);
+  if (!pageContext) await assertFinanceExportAccess(request, context);
   return {kind:'payments',pageId,country:context.country,countries:context.countries.map(row=>({code:row.code,name:row.name,currency:row.currency})),market:context.market,currency:context.market?.currency||null,timeZone:context.market?.timeZone||'UTC',items,selected,refundOrder,returnContext,referredDisputes,idempotencyKey:refundOrder?.returnPublicId?'return-refund:'+refundOrder.returnPublicId:crypto.randomUUID(),
     metrics:paymentPage?[{label:'Captured value',value:totalsLabel(summary,['succeeded','partially_refunded','refunded'],locale),detail:'Recorded captured intents, separated by currency'},
       {label:'Successful payments',value:String(count(['succeeded','partially_refunded','refunded'])),detail:'Captured payment records'},

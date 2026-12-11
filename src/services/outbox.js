@@ -2,7 +2,7 @@ import { publicId } from '../core/ids.js';
 import { currentTraceFields, runWithStoredTrace } from '../core/trace.js';
 import { MarketingCampaign, OutboxEvent, StoreBroadcast } from '../models/index.js';
 import { sendNotificationEmail } from './mail.js';
-import { clearStorefrontCache } from './storefront.js';
+import { clearLocalStorefrontCache } from './storefront.js';
 import { prepareFinanceDigestDelivery, finishFinanceDigestDelivery } from './finance-weekly-reports.js';
 import { prepareSupportDigestDelivery, finishSupportDigestDelivery } from './support-weekly-reports.js';
 import { prepareSupportTicketDelivery, finishSupportTicketDelivery } from './support-ticket-pages.js';
@@ -25,7 +25,9 @@ export async function addOutboxEvent(
     ],
     session ? { session } : undefined,
   );
-  clearStorefrontCache();
+  // This generic helper can run before its caller's database transaction commits.
+  // Shared catalogue invalidation belongs to the catalogue mutation's caller.
+  clearLocalStorefrontCache();
   return event;
 }
 

@@ -29,7 +29,7 @@ test('HTTP checkout preserves reviewed identity, real reward funding and recover
   const { ensureLedgerAccount, postLedgerTransaction, accountBalanceMinor } = await import('../src/services/money.js');
   const { createRefund } = await import('../src/services/payments.js');
   const { hashToken } = await import('../src/core/crypto.js');
-  const { cancelOrder } = await import('../src/services/checkout.js');
+  const { cancelOrder, releaseExpiredReservations } = await import('../src/services/checkout.js');
   const app = createApp(null), browser = request.agent(app);
   let sequence = 0, csrf, buyer, password, product, first, second, stock, owner, issued, wallet, financeRequest, buyerRequest;
   const id = prefix => `${prefix}_${suffix}_${++sequence}`;
@@ -62,6 +62,23 @@ test('HTTP checkout preserves reviewed identity, real reward funding and recover
     const body = input(extra), response = await post('/api/v1/checkout/review', body).expect(200);
     return { ...body, checkoutId: response.body.checkoutId, idempotencyKey: id('order-key') };
   }
+  async function placeHeldOrder(variant, extra) {
+    await cartWith(variant);
+    const body = await reviewed(extra);
+    const response = await post('/api/v1/orders', body).expect(201);
+    return Order.findOne({ publicId: response.body.order.id });
+  }
+  async function expireHeldOrder(order) {
+    const past = new Date(Date.now() - 30_000);
+    await transaction(async session => {
+      await Order.updateOne({ _id: order._id }, { $set: { reservationExpiresAt: past } }, { session });
+      await InventoryReservation.updateOne({ publicId: order.items[0].reservationPublicId },
+        { $set: { expiresAt: past } }, { session });
+    });
+  }
+  const reservationStatus = async order => (await InventoryReservation.findOne({
+    publicId: order.items[0].reservationPublicId,
+  })).status;
   async function assertNoReservation() {
     assert.equal(await InventoryReservation.countDocuments({ status: 'active' }), 0);
     assert.equal((await StockItem.findById(stock._id)).reserved, 0);
@@ -450,6 +467,61 @@ test('HTTP checkout preserves reviewed identity, real reward funding and recover
       assert.equal(await accountBalanceMinor(wallet._id), opening);
       assert.equal((await CustomerReward.findById(issued._id)).status, 'issued');
       assert.equal((await PaymentIntent.findOne({ publicId: f.payment.id })).refundReservedMinor, 0);
+    });
+    await t.test('a selected reward can be reused after its old order expires on a different SKU', async () => {
+      const reward = { rewardPublicId: issued.publicId };
+      const held = await placeHeldOrder(second, reward);
+      assert.equal((await CustomerReward.findById(issued._id)).status, 'reserved');
+      await cartWith();
+      const short = await post('/api/v1/checkout/review', input(reward)).expect(409);
+      assert.equal(short.body.error.code, 'REWARD_UNAVAILABLE');
+      assert.equal(await reservationStatus(held), 'active');
+      await expireHeldOrder(held);
+      await reviewed(reward);
+      assert.equal((await CustomerReward.findById(issued._id)).status, 'issued');
+      assert.equal((await Order.findById(held._id)).status, 'expired');
+      assert.equal(await reservationStatus(held), 'expired');
+      await assertNoReservation();
+    });
+    await t.test('only blocking expired holds are released during checkout and concurrent placement does not release twice', async () => {
+      const unrelated = await placeHeldOrder(second);
+      await expireHeldOrder(unrelated);
+      const blocking = await placeHeldOrder(first);
+      assert.equal(await reservationStatus(unrelated), 'active', 'checkout with available stock leaves the marketplace backlog for the worker');
+
+      await cartWith();
+      await StockItem.updateOne({ _id: stock._id }, { $set: { onHand: 2 } });
+      const short = await post('/api/v1/checkout/review', input()).expect(409);
+      assert.equal(short.body.error.code, 'INSUFFICIENT_STOCK');
+      assert.equal(await reservationStatus(blocking), 'active', 'a live hold still blocks checkout');
+
+      await expireHeldOrder(blocking);
+      const body = await reviewed();
+      assert.equal(await reservationStatus(blocking), 'expired');
+      assert.equal((await Order.findById(blocking._id)).status, 'expired');
+      assert.equal((await SellerOrder.findOne({ orderId: blocking._id })).status, 'expired');
+
+      const lateHold = id('rsv');
+      await transaction(async session => {
+        await StockItem.updateOne({ _id: stock._id }, { $inc: { reserved: 2, __v: 1 } }, { session });
+        await InventoryReservation.create([{ publicId: lateHold, idempotencyKey: id('reserve'), storeId: store._id,
+          stockItemId: stock._id, variantId: first._id, quantity: 2, status: 'active',
+          expiresAt: new Date(Date.now() - 30_000), actorUserId: owner._id }], { session });
+      });
+      const responses = await Promise.all([post('/api/v1/orders', body), post('/api/v1/orders', body)]);
+      for (const response of responses) assert.equal(response.status, 201, JSON.stringify(response.body));
+      assert.equal(responses[0].body.order.id, responses[1].body.order.id);
+      assert.equal(await Order.countDocuments({ idempotencyKey: body.idempotencyKey }), 1);
+      assert.equal((await InventoryReservation.findOne({ publicId: lateHold })).status, 'expired');
+      assert.equal((await StockItem.findById(stock._id)).reserved, 2);
+      assert.equal(await reservationStatus(unrelated), 'active');
+
+      await releaseExpiredReservations();
+      assert.equal(await reservationStatus(unrelated), 'expired');
+      assert.equal((await StockItem.findById(stock._id)).reserved, 2, 'the worker leaves the new hold in place');
+      await post(`/api/v1/orders/${responses[0].body.order.id}/cancel`, { reason: 'Release scoped checkout fixture' }).expect(200);
+      await StockItem.updateOne({ _id: stock._id }, { $set: { onHand: 50 } });
+      await assertNoReservation();
     });
     await t.test('simultaneous same-key placement returns one order to both callers', async () => {
       await cartWith(); const body = await reviewed();

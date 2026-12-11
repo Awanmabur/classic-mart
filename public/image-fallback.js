@@ -3,14 +3,26 @@
 
   function fallbackFor(image) {
     if (!(image instanceof HTMLImageElement)) return;
-    if (image.dataset.classicMartImageFallback === 'true') return;
-    image.dataset.classicMartImageFallback = 'true';
-    image.removeAttribute('srcset');
-    image.src = image.closest(
+    const picture = image.parentElement;
+    if (picture?.localName === 'picture' && image.currentSrc !== image.src) {
+      const sources = picture.querySelectorAll('source');
+      if (sources.length) {
+        sources.forEach((source) => source.remove());
+        return;
+      }
+    }
+    const declared = image.getAttribute('data-fallback-src');
+    const kind = image.dataset.imageFallback;
+    const isProduct = kind === 'product' || (!kind && image.closest(
       '.product-card, .catalog-product-card, .wishlist-card, .profile-product, .person-card',
-    )
-      ? '/assets/product-placeholder.svg'
-      : '/assets/image-placeholder.svg';
+    ));
+    const fallback = declared === '/assets/product-placeholder.svg' || declared === '/assets/image-placeholder.svg'
+      ? declared
+      : isProduct ? '/assets/product-placeholder.svg' : '/assets/image-placeholder.svg';
+    if (image.src === new URL(fallback, image.baseURI).href && !image.hasAttribute('srcset')) return;
+    image.removeAttribute('srcset');
+    image.dataset.classicMartImageFallback = 'true';
+    image.src = fallback;
   }
 
   document.addEventListener(

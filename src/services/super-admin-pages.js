@@ -119,11 +119,38 @@ async function sourceRows(definition,query,{after='',limit=SIZE+1,idQuery=null}=
 }
 async function sourceCount(definition,query){if(!definition.join)return definition.Model.countDocuments(query);const rows=await definition.Model.aggregate([...sourcePipeline(definition,query),{$count:'count'}]);return rows[0]?.count||0;}
 async function sourceGroups(definition,query){if(definition.noStatus)return [];return definition.Model.aggregate([...sourcePipeline(definition,query),{$group:{_id:'$status',count:{$sum:1}}}]);}
-export async function loadSuperAdminPage(request,pageId){
+async function pageTotals(context, selected, definition, query) {
+  const groupsQuery = queryFor(context, { ...selected, status: '', search: '' }, definition);
+  const countFromGroups = !definition.noStatus && !selected.status && !selected.search;
+  const [count, groups] = await Promise.all([
+    countFromGroups ? null : sourceCount(definition, query),
+    sourceGroups(definition, groupsQuery),
+  ]);
+  const summary = Object.fromEntries(groups.map(row => [row._id, row.count]));
+  const sumStatuses = statuses => statuses.reduce((sum, status) => sum + (summary[status] || 0), 0);
+  return {
+    total: count ?? groups.reduce((sum, row) => sum + row.count, 0),
+    active: sumStatuses(['active', 'approved', 'paid', 'completed', 'delivered', 'published', 'ready', 'applied']),
+    attention: sumStatuses(['requested', 'pending', 'submitted', 'failed', 'blocked', 'held', 'unknown', 'open', 'investigating', 'risk_review', 'pending_approval']),
+  };
+}
+
+export async function loadSuperAdminUserTotals(request) {
+  const context = request.superAdminContext || await superAdminAccess(request);
+  const selected = filters(request, 'super-users');
+  const definition = superAdminPageDefinition('super-users');
+  const totals = await pageTotals(context, selected, definition, queryFor(context, selected, definition));
+  await assertSuperAdminReadAccess(request, context);
+  return totals;
+}
+
+export async function loadSuperAdminPage(request,pageId,{ deferTotals = false } = {}){
   if(!SUPER_ADMIN_LIVE_ROUTES[pageId])throw new AppError('Super Admin page not found.',404,'SUPER_ADMIN_PAGE_NOT_FOUND');
-  const context=await superAdminAccess(request),selected=filters(request,pageId),definition=superAdminPageDefinition(pageId,selected.tab),query=queryFor(context,selected,definition);
-  const [found,total,groups]=await Promise.all([
-    sourceRows(definition,query,{after:selected.after}),sourceCount(definition,query),sourceGroups(definition,queryFor(context,{...selected,status:'',search:''},definition)),
+  const context=request.superAdminContext||await superAdminAccess(request),selected=filters(request,pageId),definition=superAdminPageDefinition(pageId,selected.tab),query=queryFor(context,selected,definition);
+  const deferred = pageId === 'super-users' && deferTotals;
+  const [found,{total,active,attention}]=await Promise.all([
+    sourceRows(definition,query,{after:selected.after}),
+    deferred ? { total: null, active: null, attention: null } : pageTotals(context,selected,definition,query),
   ]);
   const paged=pageResult(found,{limit:SIZE,total}),path=SUPER_ADMIN_LIVE_ROUTES[pageId],parameters=new URLSearchParams();
   if(context.country)parameters.set('country',context.country);if(selected.tab)parameters.set('tab',selected.tab);if(selected.search)parameters.set('search',selected.search);if(selected.status)parameters.set('status',selected.status);
@@ -145,19 +172,19 @@ export async function loadSuperAdminPage(request,pageId){
       if(detail.type==='subscription_plan')detail.planTerms=await SubscriptionPlan.findOne({publicId:detail.targetPublicId}).select('name country currency cadence priceMinor entitlements status').lean();
     }
   }
-  const summary=Object.fromEntries(groups.map(row=>[row._id,row.count])),active=['active','approved','paid','completed','delivered','published','ready','applied'].reduce((sum,status)=>sum+(summary[status]||0),0),attention=['requested','pending','submitted','failed','blocked','held','unknown','open','investigating','risk_review','pending_approval'].reduce((sum,status)=>sum+(summary[status]||0),0);
   let extra={};
   if(['super-overview','super-analytics','super-reports'].includes(pageId)){
     const country=context.country?{country:context.country}:{};
     const [users,orders,stores,tickets,approvalCount,orderGroups]=await Promise.all([User.countDocuments(country),Order.countDocuments(country),Store.countDocuments(country),SupportTicket.countDocuments({...country,status:{$nin:['resolved','closed']}}),ApprovalRequest.countDocuments({...country,status:'requested'}),Order.aggregate([{$match:country},{$group:{_id:'$status',count:{$sum:1}}}])]);
     extra={platformMetrics:[{label:'Accounts',value:users},{label:'Orders',value:orders},{label:'Stores',value:stores},{label:'Open support',value:tickets}],approvalCount,orderGroups:orderGroups.map(row=>({label:label(row._id),count:row.count}))};
   }
-  await assertSuperAdminReadAccess(request,context);
-  return {kind:'super-admin',pageId,path,context:superAdminPublicContext(context),country:context.country,currency:context.currency,filters:selected,tabs:(tabs[pageId]||[]).map(([value,name])=>({value,label:name})),columns:definition.columns,
+  const current=await assertSuperAdminReadAccess(request,context);
+  return {kind:'super-admin',pageId,path,context:superAdminPublicContext(current),country:context.country,currency:context.currency,filters:selected,tabs:(tabs[pageId]||[]).map(([value,name])=>({value,label:name})),columns:definition.columns,
     items:paged.items.map(row=>({...row,version:row.__v||0})),rows:paged.items.map(row=>({id:rowKey(row),href:href(rowKey(row)),cells:definition.cells(row)})),selected:detail,detailRows:detail?definition.columns.map((name,index)=>({label:name,value:definition.cells(detail)[index]})):[],page:paged.page,parameters:Object.fromEntries(parameters),
     metrics:extra.platformMetrics||[{label:'Records',value:total,detail:'Matching current filters'},{label:'Active / completed',value:active,detail:'Recorded source status'},{label:'Needs attention',value:attention,detail:'Open or unresolved source status'},{label:'Markets',value:context.country?1:context.countries.length,detail:context.country||'Active platform markets'}],
     statusOptions:definition.noStatus?[]:['',...(definition.Model.schema.path('status')?.enumValues||[])].map(value=>({value,label:value?label(value):'All statuses'})),
-    exportHref:path+'/export.csv'+(parameters.size?'?'+parameters:''),...extra};
+    exportHref:path+'/export.csv'+(parameters.size?'?'+parameters:''),
+    ...(deferred ? { totalsHref: path+'/summary'+(parameters.size?'?'+parameters:'') } : {}),...extra};
 }
 const csv=value=>'"'+(/^[\s\u0000-\u001f\u007f\uFEFF]*[=+@-]/.test(String(value??''))?"'"+String(value??''):String(value??'')).replaceAll('"','""')+'"';
 async function writeLine(response,values){if(response.destroyed)throw new AppError('The export connection closed.',499,'EXPORT_CLOSED');if(!response.write(values.map(csv).join(',')+'\r\n'))await new Promise((resolve,reject)=>{const done=()=>{cleanup();resolve();},closed=()=>{cleanup();reject(new AppError('The export connection closed.',499,'EXPORT_CLOSED'));},cleanup=()=>{response.off('drain',done);response.off('close',closed);response.off('error',closed);};response.once('drain',done);response.once('close',closed);response.once('error',closed);});}

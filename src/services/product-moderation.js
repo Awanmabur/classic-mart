@@ -126,7 +126,7 @@ export async function reviewProduct(request, action) {
       await writeAudit(request, 'catalogue.product_' + historyAction, { session, targetType: 'product', targetPublicId: product.publicId, country: store.country });
       result = product;
     });
-    if (action === 'decision') clearStorefrontCache();
+    if (action === 'decision') await clearStorefrontCache();
     return result;
   } finally { await session.endSession(); }
 }

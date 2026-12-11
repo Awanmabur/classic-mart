@@ -24,7 +24,14 @@ export function supportPageGates() {
 export async function renderSupportPage(request, response, pageId, supportFlow) {
   const page = DASHBOARD_PAGES.support.find(row => row[0] === pageId);
   if (!page) throw new AppError('Support page not found.', 404, 'SUPPORT_PAGE_NOT_FOUND');
-  const context = request.supportContext ? await assertSupportReadAccess(request, request.supportContext) : await supportAccess(request);
+  const json = request.accepts(['html', 'json']) === 'json';
+  let context = request.supportContext;
+  if (!context) context = await supportAccess(request);
+  else if (json || !['GET', 'HEAD'].includes(request.method)) context = await assertSupportReadAccess(request, context);
+  const [header, sidebar] = json ? [] : await Promise.all([
+    liveSellerAccountHeader(request), supportFlow.sidebar || loadSupportSidebar(context),
+  ]);
+  if (!json) context = await assertSupportReadAccess(request, context);
   const snapshot = supportFlow.context || supportFlow;
   const originalCountries = snapshot.countries || supportFlow.countries;
   if (snapshot.country !== context.country || !Array.isArray(originalCountries)
@@ -34,12 +41,10 @@ export async function renderSupportPage(request, response, pageId, supportFlow) 
     throw new AppError('Your Support scope changed while this page loaded. Reload it.', 403, 'SUPPORT_SCOPE_CHANGED');
   }
   supportFlow.context = supportPublicContext(context);
-  if (request.accepts(['html', 'json']) === 'json') {
+  if (json) {
     if (supportFlow.contactDisclosure) await assertSupportContactDisclosure(request, context, supportFlow.contactDisclosure);
     return response.json(supportFlow);
   }
-  const [header, sidebar] = await Promise.all([liveSellerAccountHeader(request), supportFlow.sidebar || loadSupportSidebar(context)]);
-  await assertSupportReadAccess(request, context);
   if (supportFlow.contactDisclosure) await assertSupportContactDisclosure(request, context, supportFlow.contactDisclosure);
   return response.render('approved-dashboard', {
     ...header, workspace: 'support', initialPage: pageId, allowedWorkspaces: ['support'],

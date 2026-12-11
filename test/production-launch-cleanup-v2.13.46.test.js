@@ -122,7 +122,7 @@ test('production release is provider-neutral and excludes the retired Render blu
   assert.equal(fs.existsSync(blueprintUrl),false,'retired render.yaml must not ship');
   assert.doesNotMatch(builder,/render\.yaml|RENDER_GIT_COMMIT/);
   assert.doesNotMatch(cleanBuilder,/render\.yaml|RENDER_GIT_COMMIT/);
-  assert.match(read('docs/production/LAUNCH.md'),/DigitalOcean|immutable SHA-tagged Docker image/);
+  assert.match(read('docs/production/LAUNCH.md'),/immutable SHA-tagged Docker image on a Contabo VPS/);
 });
 
 test('production release demo-path scan uses real word boundaries',()=>{

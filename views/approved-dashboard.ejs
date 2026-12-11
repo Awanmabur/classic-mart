@@ -218,6 +218,7 @@ const operationalSearchLabel = superAdminLive ? 'Search platform accounts...' : 
   <script src="<%= assetUrl('/approved-dashboard/enhancements.js') %>"></script>
   <script src="<%= assetUrl('/approved-dashboard/session-controls.js') %>"></script><% } else { %><script defer src="<%= assetUrl('/approved-dashboard/customer-live.js') %>"></script><script defer src="<%= assetUrl('/approved-dashboard/customer-navigation.js') %>"></script><% } %>
   <% if (adminLive) { %><script defer src="<%= assetUrl('/approved-dashboard/country-admin-live.js') %>"></script><% } %>
+  <% if (superAdminLive && superAdminFlow.totalsHref) { %><script defer src="<%= assetUrl('/approved-dashboard/super-admin-user-totals.js') %>"></script><% } %>
   <% if (moderationLive) { %><script defer src="<%= assetUrl('/approved-dashboard/moderation-preferences.js') %>"></script><% } %>
   <% if (supportLive) { %><script defer src="<%= assetUrl('/approved-dashboard/support-preferences.js') %>"></script><% } %>
   <% if (sellerLive) { %><script defer src="<%= assetUrl('/approved-dashboard/seller-store-live.js') %>"></script><% } %>

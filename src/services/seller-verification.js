@@ -210,7 +210,7 @@ export async function reviewSellerVerification(request, action) {
       metadata: action === 'decision' ? { decision: input.decision, appealReview: previousStatus === 'appealed', previousStatus } : undefined });
     return record;
   });
-  if (action === 'decision') clearStorefrontCache();
+  if (action === 'decision') await clearStorefrontCache();
   return reviewed;
 }
 

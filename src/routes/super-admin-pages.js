@@ -5,7 +5,7 @@ import { verifyDeferredCsrf } from '../middleware/csrf.js';
 import { setFlash } from '../middleware/view.js';
 import { SUPER_ADMIN_LIVE_ROUTES } from '../dashboard/super-admin-routes.js';
 import { superAdminPageGates, renderSuperAdminPage } from '../dashboard/super-admin-page-view.js';
-import { loadSuperAdminPage, streamSuperAdminCsv } from '../services/super-admin-pages.js';
+import { loadSuperAdminUserTotals, streamSuperAdminCsv } from '../services/super-admin-pages.js';
 import { superAdminAccess, requireSuperAdminStepUp } from '../services/super-admin-access.js';
 import {
   superAdminTransaction, decideSuperApproval, requestSuperStaffChange, requestSuperCustomerState,
@@ -31,8 +31,9 @@ function action(operation,destination,message){return asyncHandler(async(request
   return response.redirect(303,typeof destination==='function'?destination(request,result):destination);
 });}
 router.get('/super',asyncHandler(async(request,response)=>response.redirect(308,'/super/overview'+new URL(request.originalUrl,'http://localhost').search)));
+router.get('/super/users/summary', asyncHandler(async (request, response) => response.json(await loadSuperAdminUserTotals(request))));
 for(const[pageId,path]of Object.entries(SUPER_ADMIN_LIVE_ROUTES)){
-  router.get(path,asyncHandler(async(request,response)=>renderSuperAdminPage(request,response,pageId,await loadSuperAdminPage(request,pageId))));
+  router.get(path,asyncHandler((request,response)=>renderSuperAdminPage(request,response,pageId)));
   router.get(path+'/export.csv',asyncHandler(async(request,response)=>streamSuperAdminCsv(request,response,pageId)));
   router.get('/dashboard/'+pageId,...superAdminPageGates(),asyncHandler(async(request,response)=>response.redirect(308,path+new URL(request.originalUrl,'http://localhost').search)));
 }

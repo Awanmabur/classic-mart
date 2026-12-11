@@ -57,7 +57,7 @@ test('all 17 Country Admin destinations use current grants, genuine MFA and the 
   assert.equal(new URL(uri).hostname, '127.0.0.1');
   assert.match(new URL(uri).pathname, /verification|test/i);
   const suffix = crypto.randomBytes(8).toString('hex'), transports = [];
-  await mongoose.connect(uri, { dbName: `classicmart_country_admin_navigation_test_${suffix}` });
+  await mongoose.connect(uri, { monitorCommands: true, dbName: `classicmart_country_admin_navigation_test_${suffix}` });
   let server, browser;
   try {
     const { createApp } = await import('../src/app.js');
@@ -293,6 +293,46 @@ test('all 17 Country Admin destinations use current grants, genuine MFA and the 
         assert.equal(foreignDetail.body.error.code, 'COUNTRY_ADMIN_COUNTRY_FORBIDDEN');
         assert.ok(!JSON.stringify(foreignDetail.body).includes(fixtures.TZ[kind].publicId));
         await deniedProbe(client, href + '/' + fixtures.KE[kind].publicId + '?country=UG').set('Accept', 'application/json').expect(404);
+      }
+    });
+
+    await t.test('catalogue page reuses its gate and rejects grant changes during the customer list query', async t => {
+      const href = '/admin/customers?country=UG';
+      const mongo = mongoose.connection.getClient();
+      let grantReads = 0;
+      const onCommand = ({ commandName, command }) => {
+        if (commandName === 'find' && command.find === 'platformgrants') grantReads++;
+      };
+      mongo.on('commandStarted', onCommand);
+      try {
+        await client.get(href).expect(200);
+        assert.equal(grantReads, 3, 'The session, route gate and final response check each load the grant once.');
+      } finally {
+        mongo.off('commandStarted', onCommand);
+      }
+
+      for (const [name, change] of [
+        ['revoked', { status: 'revoked', revokedAt: new Date() }],
+        ['narrowed', { operationalCountries: ['UG'] }],
+      ]) {
+        await t.test(`grant ${name} during the list query`, async t => {
+          const entry = await actor('customer', { managed: true, enroll: true });
+          const { client: inFlight } = await login(entry);
+          const aggregate = User.aggregate;
+          let changed = false;
+          t.mock.method(User, 'aggregate', function (pipeline, ...options) {
+            const query = aggregate.call(this, pipeline, ...options);
+            if (!pipeline.some(stage => stage.$sort?.queueAt === 1)) return query;
+            return query.exec().then(async rows => {
+              await PlatformGrant.updateOne({ _id: entry.grant._id }, { $set: change });
+              changed = true;
+              return rows;
+            });
+          });
+          const denied = await inFlight.get(href).expect(403);
+          assert.equal(changed, true);
+          assert.doesNotMatch(denied.text, /data-page="admin-customers"/);
+        });
       }
     });
 

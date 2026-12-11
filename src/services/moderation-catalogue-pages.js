@@ -40,7 +40,7 @@ function filteredPipeline(base, query, pageId, context) {
   if (query.assignment === 'unassigned') where.queueAssigned = null;
   if (query.risk !== 'all') where.queueHigh = query.risk === 'high';
   if (query.search) where.$or = (pageId === 'moderator-products' ? ['publicId','title','store.name'] : ['publicId','legalName','store.name']).map(key => ({ [key]: regex(query.search) }));
-  return [...base, { $match: where }];
+  return Object.keys(where).length ? [...base, { $match: where }] : base;
 }
 function dto(row, actor, products) {
   return { publicId: row.publicId, title: products ? row.title : undefined, legalName: products ? undefined : row.legalName,
@@ -50,19 +50,23 @@ function dto(row, actor, products) {
     assignment: !row.queueAssigned ? 'Unassigned' : String(row.queueAssigned) === String(actor._id) ? 'Assigned to you' : 'Assigned to another reviewer',
     secondReviewRequired: products && Boolean(row.moderation?.secondReviewRequired), version: row.__v || 0 };
 }
-export async function loadModerationCataloguePage(request, pageId) {
+export async function loadModerationCataloguePage(request, pageId, { forPageResponse = false } = {}) {
   if (!PATHS[pageId]) throw new AppError('Moderation page not found.', 404, 'MODERATION_PAGE_NOT_FOUND');
-  const context = await moderationAccess(request), query = queryFor(request, pageId), products = pageId === 'moderator-products';
+  // The page renderer performs the fresh access check before sending the result.
+  const pageContext = forPageResponse ? request.moderationContext : null;
+  const context = pageContext || await moderationAccess(request), query = queryFor(request, pageId), products = pageId === 'moderator-products';
   const model = products ? Product : SellerVerification, base = queuePipeline(context,pageId), filtered = filteredPipeline(base,query,pageId,context);
   const [listResult,countResult,statsResult] = await Promise.all([
     model.aggregate([...filtered,{ $match: cursorScope({},query.after,{ field: 'queueAt',direction: 1 }) },{ $sort: { queueAt: 1,_id: 1 } },{ $limit: SIZE + 1 },
       { $project: { publicId: 1,title: 1,legalName: 1,sellerType: 1,status: 1,store: 1,queueAt: 1,queueAssigned: 1,queueHigh: 1,'moderation.secondReviewRequired': 1,__v: 1 } }]),
-    model.aggregate([...filtered,{ $count: 'total' }]),
+    filtered === base ? null : model.aggregate([...filtered,{ $count: 'total' }]),
     model.aggregate([...base,{ $group: { _id: null,total: { $sum: 1 },high: { $sum: { $cond: ['$queueHigh',1,0] } },
       mine: { $sum: { $cond: [{ $eq: ['$queueAssigned',context.actor._id] },1,0] } },unassigned: { $sum: { $cond: [{ $eq: [{ $ifNull: ['$queueAssigned',null] },null] },1,0] } } } }])
   ]);
-  const result = pageResult(listResult,{ field: 'queueAt',direction: 1,limit: SIZE,total: countResult[0]?.total || 0 }),
-    items = result.items.map(row => dto(row,context.actor,products)), stats = statsResult[0] || { total: 0,high: 0,mine: 0,unassigned: 0 };
+  const stats = statsResult[0] || { total: 0,high: 0,mine: 0,unassigned: 0 };
+  const total = filtered === base ? stats.total : countResult[0]?.total || 0;
+  const result = pageResult(listResult,{ field: 'queueAt',direction: 1,limit: SIZE,total });
+  const items = result.items.map(row => dto(row,context.actor,products));
   let selected = null;
   const record = request.params?.publicId || query.record;
   if (record) {
@@ -77,7 +81,7 @@ export async function loadModerationCataloguePage(request, pageId) {
     }
     } catch (error) { if (error.code === 'MODERATION_COUNTRY_FORBIDDEN') throw new AppError('Review record not found.',404,products?'PRODUCT_NOT_FOUND':'VERIFICATION_NOT_FOUND'); throw error; }
   }
-  await assertModerationReadAccess(request,context);
+  if (!pageContext) await assertModerationReadAccess(request, context);
   const params = { country: context.country,assignment: query.assignment,risk: query.risk }, path = PATHS[pageId], exportParams = new URLSearchParams({ ...params,status: query.status,search: query.search });
   const queueLink = values => path + '?' + new URLSearchParams({ ...params,...values });
   return { kind: 'catalogue',pageId,context: moderationPublicContext(context),country: context.country,items,page: result.page,selected,

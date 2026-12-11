@@ -129,7 +129,7 @@ for (const action of ['submit', 'publish', 'archive', 'reopen']) router.post('/s
     ({ submit: 'Product submitted for independent review.', publish: 'Product published.', archive: 'Product archived.', reopen: 'Product returned to draft. Submit it for review after editing.' })[action]));
 
 async function reviewPage(request, response, error = '') {
-  const flow = await loadModerationCataloguePage(request, 'moderator-products');
+  const flow = await loadModerationCataloguePage(request, 'moderator-products', { forPageResponse: ['GET', 'HEAD'].includes(request.method) });
   flow.error = error;
   if (flow.selected?.productFlow) {
     flow.selected.productFlow.error = error;

@@ -51,6 +51,7 @@ const inventoryReservationSchema = new Schema(
 );
 
 inventoryReservationSchema.index({ status: 1, expiresAt: 1 });
+inventoryReservationSchema.index({ stockItemId: 1, status: 1, expiresAt: 1 });
 inventoryReservationSchema.index(
   { storeId: 1, idempotencyKey: 1 },
   { unique: true },

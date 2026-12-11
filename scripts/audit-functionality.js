@@ -17,7 +17,7 @@ for (const [rel, pattern, message] of [
   ['public/cart-store.js', /id: item\.variantId/, 'browser cart lines are not keyed by variant'],
   ['public/cart-page.js', /map\(\(\[lineId, quantity\]\)/, 'cart page does not preserve variant line identities'],
   ['public/cart-page.js', /data-cart-plus="\$\{escapeHtml\(lineId\)\}"/, 'cart quantity controls do not target the variant line'],
-  ['src/services/checkout.js', /Only \$\{sellable\.available\} item\(s\) are available for this option/, 'server cart does not reject insufficient stock clearly'],
+  ['src/services/checkout.js', /if \(nextQuantity > available\)\s*\{\s*throw new AppError\(`Only \$\{available\} item\(s\) are available for this option\.`, 409, 'INSUFFICIENT_STOCK'\)/, 'server cart does not reject insufficient stock clearly'],
   ['public/catalog-page.js', /await window\.ClassicMartCart\.add/, 'catalogue Add to Cart does not wait for persistence'],
   ['public/wishlist.js', /await window\.ClassicMartCart\.add/, 'wishlist Add to Cart does not wait for persistence'],
 ]) requireText(rel, pattern, message);

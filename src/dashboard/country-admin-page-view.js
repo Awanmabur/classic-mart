@@ -23,7 +23,14 @@ export function countryAdminPageGates() {
 export async function renderCountryAdminPage(request, response, pageId, countryAdminFlow) {
   const page = DASHBOARD_PAGES.admin.find(row => row[0] === pageId);
   if (!page) throw new AppError('Country Admin page not found.', 404, 'COUNTRY_ADMIN_PAGE_NOT_FOUND');
-  const context = request.countryAdminContext ? await assertCountryAdminReadAccess(request, request.countryAdminContext) : await countryAdminAccess(request);
+  const json = request.accepts(['html', 'json']) === 'json';
+  let context = request.countryAdminContext;
+  if (!context) context = await countryAdminAccess(request);
+  else if (json || !['GET', 'HEAD'].includes(request.method)) context = await assertCountryAdminReadAccess(request, context);
+  const [header, sidebar] = json ? [] : await Promise.all([
+    liveSellerAccountHeader(request), countryAdminFlow.sidebar || loadCountryAdminSidebar(context),
+  ]);
+  if (!json) context = await assertCountryAdminReadAccess(request, context);
   const snapshot = countryAdminFlow.context || countryAdminFlow;
   const originalCountries = snapshot.countries || countryAdminFlow.countries;
   if (snapshot.country !== context.country || !Array.isArray(originalCountries)
@@ -33,11 +40,9 @@ export async function renderCountryAdminPage(request, response, pageId, countryA
     throw new AppError('Your Country Admin scope changed while this page loaded. Reload it.', 403, 'COUNTRY_ADMIN_SCOPE_CHANGED');
   }
   countryAdminFlow.context = countryAdminPublicContext(context);
-  if (request.accepts(['html', 'json']) === 'json') {
+  if (json) {
     return response.json(countryAdminFlow);
   }
-  const [header, sidebar] = await Promise.all([liveSellerAccountHeader(request), countryAdminFlow.sidebar || loadCountryAdminSidebar(context)]);
-  await assertCountryAdminReadAccess(request, context);
   return response.render('approved-dashboard', {
     ...header, workspace: 'admin', initialPage: pageId, allowedWorkspaces: ['admin'],
     customerRoutes: { ...header.customerRoutes, ...Object.fromEntries(Object.entries(COUNTRY_ADMIN_LIVE_ROUTES).map(([id, href]) => [id, href + (context.country ? '?country=' + context.country : '')])), dashboard: '/admin/overview' + (context.country ? '?country=' + context.country : ''), profile: '/admin/settings' + (context.country ? '?country=' + context.country : '') },
