@@ -116,6 +116,8 @@ orderSchema.index({ userId: 1, createdAt: -1 });
 
 orderSchema.index({ userId: 1, paymentState: 1, createdAt: -1 });
 orderSchema.index({ userId: 1, fulfillmentState: 1, createdAt: -1 });
+// An expired hold links back to its pending order by reservation ID.
+orderSchema.index({ 'items.reservationPublicId': 1 }, { partialFilterExpression: { status: 'pending_payment' } });
 // Public sales metrics first narrow to the displayed products before unwinding.
 orderSchema.index({ country: 1, status: 1, 'items.productId': 1 });
 

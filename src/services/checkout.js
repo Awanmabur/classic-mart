@@ -21,6 +21,7 @@ import {
   Category,
   CountrySetting,
   CustomerAddress,
+  CustomerReward,
   Coupon,
   DeliveryOffer,
   InventoryMovement,
@@ -227,8 +228,7 @@ async function resolveSellable(productPublicId, variantPublicId, countryCode) {
   if (!matchesSellableVariant(variant, product, context)) throw new AppError('No sellable variant is available.', 409, 'VARIANT_UNAVAILABLE');
 
   const stock = await fulfillableStockAvailability([variant], countryCode);
-  if (!stock[0] || stock[0].available <= 0) throw new AppError('This item is out of stock.', 409, 'OUT_OF_STOCK');
-  return { product, variant, available: stock[0].available };
+  return { product, variant, available: stock[0]?.available || 0 };
 }
 
 export async function addCartItem(request, { productId, variantId, quantity }) {
@@ -237,9 +237,11 @@ export async function addCartItem(request, { productId, variantId, quantity }) {
   const requested = Math.max(1, Math.min(99, Number(quantity) || 1));
   const existing = cart.items.find(item => item.variantId.equals(sellable.variant._id));
   const nextQuantity = Number(existing?.quantity || 0) + requested;
+  const available = await recoverCheckoutAvailability(sellable.variant, request.country.code, nextQuantity, sellable.available);
+  if (available <= 0) throw new AppError('This item is out of stock.', 409, 'OUT_OF_STOCK');
   if (nextQuantity > 99) throw new AppError('A cart option can contain at most 99 items.', 422, 'CART_QUANTITY_LIMIT');
-  if (nextQuantity > sellable.available) {
-    throw new AppError(`Only ${sellable.available} item(s) are available for this option.`, 409, 'INSUFFICIENT_STOCK');
+  if (nextQuantity > available) {
+    throw new AppError(`Only ${available} item(s) are available for this option.`, 409, 'INSUFFICIENT_STOCK');
   }
   if (existing) existing.quantity = nextQuantity;
   else cart.items.push({ productId: sellable.product._id, variantId: sellable.variant._id, quantity: requested });
@@ -259,7 +261,7 @@ export async function setCartItemQuantity(request, variantPublicId, quantity) {
     const context = await purchasableContext(product, request.country.code);
     if (!context || !matchesSellableVariant(variant, product, context)) throw new AppError('Cart item is unavailable.', 409, 'CART_CHANGED');
     const stock = await fulfillableStockAvailability([variant], request.country.code);
-    const available = stock[0]?.available || 0;
+    const available = await recoverCheckoutAvailability(variant, request.country.code, quantity, stock[0]?.available || 0);
     if (quantity > available) throw new AppError(`Only ${available} item(s) are available.`, 409, 'INSUFFICIENT_STOCK');
     item.quantity = Math.min(quantity, 99);
   }
@@ -308,7 +310,7 @@ export async function clearCart(request) {
   return cartView(cart);
 }
 
-export async function cartView(cart) {
+export async function cartView(cart, { recoverExpired = false } = {}) {
   const cartItems = Array.from(cart.items || []);
   const variantIds = cartItems.map((item) => item.variantId);
   const productIds = cartItems.map((item) => item.productId);
@@ -347,6 +349,10 @@ export async function cartView(cart) {
       || !hasPublicProductApproval(product, category, store)
       || !matchesSellableVariant(variant, product, { store, currency: setting.currency })) continue;
     const productMedia = mediaByProduct.get(String(product._id));
+    const currentAvailability = stockByVariant.get(String(variant._id)) || 0;
+    const available = recoverExpired
+      ? await recoverCheckoutAvailability(variant, cart.country, item.quantity, currentAvailability)
+      : currentAvailability;
     rows.push({
       productId: product.publicId,
       variantId: variant.publicId,
@@ -359,7 +365,7 @@ export async function cartView(cart) {
       minimumPriceMinor: Number(variant.minimumPriceMinor || 0),
       price: variant.priceMinor / currencyFactor(variant.currency),
       currency: variant.currency,
-      available: stockByVariant.get(String(variant._id)) || 0,
+      available,
       image: publicProductImageUrl(productMedia, true),
     });
   }
@@ -379,53 +385,137 @@ export async function cartView(cart) {
   };
 }
 
+async function expireReservation(reservationId, cutoff, session) {
+  const current = await InventoryReservation.findOne({
+    _id: reservationId, status: 'active', expiresAt: mongoose.trusted({ $lte: cutoff }),
+  }).session(session);
+  if (!current) return 0;
+  const stock = await StockItem.updateOne(
+    mongoose.trusted({ _id: current.stockItemId, reserved: mongoose.trusted({ $gte: current.quantity }) }),
+    { $inc: { reserved: -current.quantity, __v: 1 } },
+    { session },
+  );
+  current.status = 'expired';
+  current.releasedAt = new Date();
+  await current.save({ session });
+  const order = await Order.findOne({ status: 'pending_payment', reservationExpiresAt: mongoose.trusted({ $lte: cutoff }), 'items.reservationPublicId': current.publicId }).session(session);
+  if (order) {
+    order.status = 'expired';
+    order.paymentState = 'failed';
+    order.timeline.push({ type: 'reservation.expired', message: 'Payment was not verified before the stock reservation expired.' });
+    await order.save({ session });
+    await releaseOrderReward(order, session);
+    await SellerOrder.updateMany({ orderId: order._id, status: 'pending_payment' }, { $set: { status: 'expired' }, $push: { timeline: { type: 'reservation.expired', message: 'Marketplace order expired before payment verification.' } } }, { session });
+    if (order.businessInvoiceId) {
+      await BusinessInvoice.updateOne(
+        { _id: order.businessInvoiceId, status: 'awaiting_payment' },
+        { $set: { status: 'void' }, $push: { timeline: { type: 'payment.expired', message: 'Invoice voided because the reserved stock expired before verified payment.' } } },
+        { session },
+      );
+      const po = order.purchaseOrderId ? await PurchaseOrder.findOneAndUpdate(
+        { _id: order.purchaseOrderId, status: 'payment_pending' },
+        { $set: { status: 'expired' }, $push: { timeline: { type: 'payment.expired', message: 'Purchase order expired before verified Pesapal payment.' } } },
+        { session, returnDocument: 'after' },
+      ) : null;
+      if (po) {
+        const { releaseClosedExpiredBusinessCommitment, syncProcurementStatus } = await import('./business-fulfillment.js');
+        await releaseClosedExpiredBusinessCommitment(po._id, session);
+        if (po.procurementRequestId) await syncProcurementStatus(po.procurementRequestId, session);
+      }
+    }
+  }
+  return stock.modifiedCount ? current.quantity : 0;
+}
+
 export async function releaseExpiredReservations() {
-  const expired = await InventoryReservation.find({ status: 'active', expiresAt: mongoose.trusted({ $lte: new Date() }) }).limit(200);
+  const cutoff = new Date();
+  const expired = await InventoryReservation.find({
+    status: 'active', expiresAt: mongoose.trusted({ $lte: cutoff }),
+  }).select('_id').lean().limit(200);
   for (const reservation of expired) {
     const session = await mongoose.startSession();
     try {
-      await session.withTransaction(async () => {
-        const current = await InventoryReservation.findOne({ _id: reservation._id, status: 'active' }).session(session);
-        if (!current) return;
-        await StockItem.updateOne(
-          mongoose.trusted({ _id: current.stockItemId, reserved: mongoose.trusted({ $gte: current.quantity }) }),
-          { $inc: { reserved: -current.quantity, __v: 1 } },
-          { session },
-        );
-        current.status = 'expired';
-        current.releasedAt = new Date();
-        await current.save({ session });
-        const order = await Order.findOne({ status: 'pending_payment', reservationExpiresAt: mongoose.trusted({ $lte: new Date() }), 'items.reservationPublicId': current.publicId }).session(session);
-        if (order) {
-          order.status = 'expired';
-          order.paymentState = 'failed';
-          order.timeline.push({ type: 'reservation.expired', message: 'Payment was not verified before the stock reservation expired.' });
-          await order.save({ session });
-          await releaseOrderReward(order, session);
-          await SellerOrder.updateMany({ orderId: order._id, status: 'pending_payment' }, { $set: { status: 'expired' }, $push: { timeline: { type: 'reservation.expired', message: 'Marketplace order expired before payment verification.' } } }, { session });
-          if (order.businessInvoiceId) {
-            await BusinessInvoice.updateOne(
-              { _id: order.businessInvoiceId, status: 'awaiting_payment' },
-              { $set: { status: 'void' }, $push: { timeline: { type: 'payment.expired', message: 'Invoice voided because the reserved stock expired before verified payment.' } } },
-              { session },
-            );
-            const po = order.purchaseOrderId ? await PurchaseOrder.findOneAndUpdate(
-              { _id: order.purchaseOrderId, status: 'payment_pending' },
-              { $set: { status: 'expired' }, $push: { timeline: { type: 'payment.expired', message: 'Purchase order expired before verified Pesapal payment.' } } },
-              { session, returnDocument: 'after' },
-            ) : null;
-            if (po) {
-              const { releaseClosedExpiredBusinessCommitment, syncProcurementStatus } = await import('./business-fulfillment.js');
-              await releaseClosedExpiredBusinessCommitment(po._id, session);
-              if (po.procurementRequestId) await syncProcurementStatus(po.procurementRequestId, session);
-            }
-          }
-        }
-      });
+      await session.withTransaction(() => expireReservation(reservation._id, cutoff, session));
     } finally {
       await session.endSession();
     }
   }
+}
+
+// Release holds only when one eligible warehouse can meet this cart line.
+// Inspect at most the missing units' worth of reservations at each warehouse.
+async function reclaimCheckoutStock({ variantId, storeId, warehouseIds, quantity }, session) {
+  if (!warehouseIds.length) return false;
+  const stockRows = await StockItem.find({
+    variantId, storeId, warehouseId: mongoose.trusted({ $in: warehouseIds }),
+  }).select('onHand reserved damaged quarantined').session(session).lean();
+  const cutoff = new Date();
+  for (const stock of stockRows) {
+    if (![stock.onHand, stock.reserved, stock.damaged, stock.quarantined].every(Number.isSafeInteger)) continue;
+    const available = stock.onHand - stock.reserved - stock.damaged - stock.quarantined;
+    if (available < 0) continue;
+    const missing = quantity - available;
+    if (missing <= 0) return true;
+    if (!Number.isSafeInteger(missing) || missing > stock.reserved) continue;
+
+    const expired = await InventoryReservation.find({
+      stockItemId: stock._id, variantId, storeId, status: 'active', expiresAt: mongoose.trusted({ $lte: cutoff }),
+    }).select('_id quantity').sort({ expiresAt: 1 }).session(session).lean().limit(missing);
+    if (expired.reduce((total, row) => total + row.quantity, 0) < missing) continue;
+    let released = 0;
+    for (const reservation of expired) {
+      released += await expireReservation(reservation._id, cutoff, session);
+      if (released >= missing) return true;
+    }
+  }
+  return false;
+}
+
+async function recoverCheckoutAvailability(variant, countryCode, quantity, available) {
+  if (quantity <= available || quantity > 99) return available;
+  const warehouses = await Warehouse.find({ storeId: variant.storeId, country: countryCode, active: true }).select('_id').lean();
+  if (!warehouses.length) return available;
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(() => reclaimCheckoutStock({
+      variantId: variant._id, storeId: variant.storeId, warehouseIds: warehouses.map(warehouse => warehouse._id), quantity,
+    }, session));
+  } finally {
+    await session.endSession();
+  }
+  const stock = await fulfillableStockAvailability([variant], countryCode);
+  return stock[0]?.available || 0;
+}
+
+async function reclaimCheckoutReward(request, rewardPublicId, currency, session) {
+  if (!rewardPublicId) return;
+  const cutoff = new Date();
+  const reward = await CustomerReward.findOne({
+    publicId: rewardPublicId, userId: request.user._id, country: request.country.code, currency,
+    status: 'reserved', expiresAt: mongoose.trusted({ $gt: cutoff }),
+  }).select('orderPublicId').session(session).lean();
+  if (!reward?.orderPublicId) return;
+
+  // The selected reward can be held by an expired order for a different SKU.
+  // Only that order's hold can make the reward available to this checkout.
+  const expire = async transaction => {
+    const order = await Order.findOne({
+      publicId: reward.orderPublicId, userId: request.user._id, country: request.country.code,
+      'totals.currency': currency, 'fundingSnapshot.rewardPublicId': rewardPublicId,
+      status: 'pending_payment', reservationExpiresAt: mongoose.trusted({ $lte: cutoff }),
+    }).select('items.reservationPublicId').session(transaction).lean();
+    if (!order) return;
+    const reservation = await InventoryReservation.findOne({
+      publicId: mongoose.trusted({ $in: order.items.map(item => item.reservationPublicId) }),
+      status: 'active', expiresAt: mongoose.trusted({ $lte: cutoff }),
+    }).select('_id').session(transaction).lean();
+    if (reservation) await expireReservation(reservation._id, cutoff, transaction);
+  };
+  if (session) return expire(session);
+  const transaction = await mongoose.startSession();
+  try { await transaction.withTransaction(() => expire(transaction)); }
+  finally { await transaction.endSession(); }
 }
 
 const reviewDigest = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -478,6 +568,7 @@ async function checkoutPricing(request, input, rows, promotionCodes, session = n
   const lines = rows.map(row => ({ ...row, lineTotalMinor: row.priceMinor * row.quantity,
     customerPaidMinor: row.priceMinor * row.quantity - lineDiscounts.get(row.variantId) }));
   const maximumGoodsDiscountMinor = lines.reduce((sum, row) => sum + Math.max(0, row.customerPaidMinor - row.quantity), 0);
+  await reclaimCheckoutReward(request, input.rewardPublicId, currency, session);
   const benefits = await quoteCheckoutBenefits({ user: request.user, country: request.country.code, currency,
     subtotalMinor: subtotalMinor - promo.discountMinor, shippingMinor: quote.shippingMinor, deliveryMethod: input.deliveryMethod,
     rewardPublicId: input.rewardPublicId || '', goodsCashFloorMinor: rows.reduce((sum, row) => sum + row.quantity, 0),
@@ -501,10 +592,9 @@ export async function reviewCheckout(request, input) {
   input = { ...input, contact: normalizedCheckoutContact(input.contact, request.country) };
   await validateCheckoutAddress(request, input);
   if (input.city && input.city.trim().toLowerCase() !== input.contact.city.toLowerCase()) throw new AppError('Delivery details changed. Review checkout again.', 409, 'CHECKOUT_CONTACT_CHANGED');
-  await releaseExpiredReservations();
   if (input.paymentMethod === 'wallet' && !request.user) throw new AppError('Sign in to use Classic Wallet.', 401, 'WALLET_AUTH_REQUIRED');
   const cart = await getOrCreateCart(request);
-  const view = await cartView(cart);
+  const view = await cartView(cart, { recoverExpired: true });
   if (!view.items.length) throw new AppError('Your cart is empty.', 409, 'CART_EMPTY');
   if (view.items.length !== cart.items.length) throw new AppError('A cart item is no longer available. Update the cart before checking out.', 409, 'CART_CHANGED');
   const currencies = new Set(view.items.map(item => item.currency));
@@ -558,7 +648,6 @@ export async function placeOrder(request, input) {
   };
   if (existing) return orderView(replay(existing));
 
-  await releaseExpiredReservations();
   const cart = await getOrCreateCart(request);
   const savedReview = request.session.checkoutReview;
   if (!savedReview || savedReview.checkoutId !== input.checkoutId || savedReview.cartPublicId !== cart.publicId
@@ -614,11 +703,16 @@ export async function placeOrder(request, input) {
       // All catalogue and delivery policy fences precede inventory/coupon/reward
       // holds. A retry rebuilds and checks the original reviewed digests first.
       for (const item of orderItems) {
-        const stock = await StockItem.findOneAndUpdate(
-          mongoose.trusted({ variantId: item.variantId, storeId: item.storeId, warehouseId: { $in: warehouseIdsByVariant.get(String(item.variantId)) }, $expr: { $gte: [{ $subtract: ['$onHand', { $add: ['$reserved', '$damaged', '$quarantined'] }] }, item.quantity] } }),
+        const warehouseIds = warehouseIdsByVariant.get(String(item.variantId));
+        const reserve = () => StockItem.findOneAndUpdate(
+          mongoose.trusted({ variantId: item.variantId, storeId: item.storeId, warehouseId: { $in: warehouseIds }, $expr: { $gte: [{ $subtract: ['$onHand', { $add: ['$reserved', '$damaged', '$quarantined'] }] }, item.quantity] } }),
           { $inc: { reserved: item.quantity, __v: 1 } },
           { returnDocument: 'after', session },
         );
+        let stock = await reserve();
+        if (!stock && await reclaimCheckoutStock({ variantId: item.variantId, storeId: item.storeId, warehouseIds, quantity: item.quantity }, session)) {
+          stock = await reserve();
+        }
         if (!stock) throw new AppError(`${item.title} no longer has enough stock.`, 409, 'INSUFFICIENT_STOCK');
         await InventoryReservation.create([{ publicId: item.reservationPublicId, idempotencyKey: `${input.idempotencyKey}:${item.variantPublicId}`, storeId: item.storeId, stockItemId: stock._id, variantId: item.variantId, quantity: item.quantity, status: 'active', expiresAt, actorUserId: request.user._id }], { session });
       }
