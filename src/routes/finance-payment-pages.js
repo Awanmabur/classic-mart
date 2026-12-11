@@ -11,7 +11,7 @@ const exportLimit=rateLimit({ scope: 'finance-payment-pages:2',windowMs:15*60_00
 function queryShape(req){const query=new URL(req.originalUrl,'http://localhost').searchParams;for(const key of ['country','q','search','status','after','record','order','return'])if(query.getAll(key).length>1||[...query.keys()].some(value=>value.startsWith(key+'[')||value.startsWith(key+'.')))throw new AppError('Use one supported value for each finance filter.',422,'FINANCE_FILTER_INVALID');}
 for(const slug of ['payments','refunds']){
   const path='/finance/'+slug,pageId='finance-'+slug;
-  router.get(path,...financePageGates(),asyncHandler(async(req,res)=>{queryShape(req);return renderFinancePage(req,res,pageId,await loadFinancePaymentPage(req,pageId));}));
+  router.get(path,...financePageGates(),asyncHandler(async(req,res)=>{queryShape(req);return renderFinancePage(req,res,pageId,await loadFinancePaymentPage(req,pageId, { forPageResponse: true }));}));
   router.get(path+'/export.csv',...financePageGates(),exportLimit,asyncHandler(async(req,res)=>{queryShape(req);await streamFinancePaymentCsv(req,res,pageId);}));
 }
 router.post('/finance/payments/:id/verify',...financePageGates(),mutateLimit,asyncHandler(async(req,res)=>{verifyDeferredCsrf(req);const payment=await verifyFinancePayment(req,req.params.id,req.body||{});if(req.accepts(['html','json'])==='json')return res.json({payment});setFlash(req,'success','Payment status was checked with Pesapal.');res.redirect('/finance/payments?record='+encodeURIComponent(payment.publicId));}));

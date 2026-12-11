@@ -84,7 +84,8 @@ function catalogueConfig(context,pageId,query) {
   if(query.assignment === 'mine') match.queueAssigned=context.actor._id;
   if(query.assignment === 'unassigned') match.queueAssigned=null;
   if(query.risk !== 'all') match.queueHigh=query.risk === 'high';
-  return {Model,base,filtered:[...base,{$match:match}],columns,title};
+  const hasFilters = Object.keys(match).length > 0;
+  return {Model,base,filtered:hasFilters?[...base,{$match:match}]:base,hasFilters,columns,title};
 }
 const safeHistory = entries => (entries || []).slice(-200).map(row=>({action:row.action,reason:row.reason || '',at:row.at}));
 function listDto(row,context,pageId,query) {
@@ -128,16 +129,21 @@ async function selectedRecord(request,context,pageId,id,query) {
   if(pageId === 'admin-categories') return loadCountryAdminCategoryDetail(guarded,id,query.type);
   return loadCountryAdminReviewDetail(guarded,id);
 }
-export async function loadCountryAdminCataloguePage(request,pageId) {
+export async function loadCountryAdminCataloguePage(request,pageId, { forPageResponse = false } = {}) {
   if(!COUNTRY_ADMIN_CATALOGUE_PATHS[pageId]) throw new AppError('Country Admin page not found.',404,'COUNTRY_ADMIN_PAGE_NOT_FOUND');
-  const context=await countryAdminAccess(request),query=filters(request,pageId),config=catalogueConfig(context,pageId,query);
+  // The page renderer performs the fresh access check before sending the result.
+  const pageContext = forPageResponse ? request.countryAdminContext : null;
+  const context=pageContext || await countryAdminAccess(request),query=filters(request,pageId),config=catalogueConfig(context,pageId,query);
   const projection={publicId:1,title:1,name:1,slug:1,legalName:1,sellerType:1,status:1,active:1,countries:1,country:1,restricted:1,audienceSize:1,rating:1,emailVerifiedAt:1,store:1,sourceUser:1,sourceStore:1,'sourceProduct.title':1,'moderation.secondReviewRequired':1,queueAt:1,queueAssigned:1,queueHigh:1,__v:1};
   const [rows,count,statsRows]=await Promise.all([
     config.Model.aggregate([...config.filtered,{$match:cursorScope({},query.after,{field:'queueAt',direction:1})},{$sort:{queueAt:1,_id:1}},{$limit:SIZE+1},{$project:projection}]),
-    config.Model.aggregate([...config.filtered,{$count:'total'}]),config.Model.aggregate([...config.base,{$group:{_id:null,total:{$sum:1},high:{$sum:{$cond:['$queueHigh',1,0]}},mine:{$sum:{$cond:[{$eq:['$queueAssigned',context.actor._id]},1,0]}},unassigned:{$sum:{$cond:[{$eq:[{$ifNull:['$queueAssigned',null]},null]},1,0]}}}}])]);
-  const result=pageResult(rows,{field:'queueAt',direction:1,limit:SIZE,total:count[0]?.total || 0}),items=result.items.map(row=>listDto(row,context,pageId,query)),stats=statsRows[0] || {total:0,high:0,mine:0,unassigned:0};
+    config.hasFilters ? config.Model.aggregate([...config.filtered,{$count:'total'}]) : null,
+    config.Model.aggregate([...config.base,{$group:{_id:null,total:{$sum:1},high:{$sum:{$cond:['$queueHigh',1,0]}},mine:{$sum:{$cond:[{$eq:['$queueAssigned',context.actor._id]},1,0]}},unassigned:{$sum:{$cond:[{$eq:[{$ifNull:['$queueAssigned',null]},null]},1,0]}}}}])]);
+  const stats = statsRows[0] || {total:0,high:0,mine:0,unassigned:0};
+  const total = config.hasFilters ? count[0]?.total || 0 : stats.total;
+  const result=pageResult(rows,{field:'queueAt',direction:1,limit:SIZE,total}),items=result.items.map(row=>listDto(row,context,pageId,query));
   const id=request.params?.publicId || query.record,selected=id?await selectedRecord(request,context,pageId,id,query):null;
-  await assertCountryAdminReadAccess(request,context);
+  if (!pageContext) await assertCountryAdminReadAccess(request, context);
   const path=COUNTRY_ADMIN_CATALOGUE_PATHS[pageId],params={country:context.country,type:query.type,assignment:query.assignment,risk:query.risk,status:query.status,search:query.search};
   const reviewQueue=['admin-products','admin-seller-approvals','admin-promoter-approvals','admin-reviews'].includes(pageId);
   return {kind:'catalogue',pageId,context:countryAdminPublicContext(context),country:context.country,items,selected,page:result.page,columns:config.columns,

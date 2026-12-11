@@ -12,7 +12,7 @@ const lookupLimit = rateLimit({ scope: 'support-context-pages:2', windowMs: 15 *
 const exportLimit = rateLimit({ scope: 'support-context-pages:3', windowMs: 15 * 60_000, limit: 15, standardHeaders: 'draft-8', legacyHeaders: false });
 for (const slug of ['customers', 'orders', 'reviews']) {
   const path = '/support/' + slug, pageId = 'support-' + slug;
-  router.get(path, ...supportPageGates(), lookupLimit, asyncHandler(async (req, res) => renderSupportPage(req, res, pageId, await loadSupportContextPage(req, pageId))));
+  router.get(path, ...supportPageGates(), lookupLimit, asyncHandler(async (req, res) => renderSupportPage(req, res, pageId, await loadSupportContextPage(req, pageId, { forPageResponse: true }))));
   router.get(path + '/export.csv', ...supportPageGates(), exportLimit, asyncHandler(async (req, res) => streamSupportContextCsv(req, res, pageId)));
 }
 router.post('/support/customers/:id/contact', ...supportPageGates(), mutateLimit, asyncHandler(async (req, res) => {

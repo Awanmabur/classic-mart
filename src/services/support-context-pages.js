@@ -152,9 +152,11 @@ async function selectedReview(context, id) {
     cases: cases.map(row => ({ publicId: row.publicId, subject: row.subject, status: row.status, version: row.__v || 0 })) };
 }
 
-export async function loadSupportContextPage(request, pageId) {
+export async function loadSupportContextPage(request, pageId, { forPageResponse = false } = {}) {
   if (!PAGE_PATHS[pageId]) throw new AppError('Support context page not found.', 404, 'SUPPORT_PAGE_NOT_FOUND');
-  const context = await supportAccess(request), query = filters(request, pageId), source = sourceFor(pageId, context, { ...query, record: undefined });
+  // The page renderer performs the fresh access check before sending the result.
+  const pageContext = forPageResponse ? request.supportContext : null;
+  const context = pageContext || await supportAccess(request), query = filters(request, pageId), source = sourceFor(pageId, context, { ...query, record: undefined });
   const [result] = await source.Model.aggregate([...source.pipeline, { $facet: { items: [{ $match: cursorScope({}, query.after) }, { $sort: cursorSort() }, { $limit: SIZE + 1 }], total: [{ $count: 'count' }] } }]);
   const paged = pageResult(result?.items || [], { limit: SIZE, total: result?.total?.[0]?.count || 0 }), items = paged.items.map(source.map);
   const [openCases, overdueCases, issueCount, selected] = await Promise.all([
@@ -164,7 +166,7 @@ export async function loadSupportContextPage(request, pageId) {
     query.record ? pageId === 'support-customers' ? selectedCustomer(request, context, query.record) : pageId === 'support-orders' ? selectedOrder(context, query.record) : selectedReview(context, query.record) : null,
   ]);
   const base = PAGE_PATHS[pageId], selectedKey = pageId === 'support-customers' ? 'selectedCustomer' : pageId === 'support-orders' ? 'selectedOrder' : 'selectedReview';
-  await assertSupportReadAccess(request, context);
+  if (!pageContext) await assertSupportReadAccess(request, context);
   return { kind: 'context', pageId, context: supportPublicContext(context), country: context.country, columns: source.columns, items,
     rows: items.map(row => ({ id: row.publicId, href: base + '?' + new URLSearchParams({ record: row.publicId, country: context.country }), cells: source.cells(row) })),
     page: paged.page, [selectedKey]: selected, selected, lookupRequired: pageId === 'support-customers' && !query.search,

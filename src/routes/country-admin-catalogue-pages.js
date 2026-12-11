@@ -9,7 +9,7 @@ import { COUNTRY_ADMIN_CATALOGUE_PATHS, loadCountryAdminCataloguePage, streamCou
 const router=Router();
 const limiter=rateLimit({ scope: 'country-admin-catalogue-pages:1',windowMs:15*60_000,limit:80,standardHeaders:'draft-8',legacyHeaders:false});
 async function page(request,response,pageId,error='') {
-  const flow=await loadCountryAdminCataloguePage(request,pageId);flow.error=error;
+  const flow=await loadCountryAdminCataloguePage(request,pageId, { forPageResponse: ['GET', 'HEAD'].includes(request.method) });flow.error=error;
   if(flow.selected) {
     const detail=flow.selected.productFlow || flow.selected.reviewFlow || flow.selected;detail.error=error;
     detail.draft=error?Object.fromEntries(['reason','message','name','slug','description','attributes','countries','status','decision','active','restricted'].filter(key=>typeof request.body?.[key] === 'string').map(key=>[key,request.body[key].slice(0,key === 'attributes'?2000:1000)])):{};

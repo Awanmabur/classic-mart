@@ -23,7 +23,14 @@ export function moderationPageGates() {
 export async function renderModerationPage(request, response, pageId, moderationFlow) {
   const page = DASHBOARD_PAGES.moderator.find(row => row[0] === pageId);
   if (!page) throw new AppError('Moderation page not found.', 404, 'MODERATION_PAGE_NOT_FOUND');
-  const context = request.moderationContext ? await assertModerationReadAccess(request, request.moderationContext) : await moderationAccess(request);
+  const json = request.accepts(['html', 'json']) === 'json';
+  let context = request.moderationContext;
+  if (!context) context = await moderationAccess(request);
+  else if (json || !['GET', 'HEAD'].includes(request.method)) context = await assertModerationReadAccess(request, context);
+  const [header, sidebar] = json ? [] : await Promise.all([
+    liveSellerAccountHeader(request), moderationFlow.sidebar || loadModerationSidebar(context),
+  ]);
+  if (!json) context = await assertModerationReadAccess(request, context);
   const snapshot = moderationFlow.context || moderationFlow;
   const originalCountries = snapshot.countries || moderationFlow.countries;
   if (snapshot.country !== context.country || !Array.isArray(originalCountries)
@@ -33,11 +40,9 @@ export async function renderModerationPage(request, response, pageId, moderation
     throw new AppError('Your Moderation scope changed while this page loaded. Reload it.', 403, 'MODERATION_SCOPE_CHANGED');
   }
   moderationFlow.context = moderationPublicContext(context);
-  if (request.accepts(['html', 'json']) === 'json') {
+  if (json) {
     return response.json(moderationFlow);
   }
-  const [header, sidebar] = await Promise.all([liveSellerAccountHeader(request), moderationFlow.sidebar || loadModerationSidebar(context)]);
-  await assertModerationReadAccess(request, context);
   return response.render('approved-dashboard', {
     ...header, workspace: 'moderator', initialPage: pageId, allowedWorkspaces: ['moderator'],
     customerRoutes: { ...header.customerRoutes, ...MODERATION_LIVE_ROUTES, dashboard: '/moderation/overview', profile: '/moderation/settings' },
