@@ -35,7 +35,7 @@ test('approved seller overview is live, independently scoped, payment-aware and 
   assert.equal(new URL(uri).hostname, '127.0.0.1');
   assert.match(new URL(uri).pathname, /verification|test/i);
   const suffix = crypto.randomBytes(8).toString('hex'), database = `classicmart_seller_overview_test_${suffix}`;
-  await mongoose.connect(uri, { dbName: database });
+  await mongoose.connect(uri, { dbName: database, monitorCommands: true });
   const { createApp } = await import('../src/app.js');
   const models = await import('../src/models/index.js');
   const { User, Store, StoreMember, SellerOrder, Order, PaymentIntent, Refund, Product, Category, Review, Warehouse, StockItem, Device, PlatformGrant, SubscriptionPlan, SubscriptionChangeRequest, SubscriptionCharge, SubscriptionEnrollment } = models;
@@ -184,8 +184,19 @@ test('approved seller overview is live, independently scoped, payment-aware and 
       assert.equal(data.metrics.rating, 4.5);
       assert.equal(data.metrics.reviews, 2);
       assert.equal(data.metrics.netSalesMinor, data.trend.reduce((sum, bucket) => sum + bucket.netMinor, 0));
-      const page = await owner.client.get('/seller/overview').expect(200);
-      assert.doesNotMatch(page.text, /Foreign Product Secret|Personal Buyer Purchase|Foreign Store/);
+      let orderAggregations = 0;
+      const client = mongoose.connection.getClient();
+      const countOrderAggregations = event => {
+        if (event.commandName === 'aggregate' && event.command.aggregate === SellerOrder.collection.name) orderAggregations++;
+      };
+      client.on('commandStarted', countOrderAggregations);
+      try {
+        const page = await owner.client.get('/seller/overview').expect(200);
+        assert.doesNotMatch(page.text, /Foreign Product Secret|Personal Buyer Purchase|Foreign Store/);
+        assert.equal(orderAggregations, 1, 'Seller overview joins order sources once for its metrics and recent orders');
+      } finally {
+        client.off('commandStarted', countOrderAggregations);
+      }
     });
 
     await t.test('only completed owned allocations and allocation-free full refunds reverse item sales, including older paid orders', async () => {

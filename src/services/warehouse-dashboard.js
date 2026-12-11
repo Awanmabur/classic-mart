@@ -170,11 +170,26 @@ async function readyParcels(scope, mode) {
   return { rows: result, page: { ...paged.page, count: result.length } };
 }
 
+async function stockPage(scope, base, mode) {
+  const scan = await scanScope(scope.filters.scanCode, scope.ids);
+  const stockScope = scan ? { $and: [base, scan] } : base;
+  const inventory = mode === 'inventory';
+  const query = inventory ? cursorScope(stockScope, scope.filters.after, { field: 'updatedAt' }) : stockScope;
+  const [rows, filteredTotal] = await Promise.all([
+    populateStock(StockItem.find(query).select(stockProjection)).sort(cursorSort('updatedAt')).limit(inventory ? 26 : 25).lean(),
+    inventory && scan ? StockItem.countDocuments(stockScope) : null,
+  ]);
+  return { rows, scan, filteredTotal };
+}
+
 export async function loadWarehousePage(request, page = 'overview') {
   const mode = String(page).replace(/^warehouse-/, '');
   if (!modes.includes(mode)) throw new AppError('Warehouse page not found.', 404, 'WAREHOUSE_PAGE_NOT_FOUND');
   const scope = await scopeFor(request), base = { warehouseId: { $in: scope.ids } };
-  const totals = await summaries(scope.ids, scope.access.actor._id);
+  const [totals, stock] = await Promise.all([
+    summaries(scope.ids, scope.access.actor._id),
+    ['overview', 'inventory', 'receiving'].includes(mode) ? stockPage(scope, base, mode) : null,
+  ]);
   const selectedWarehouse = scope.filters.warehousePublicId ? scope.all.find(row => row.publicId === scope.filters.warehousePublicId) : scope.all.length === 1 ? scope.all[0] : null;
   const flow = { mode, warehouses: scope.all.map(warehouseView), filters: scope.filters,
     transferDestinations: selectedWarehouse ? scope.all.filter(row => !same(row._id, selectedWarehouse._id) && same(row.storeId, selectedWarehouse.storeId) && row.country === selectedWarehouse.country).map(warehouseView) : [],
@@ -182,13 +197,9 @@ export async function loadWarehousePage(request, page = 'overview') {
     page: { hasMore: false, next: '', count: 0, total: 0 }, tasks: [], inventory: [], stockOptions: [], discrepancies: [], waves: [], movements: [], scanResults: [],
     readyParcels: [], readyPage: { hasMore: false, next: '', count: 0, total: 0 }, reviewPage: { hasMore: false, next: '', count: 0, total: 0 },
     settings: { locations: scope.all.map(warehouseView), securityUrl: '/account/security' }, auxiliaryLimit: 25 };
-  const stockScan = ['overview', 'inventory', 'receiving'].includes(mode) ? await scanScope(scope.filters.scanCode, scope.ids) : null;
-  if (['inventory', 'receiving', 'overview'].includes(mode)) {
-    const stockScope = stockScan ? { $and: [base, stockScan] } : base;
-    const stockQuery = mode === 'inventory' ? cursorScope(stockScope, scope.filters.after, { field: 'updatedAt' }) : stockScope;
-    const [rows, count] = await Promise.all([populateStock(StockItem.find(stockQuery).select(stockProjection)).sort(cursorSort('updatedAt')).limit(mode === 'inventory' ? 26 : 25).lean(), StockItem.countDocuments(stockScope)]);
-    const paged = pageResult(rows, { field: 'updatedAt', limit: 25, total: count });
-    flow.inventory = paged.items.map(stockView); flow.stockOptions = flow.inventory; flow.scanResults = stockScan ? flow.inventory : [];
+  if (stock) {
+    const paged = pageResult(stock.rows, { field: 'updatedAt', limit: 25, total: stock.filteredTotal ?? totals.summary.skuCount });
+    flow.inventory = paged.items.map(stockView); flow.stockOptions = flow.inventory; flow.scanResults = stock.scan ? flow.inventory : [];
     if (mode === 'inventory') flow.page = paged.page;
   }
   if (!['inventory', 'reports', 'settings'].includes(mode)) {
