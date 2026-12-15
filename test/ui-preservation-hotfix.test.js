@@ -6,6 +6,7 @@ const read = (file) => fs.readFileSync(new URL(`../${file}`, import.meta.url), '
 
 test('promoter commission money is sourced from the live country marketplace rule', () => {
   const growth = read('src/services/seller-growth.js');
+  const productDetail = read('src/services/public-product-detail.js');
   const publicRoutes = read('src/routes/public.js');
   const storefrontRoutes = read('src/routes/storefront.js');
   const home = read('views/index.ejs');
@@ -15,7 +16,8 @@ test('promoter commission money is sourced from the live country marketplace rul
   assert.match(growth, /CountrySetting\.findOne/);
   assert.match(growth, /growth\.promoterCommissionBps/);
   assert.match(growth, /promoterCommissionBps: defaultCommissionBps/);
-  assert.match(publicRoutes, /promoterCommissionBps: Number\(offer\.promoterCommissionBps\)/);
+  assert.match(productDetail, /promoterCommissionBps: Number\(offer\.promoterCommissionBps\)/);
+  assert.match(publicRoutes, /decoratePromotedProduct/);
   assert.match(storefrontRoutes, /decoratePromotedProduct/);
   assert.match(home, /product\.promoterCommissionBps/);
   assert.match(script, /Prom \$\{escapeHtml\(amount\)\}/);
