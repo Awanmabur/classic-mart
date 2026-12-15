@@ -119,9 +119,16 @@ test('catalogue summaries stay personal and fresh without loading complete produ
       const fresh = await client.get('/api/v1/storefront/products/' + product.publicId).expect(200);
       assert.equal(fresh.body.product.price, 15000);
       assert.equal(fresh.body.product.stock, 2);
+      const direct = await client.get('/products/' + product.publicId).expect(200);
+      assert.match(direct.headers['cache-control'], /\bprivate\b/);
+      assert.match(direct.headers['cache-control'], /\bno-store\b/);
+      const snapshot = JSON.parse(direct.text.match(/<script id="initialStorefrontData" type="application\/json">([^<]+)<\/script>/)[1]);
+      assert.deepEqual(snapshot.initialProduct, fresh.body.product);
+      assert.equal(snapshot.country.code, 'UG');
       await Product.updateOne({ _id: product._id }, { $set: { status: 'suspended' } });
       assert.deepEqual((await client.get('/api/v1/storefront/state?summary=1').expect(200)).body.state.wishlist, []);
       await client.get('/api/v1/storefront/products/' + product.publicId).expect(404);
+      await client.get('/products/' + product.publicId).expect(404);
       await Product.updateOne({ _id: product._id }, { $set: { status: 'published' } });
       await ProductVariant.updateOne({ _id: variant._id }, { $set: { currency: 'KES' } });
       assert.equal((await publicCatalogueIdentityMap([product._id], country)).size, 0);

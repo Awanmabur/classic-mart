@@ -144,13 +144,14 @@ export async function loadSuperAdminUserTotals(request) {
   return totals;
 }
 
-export async function loadSuperAdminPage(request,pageId,{ deferTotals = false } = {}){
+export async function loadSuperAdminPage(request,pageId,{ deferTotals = false, loadHeader } = {}){
   if(!SUPER_ADMIN_LIVE_ROUTES[pageId])throw new AppError('Super Admin page not found.',404,'SUPER_ADMIN_PAGE_NOT_FOUND');
   const context=request.superAdminContext||await superAdminAccess(request),selected=filters(request,pageId),definition=superAdminPageDefinition(pageId,selected.tab),query=queryFor(context,selected,definition);
   const deferred = pageId === 'super-users' && deferTotals;
-  const [found,{total,active,attention}]=await Promise.all([
+  const [found,{total,active,attention},header]=await Promise.all([
     sourceRows(definition,query,{after:selected.after}),
     deferred ? { total: null, active: null, attention: null } : pageTotals(context,selected,definition,query),
+    loadHeader?.(request),
   ]);
   const paged=pageResult(found,{limit:SIZE,total}),path=SUPER_ADMIN_LIVE_ROUTES[pageId],parameters=new URLSearchParams();
   if(context.country)parameters.set('country',context.country);if(selected.tab)parameters.set('tab',selected.tab);if(selected.search)parameters.set('search',selected.search);if(selected.status)parameters.set('status',selected.status);
@@ -184,7 +185,8 @@ export async function loadSuperAdminPage(request,pageId,{ deferTotals = false } 
     metrics:extra.platformMetrics||[{label:'Records',value:total,detail:'Matching current filters'},{label:'Active / completed',value:active,detail:'Recorded source status'},{label:'Needs attention',value:attention,detail:'Open or unresolved source status'},{label:'Markets',value:context.country?1:context.countries.length,detail:context.country||'Active platform markets'}],
     statusOptions:definition.noStatus?[]:['',...(definition.Model.schema.path('status')?.enumValues||[])].map(value=>({value,label:value?label(value):'All statuses'})),
     exportHref:path+'/export.csv'+(parameters.size?'?'+parameters:''),
-    ...(deferred ? { totalsHref: path+'/summary'+(parameters.size?'?'+parameters:'') } : {}),...extra};
+    ...(deferred ? { totalsHref: path+'/summary'+(parameters.size?'?'+parameters:'') } : {}),
+    ...(header ? { header } : {}),...extra};
 }
 const csv=value=>'"'+(/^[\s\u0000-\u001f\u007f\uFEFF]*[=+@-]/.test(String(value??''))?"'"+String(value??''):String(value??'')).replaceAll('"','""')+'"';
 async function writeLine(response,values){if(response.destroyed)throw new AppError('The export connection closed.',499,'EXPORT_CLOSED');if(!response.write(values.map(csv).join(',')+'\r\n'))await new Promise((resolve,reject)=>{const done=()=>{cleanup();resolve();},closed=()=>{cleanup();reject(new AppError('The export connection closed.',499,'EXPORT_CLOSED'));},cleanup=()=>{response.off('drain',done);response.off('close',closed);response.off('error',closed);};response.once('drain',done);response.once('close',closed);response.once('error',closed);});}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import mongoose from 'mongoose';
 import request from 'supertest';
 
@@ -162,6 +163,47 @@ test('Super Admin uses current global grants, genuine MFA, source records and in
       try {
         const denied = await author.client.get(summary).set('accept', 'application/json').expect(403);
         assert.equal(denied.body.total, undefined);
+      } finally {
+        await PlatformGrant.updateOne({ _id: author.grant._id }, { $set: { status: 'active' } });
+      }
+    });
+
+    await t.test('Users reads the list and account header together, then rechecks its grant', async scope => {
+      const { CustomerAvatar } = await import('../src/models/CustomerAvatar.js');
+      const pending = new Set();
+      let overlapped = false;
+      let revokeDuringHeader = false;
+      const track = (Model, method, label, select) => {
+        const original = Model[method];
+        scope.mock.method(Model, method, function (...args) {
+          const query = original.apply(this, args);
+          const exec = query.exec.bind(query);
+          query.exec = async (...options) => {
+            if (!select(query)) return exec(...options);
+            overlapped ||= pending.size > 0;
+            pending.add(label);
+            try {
+              await delay(75);
+              if (label === 'header' && revokeDuringHeader) {
+                await PlatformGrant.updateOne({ _id: author.grant._id }, { $set: { status: 'revoked' } });
+              }
+              return await exec(...options);
+            } finally {
+              pending.delete(label);
+            }
+          };
+          return query;
+        });
+      };
+      track(User, 'find', 'list', query => query.getOptions().limit === 31);
+      track(CustomerAvatar, 'findOne', 'header', query => String(query.getFilter().userId) === String(author.user._id));
+      await author.client.get('/super/users').set('accept', 'text/html').expect(200);
+      assert.equal(overlapped, true, 'At least one read began while the other was pending.');
+
+      revokeDuringHeader = true;
+      try {
+        const denied = await author.client.get('/super/users').set('accept', 'text/html').expect(403);
+        assert.doesNotMatch(denied.text, /data-super-admin-totals|data-dashboard-workspace="superadmin"/);
       } finally {
         await PlatformGrant.updateOne({ _id: author.grant._id }, { $set: { status: 'active' } });
       }

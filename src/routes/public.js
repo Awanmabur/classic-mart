@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { parseCookies } from '../middleware/request.js';
 import { getStorefront, publishedCategory, publishedProduct, publishedSeller, publishedSellers } from '../services/storefront.js';
+import { decoratePromotedProduct, publicProductDetail } from '../services/public-product-detail.js';
 import { publicPromoter, publicPromoters } from '../services/promoters.js';
 import { AppError } from '../core/errors.js';
 import { absoluteUrl, breadcrumbSchema, canonicalUrl, collectionSchema, hasDuplicateQuery, jsonForHtml, pageSeo, plainText, productSeo, publicOrganizationSchema } from '../services/seo.js';
@@ -53,17 +54,6 @@ function setSeo(request, response, overrides = {}) {
 const emptyCatalogue = country => ({ country, products: [], categories: [], brands: [], sellers: [] });
 async function publicCatalogue(request) {
   return mongoose.connection.readyState === 1 ? getStorefront(request.country) : emptyCatalogue(request.country);
-}
-
-function decoratePromotedProduct(product, offer) {
-  if (!offer) return product;
-  return {
-    ...product,
-    sponsored: Boolean(offer.sponsored),
-    sponsoredDisclosure: offer.disclosure,
-    promoterCommissionBps: Number(offer.promoterCommissionBps) || 0,
-    promoterCampaignId: offer.promoterCampaignId || '',
-  };
 }
 
 async function decorateSponsored(catalogue, countryCode) {
@@ -260,18 +250,22 @@ router.get('/promoters/:id', async (request, response, next) => {
 });
 router.get('/products/:productId', async (request, response, next) => {
   try {
-    const product = mongoose.connection.readyState === 1 ? await publishedProduct(request.params.productId, request.country) : null;
+    const published = mongoose.connection.readyState === 1 ? await publishedProduct(request.params.productId, request.country) : null;
+    if (!published) return response.status(404).render('error', { status: 404, code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
+    const [product, catalogue] = await Promise.all([
+      publicProductDetail(published, request.country),
+      getStorefront(request.country).then(row => decorateSponsored(row, request.country.code)),
+    ]);
     if (!product) return response.status(404).render('error', { status: 404, code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
     varyByMarket(response);
     const seo = productSeo(request, product);
     response.locals.seo = seo;
-    const catalogue = await getStorefront(request.country).then((row) => decorateSponsored(row, request.country.code));
     if (!catalogue.products.some((item) => item.id === product.id)) {
       catalogue.products = [product, ...catalogue.products];
     }
     return response.render('index', {
       initialStorefront: catalogue,
-      initialStorefrontJson: jsonForHtml(catalogue),
+      initialStorefrontJson: jsonForHtml({ ...catalogue, initialProduct: product }),
       cmsBanner: null, cmsHomeModule: null, cmsCollection: null, homeHeroSlides: [], pressArticles: [], homeTestimonials: [],
       productMeta: { ...product, canonical: seo.canonical, jsonLd: seo.jsonLd },
     });

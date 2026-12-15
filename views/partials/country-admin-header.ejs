@@ -8,7 +8,7 @@ const headerSearch = searchPath + (searchParams.size ? '?' + searchParams : '');
 <header class="topbar">
   <div class="brand-area">
     
-    <a href="/admin/overview" class="brand dashboard-brand" data-page-target="admin-overview" aria-label="Classic Mart Admin dashboard"><img class="dashboard-brand-logo" src="/approved-dashboard/assets/classic-mart-logo.png" alt="Classic Mart"></a>
+    <a href="/admin/overview" class="brand dashboard-brand" data-page-target="admin-overview" aria-label="Classic Mart Admin dashboard"><picture><source srcset="/assets/classic-mart-storefront-logo.webp" type="image/webp"><img class="dashboard-brand-logo" src="/approved-dashboard/assets/classic-mart-logo.png" alt="Classic Mart" width="1197" height="517" decoding="async"></picture></a>
   </div>
   <form class="search" id="searchForm" data-dashboard-search-route="<%= headerSearch %>" data-dashboard-search-key="search">
     <input id="searchInput" type="search" aria-label="Search your Country Admin workspace" placeholder="Search users, orders, products and tickets..." maxlength="100" value="<%= adminFlow.filters?.search || '' %>">

@@ -14,7 +14,6 @@ import {
   ProductQuestion,
   PromoterContactRequest,
   PromoterVerification,
-  Review,
   SearchEvent,
   SellerContactRequest,
   Store,
@@ -35,6 +34,7 @@ import { hybridSearch, recommendationsFor } from '../services/ai.js';
 import { optionalProcessingUser } from '../services/optional-processing.js';
 import { currentCustomerAccess, customerTransaction } from '../services/customer-access.js';
 import { activeSponsoredProducts } from '../services/seller-growth.js';
+import { decoratePromotedProduct, publicProductDetail } from '../services/public-product-detail.js';
 import { publicPromoter, publicPromoters } from '../services/promoters.js';
 import { scanUpload } from '../services/malware.js';
 import { visualSearchProducts } from '../services/visual-search.js';
@@ -62,17 +62,6 @@ const visualSearchUpload = multer({
   },
 }).single('image');
 
-
-function decoratePromotedProduct(product, offer) {
-  if (!offer) return product;
-  return {
-    ...product,
-    sponsored: Boolean(offer.sponsored),
-    sponsoredDisclosure: offer.disclosure,
-    promoterCommissionBps: Number(offer.promoterCommissionBps) || 0,
-    promoterCampaignId: offer.promoterCampaignId || '',
-  };
-}
 
 async function withSponsored(catalogue, countryCode) {
   const sponsored = await activeSponsoredProducts(countryCode, (catalogue.products || []).map((product) => product.id));
@@ -311,30 +300,13 @@ router.get(
   '/api/v1/storefront/products/:productId',
   async (request, response, next) => {
     try {
-      const product = await publishedProduct(
-        request.params.productId,
-        request.country,
-      );
+      const published = await publishedProduct(request.params.productId, request.country);
+      const product = published && await publicProductDetail(published, request.country);
       if (!product) {
         throw new AppError('Product not found.', 404, 'PRODUCT_NOT_FOUND');
       }
-      const mongoProduct = await Product.findOne({ publicId: product.id, status: 'published', countries: request.country.code }).select('_id').lean();
-      let reviewPage={items:[],page:{count:0,total:0,hasMore:false,next:''}},questionPage={items:[],page:{count:0,total:0,hasMore:false,next:''}},ratingDistribution={1:0,2:0,3:0,4:0,5:0};
-      if(mongoProduct){
-        const reviewBase={productId:mongoProduct._id,country:request.country.code,status:'published',verifiedPurchase:true},questionBase={productId:mongoProduct._id,country:request.country.code,status:'answered'},initialLimit=4;
-        const [reviewRows,reviewTotal,questionRows,questionTotal,ratingRows]=await Promise.all([
-          Review.find(reviewBase).select('publicId rating title body verifiedPurchase publishedAt').sort({publishedAt:-1,_id:-1}).limit(initialLimit+1).lean(),
-          Review.countDocuments(reviewBase),
-          ProductQuestion.find(questionBase).select('publicId question answer createdAt').sort({createdAt:-1,_id:-1}).limit(initialLimit+1).lean(),
-          ProductQuestion.countDocuments(questionBase),
-          Review.aggregate([{$match:reviewBase},{$group:{_id:'$rating',count:{$sum:1}}}]),
-        ]);
-        reviewPage=pageResult(reviewRows,{field:'publishedAt',limit:initialLimit,total:reviewTotal});
-        questionPage=pageResult(questionRows,{limit:initialLimit,total:questionTotal});
-        ratingDistribution=Object.fromEntries([1,2,3,4,5].map((rating)=>[rating,Number(ratingRows.find((row)=>Number(row._id)===rating)?.count||0)]));
-      }
       noStoreMarketJson(response);
-      const sponsored = await activeSponsoredProducts(request.country.code, [product.id]); response.json({ product: { ...decoratePromotedProduct(product, sponsored.get(product.id)), reviewItems: reviewPage.items, questions: questionPage.items, reviewPage:reviewPage.page, questionPage:questionPage.page, ratingDistribution } });
+      response.json({ product });
     } catch (error) {
       next(error);
     }

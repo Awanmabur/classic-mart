@@ -68,6 +68,24 @@ test('ordinary successful HTTP, probes and routine 4xx are quiet by default; 5xx
   assert.doesNotMatch(JSON.stringify(records), /private-/);
 });
 
+test('slow pages and assets report duration and request ID without raw URLs or access logging', t => {
+  const { log, records } = captureLogger();
+  const middleware = createHttpLogging({ log, accessLogs: false });
+  const clock = t.mock.method(performance, 'now', () => 0);
+  for (const req of [request(), request({ path: '/assets/private-path.css', route: undefined })]) {
+    const response = new EventEmitter();
+    response.statusCode = 200;
+    middleware(req, response, () => {});
+    clock.mock.mockImplementationOnce(() => 1_200);
+    response.emit('finish');
+  }
+  assert.deepEqual(records.map(({ msg, requestId, route, durationMs }) => ({ msg, requestId, route, durationMs })), [
+    { msg: 'Slow HTTP request completed', requestId: 'request-id-123', route: '/reset-password/:token', durationMs: 1_200 },
+    { msg: 'Slow HTTP request completed', requestId: 'request-id-123', route: '[static]', durationMs: 1_200 },
+  ]);
+  assert.doesNotMatch(JSON.stringify(records), /private-/);
+});
+
 test('Pino cannot promote an implicit raw Error message into the log message', () => {
   const { log, records } = captureLogger();
   const error = new Error('private-reset-token private@example.test');

@@ -27,12 +27,17 @@ export async function currentRequestDevice(request, { userId = request.user?._id
 /** Transaction-aware authorization reads the authoritative grants in the same snapshot. */
 export async function countryAdminAccess(request, { session = null, write = false, workspace = true, country } = {}) {
   if (!request.user?._id) throw new AppError('Country Admin authentication is required.', 401, 'UNAUTHENTICATED');
-  const actor = await User.findById(request.user._id).select('+operationalCountries').session(session);
+  const actorRead = User.findById(request.user._id).select('+operationalCountries').session(session);
+  // Both reads bind to the same request identity. MongoDB session operations
+  // stay serial, including transaction-aware authorization.
+  const [actor, requestDevice] = session
+    ? [await actorRead]
+    : await Promise.all([actorRead, currentRequestDevice(request)]);
   if (!actor || actor.status !== 'active' || actor.security.tokenVersion !== request.user.security?.tokenVersion
     || (request.session?.tokenVersion !== undefined && actor.security.tokenVersion !== request.session.tokenVersion)) {
     throw new AppError('Your Country Admin account or session is unavailable.', 403, 'ACCOUNT_UNAVAILABLE');
   }
-  const device = await currentRequestDevice(request, { userId: actor._id, session });
+  const device = session ? await currentRequestDevice(request, { userId: actor._id, session }) : requestDevice;
   const storedRole = actor.role, now = new Date();
   let grant = null;
   if (actor.platformAccessManagedAt) {

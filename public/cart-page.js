@@ -42,6 +42,7 @@
   let csrfToken = '';
   let savedAddresses = [];
   let profileLoaded = false;
+  let checkoutStart = null;
 
   function productById(id) {
     const productId = String(id);
@@ -382,6 +383,33 @@
     } catch (error) { showToast(error.message || 'Checkout options could not be loaded.', { type: 'error' }); }
   }
 
+  function startCheckout(refreshCart = false) {
+    if (checkoutStart) return checkoutStart;
+    checkoutStart = prepareCheckout(refreshCart)
+      .catch(error => showToast(error.message || 'Checkout could not start.', { type: 'error' }))
+      .finally(() => { checkoutStart = null; });
+    return checkoutStart;
+  }
+
+  async function prepareCheckout(refreshCart) {
+    const service = requireCartService('refresh');
+    const cartReady = service.ready.then(() => refreshCart ? service.refresh() : undefined);
+    // A default saved address supplies the city for delivery options. Both
+    // reads can run while the cart store loads its projection and CSRF token.
+    const results = await Promise.allSettled([cartReady, loadCheckoutProfile().then(loadCheckoutOptions)]);
+    const failure = results.find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
+
+    refreshCartFromStore();
+    const cartToken = service.getCsrfToken();
+    if (entries().length && cartToken) {
+      csrfToken = cartToken;
+      setStep(2);
+    } else if (refreshCart) {
+      throw new Error('Your server cart is empty. Refresh and add the item again.');
+    }
+  }
+
   function updateChoiceStyles() {
     $$('.checkout-choice').forEach(choice => choice.classList.toggle('active', choice.querySelector('input')?.checked));
     $$('.payment-tab').forEach(tab => tab.classList.toggle('active', tab.querySelector('input')?.checked));
@@ -502,21 +530,13 @@
     } catch (error) { status.textContent = error.message; }
   });
 
-  $('#goToCheckout')?.addEventListener('click', async () => {
+  $('#goToCheckout')?.addEventListener('click', () => {
     if (!entries().length) {
       showToast('Add at least one item before checkout');
       return;
     }
     if (location.pathname !== '/checkout') { location.assign('/checkout'); return; }
-    try {
-      const cartResponse = await fetch('/api/v1/cart', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-      const cartData = await cartResponse.json();
-      csrfToken = cartData.csrfToken || csrfToken;
-      if (!cartResponse.ok || !cartData.cart?.items?.length) throw new Error('Your server cart is empty. Refresh and add the item again.');
-      await loadCheckoutProfile();
-      await loadCheckoutOptions();
-      setStep(2);
-    } catch (error) { showToast(error.message || 'Checkout could not start.', { type: 'error' }); }
+    startCheckout(true);
   });
 
   $('#checkoutDetailsForm')?.addEventListener('submit', async event => {
@@ -629,12 +649,5 @@
     if (empty) empty.hidden = false;
   }
   loadCatalog().catch(error => console.warn('Cart catalogue recovery:', error));
-  if (document.body.dataset.checkoutEntry === 'true') {
-    Promise.resolve(window.ClassicMartCart?.ready).then(async () => {
-      refreshCartFromStore();
-      await loadCheckoutProfile();
-      await loadCheckoutOptions();
-      if (entries().length) setStep(2);
-    }).catch(error => showToast(error.message || 'Checkout could not start.'));
-  }
+  if (document.body.dataset.checkoutEntry === 'true') startCheckout();
 })();
