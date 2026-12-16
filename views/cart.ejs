@@ -10,7 +10,7 @@
 <title>Cart &amp; Checkout — Classic Mart</title>
 <link href="/styles.css" rel="stylesheet"/>
 <link href="/storefront-pages.css" rel="stylesheet"/>
-<%- include('partials/flash-assets') %>
+<%- include('partials/flash-assets', { containsProductPreview: true }) %>
 </head>
 <body class="storefront-page checkout-page" data-checkout-entry="<%= typeof checkoutEntry !== 'undefined' && checkoutEntry ? 'true' : 'false' %>" data-signed-in="<%= user ? 'true' : 'false' %>" data-market-currency="<%= country?.currency || 'UGX' %>" data-market-locale="<%= country?.locale || 'en-UG' %>">
 <a class="skip-link" href="#cartContent">Skip to checkout</a><%- include("partials/storefront-header") %>

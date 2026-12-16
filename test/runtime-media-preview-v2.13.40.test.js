@@ -20,8 +20,10 @@ test('product detail review breakdown uses real verified-purchase rating counts'
   const detail = read('src/services/public-product-detail.js');
   assert.match(detail, /verifiedPurchase:\s*true/);
   assert.match(detail, /\$group:\s*\{\s*_id:\s*'\$rating',\s*count:\s*\{\s*\$sum:\s*1\s*\}\s*\}/);
-  for (const route of ['src/routes/public.js', 'src/routes/storefront.js']) {
-    assert.match(read(route), /publicProductDetail\(published, request\.country\)/);
+  for (const path of ['src/routes/public.js', 'src/routes/storefront.js']) {
+    const route = read(path);
+    assert.match(route, /findPublishedProductSource\(request\.params\.productId, request\.country\)/);
+    assert.match(route, /publicProductDetail\(source, request\.country\)/);
   }
 });
 

@@ -24,7 +24,7 @@ test('catalogue summaries stay personal and fresh without loading complete produ
   mongoose.connection.getClient().on('commandStarted', monitor);
   try {
     const models = await import('../src/models/index.js');
-    const { CountrySetting, User, Store, Category, Product, ProductVariant, ProductMedia, StockItem, Warehouse, CustomerCatalogueState, Order, Review } = models;
+    const { CountrySetting, User, Store, Category, Brand, Product, ProductQuestion, ProductVariant, ProductMedia, StockItem, Warehouse, CustomerCatalogueState, Order, Review } = models;
     const { createApp } = await import('../src/app.js');
     const { hashPassword } = await import('../src/core/crypto.js');
     const { publishedProduct, publicCatalogueIdentityMap, getStorefront, clearStorefrontCache } = await import('../src/services/storefront.js');
@@ -99,6 +99,9 @@ test('catalogue summaries stay personal and fresh without loading complete produ
       const productQuery = commands.find(command => command.find === 'products');
       assert.equal(productQuery.projection['moderation.reviewHistory'], undefined);
       assert.equal(productQuery.projection.description, 1);
+      const categoryQuery = commands.find(command => command.find === 'categories');
+      assert.deepEqual(categoryQuery.filter._id.$in, [category._id]);
+      assert.equal(commands.some(command => command.find === 'brands'), false);
       const orderQuery = commands.find(command => command.aggregate === 'orders');
       assert.deepEqual(orderQuery.pipeline[0].$match['items.productId'].$in, [product._id]);
       const index = (await Order.collection.indexes()).find(index => index.key.country === 1 && index.key.status === 1 && index.key['items.productId'] === 1);
@@ -109,6 +112,24 @@ test('catalogue summaries stay personal and fresh without loading complete produ
       assert.ok(Array.isArray(full.body.state.comparisonProducts));
       assert.ok(Array.isArray(full.body.state.recentProducts));
       assert.ok(Array.isArray(full.body.state.recommendations));
+    });
+
+    await t.test('known products load only their own approved brand', async () => {
+      const [brand] = await Brand.create([
+        { publicId: `br_cat_${suffix}_owned`, name: 'Selected brand', slug: 'selected-' + suffix },
+        { publicId: `br_cat_${suffix}_other`, name: 'Unrelated brand', slug: 'unrelated-' + suffix },
+      ]);
+      await Product.updateOne({ _id: product._id }, { $set: { brandId: brand._id } });
+      try {
+        commands.length = 0;
+        assert.equal((await publishedProduct(product.publicId, country)).brand, brand.name);
+        const brandQuery = commands.find(command => command.find === 'brands');
+        assert.deepEqual(brandQuery.filter._id.$in, [brand._id]);
+        await Brand.updateOne({ _id: brand._id }, { $set: { status: 'rejected' } });
+        await client.get('/api/v1/storefront/products/' + product.publicId).expect(404);
+      } finally {
+        await Product.updateOne({ _id: product._id }, { $unset: { brandId: '' } });
+      }
     });
 
     await t.test('summary visibility and detail stock/price recheck authoritative records rather than a warm public cache', async () => {
@@ -135,7 +156,17 @@ test('catalogue summaries stay personal and fresh without loading complete produ
       const snapshot = JSON.parse(direct.text.match(/<script id="initialStorefrontData" type="application\/json">([^<]+)<\/script>/)[1]);
       assert.deepEqual(snapshot.initialProduct, fresh.body.product);
       assert.equal(snapshot.country.code, 'UG');
-      await Product.updateOne({ _id: product._id }, { $set: { status: 'suspended' } });
+      const countQuestions = ProductQuestion.countDocuments;
+      const revokeWhileLoading = t.mock.method(ProductQuestion, 'countDocuments', async function (...args) {
+        await Product.updateOne({ _id: product._id }, { $set: { status: 'suspended' } });
+        return countQuestions.apply(this, args);
+      });
+      try {
+        await client.get('/api/v1/storefront/products/' + product.publicId).expect(404);
+        assert.equal(revokeWhileLoading.mock.callCount(), 1);
+      } finally {
+        revokeWhileLoading.mock.restore();
+      }
       assert.deepEqual((await client.get('/api/v1/storefront/state?summary=1').expect(200)).body.state.wishlist, []);
       await client.get('/api/v1/storefront/products/' + product.publicId).expect(404);
       await client.get('/products/' + product.publicId).expect(404);

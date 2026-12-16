@@ -114,8 +114,11 @@ for (const path of ['/', '/products']) {
       await route.fulfill({ response, json: { ...payload, product: freshProduct } });
     });
     try {
-      await previewTarget(page, path).click();
+      const target = previewTarget(page, path);
+      const productName = await target.locator('xpath=ancestor::article').locator('h3').textContent();
+      await target.click();
       await requestReceived;
+      await expect(page.locator('#productModalTitle')).toHaveText(productName);
       await expect(page.locator('#productModal [data-modal-add-cart]')).not.toBeVisible();
       release();
       await expect(page.locator('#productModal')).toBeVisible();

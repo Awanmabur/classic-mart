@@ -1,25 +1,20 @@
-/* Classic Mart voice assistant: the original marketplace orange, capsule
-   launcher and a small audio HUD. No typing form, modal or competing palette. */
+/* Classic Mart voice assistant microphone launcher and audio status panel. */
 .classic-guide-trigger {
   position: fixed;
   right: max(22px, env(safe-area-inset-right));
   bottom: calc(84px + env(safe-area-inset-bottom));
   z-index: 4100;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  min-height: 50px;
-  padding: 11px 18px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 50px;
+  height: 50px;
+  padding: 0;
   border: 1px solid var(--orange, #ff6500);
   border-radius: 999px;
   background: var(--orange, #ff6500);
-  /* Navy ink on approved orange remains WCAG AA readable (5.83:1). */
+  /* Keep the dark microphone against the approved orange. */
   color: #111a34;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.25;
   box-shadow: 0 8px 24px rgb(17 24 39 / 18%);
   cursor: grab;
   touch-action: none;
@@ -27,7 +22,7 @@
   -webkit-user-select: none;
 }
 .classic-guide-trigger[data-dragging="true"] { cursor: grabbing; }
-.classic-guide-trigger svg { width: 22px; height: 22px; flex: none; pointer-events: none; }
+.classic-guide-trigger svg { width: 22px; height: 22px; pointer-events: none; }
 .classic-guide-trigger:focus-visible,
 .classic-voice-hud a:focus-visible,
 .classic-voice-stop:focus-visible { outline: 3px solid var(--navy, #14253d); outline-offset: 3px; }
@@ -130,10 +125,9 @@
   .classic-guide-trigger {
     right: max(14px, env(safe-area-inset-right));
     bottom: calc(78px + env(safe-area-inset-bottom));
-    min-height: 48px;
-    padding: 10px 15px;
+    width: 48px;
+    height: 48px;
   }
-  body[data-dashboard-workspace] .classic-guide-trigger { bottom: calc(78px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .classic-voice-hud .classic-voice-waves i { animation: none !important; }

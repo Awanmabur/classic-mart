@@ -12,6 +12,10 @@ const highRiskKey=/(?:AKIA[0-9A-Z]{16}|sk_live_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{
 // Reviewed, static partial calls. Both the caller and the complete expression
 // are fixed: a new argument, dynamic path or raw data expression still fails.
 const recoveredIncludes = new Map([
+  ...['ask-classic', 'cart', 'categories', 'compare', 'index', 'products',
+    'promoter-profile', 'search', 'seller-profile', 'wishlist'].map(name => [
+    `views/${name}.ejs`, ["include('partials/flash-assets', { containsProductPreview: true })"],
+  ]),
   ['views/approved-dashboard.ejs', [
     "include('partials/super-admin-main')",
     "include('partials/business-main')",

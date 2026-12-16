@@ -3,7 +3,12 @@
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/form-submission.js') : '/form-submission.js' %>"></script>
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/image-upload-controls.css') : '/image-upload-controls.css' %>">
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/record-actions.css') : '/record-actions.css' %>">
-<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/dialog-isolation.js') : '/dialog-isolation.js' %>"></script>
+<% const dialogIsolationAsset = typeof assetUrl === 'function' ? assetUrl('/dialog-isolation.js') : '/dialog-isolation.js'; %>
+<% if (typeof containsProductPreview !== 'undefined' && containsProductPreview) { %>
+<link rel="preload" as="script" href="<%= dialogIsolationAsset %>">
+<% } else { %>
+<script defer src="<%= dialogIsolationAsset %>"></script>
+<% } %>
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/image-upload-controls.js') : '/image-upload-controls.js' %>"></script>
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/record-actions.js') : '/record-actions.js' %>"></script>
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/platform-polish.css') : '/platform-polish.css' %>">

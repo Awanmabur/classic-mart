@@ -158,8 +158,6 @@
     }
   }
 
-  function rememberCartProduct(_product) { /* Product snapshots come from the server catalogue. */ }
-
 
   function cartTransferUrl() { return '/cart'; }
 
@@ -737,20 +735,14 @@
       product = normalizeProduct(initialProduct);
     } else {
       const currentModal = qs('#productModal');
-      qs('#productModalContent').innerHTML = '<div class="product-preview-loading" role="status"><h2 id="productModalTitle">Checking product details</h2><p id="productModalDescription">Verifying price and availability.</p></div>';
+      window.ClassicMartProductPreviewData.showPending(qs('#productModalContent'), product.name);
       for (const button of [qs('#productModalShare'), qs('#productModalWishlist')]) if (button) button.disabled = true;
       window.ClassicMartSharing.closeFallback();
       openModal('productModal', returnFocus);
       try {
-        const detailResponse = await fetch(`/api/v1/storefront/products/${encodeURIComponent(id)}`, {
-          credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store',
-        });
-        const detailPayload = await detailResponse.json().catch(() => ({}));
+        const detail = await window.ClassicMartProductPreviewData.load(id);
         if (operation !== state.previewOperation) return;
-        if (!detailResponse.ok || String(detailPayload.product?.id || '') !== String(id)) {
-          throw new Error(detailPayload.error?.message || 'This product could not be refreshed. Please try again.');
-        }
-        product = normalizeProduct(detailPayload.product);
+        product = normalizeProduct(detail);
       } catch (error) {
         if (operation !== state.previewOperation) return;
         if (currentModal && !currentModal.hidden && !currentModal.inert) closeAllModals();
@@ -987,10 +979,12 @@
           <div class="preview-related-grid" id="previewRelatedGrid">${relatedMarkup}</div>
         </section>
       </div>`;
+    qs('#productModalContent').scrollTop = 0;
     Promise.allSettled([
       fetch(`/api/v1/ai/products/${encodeURIComponent(product.id)}/similar`, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(async response => response.ok ? response.json() : null),
       fetch(`/api/v1/ai/products/${encodeURIComponent(product.id)}/review-summary`, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(async response => response.ok ? response.json() : null)
     ]).then(([similarResult, reviewResult]) => {
+      if (operation !== state.previewOperation) return;
       const similar = similarResult.status === 'fulfilled' ? (similarResult.value?.products || []) : [];
       const grid = qs('#previewRelatedGrid');
       if (grid && similar.length) grid.innerHTML = similar.slice(0, 5).map(item => `
@@ -1061,11 +1055,13 @@
       showToast(response.ok ? 'Product alert saved.' : (payload.error?.message || 'Alert could not be saved.'));
     }));
     updatePreviewPurchaseSummary();
-    openModal('productModal', returnFocus);
+    if (initialProduct) openModal('productModal', returnFocus);
+    window.ClassicMartProductPreviewData.focusReady(qs('#productModal'));
   }
 
   function openModal(id, returnFocus = document.activeElement) {
-    if (id !== 'productModal') state.previewOperation += 1;
+    const productPreview = id === 'productModal';
+    if (!productPreview) state.previewOperation += 1;
     closeCart();
     closeFilter();
     const modal = qs(`#${id}`);
@@ -1075,6 +1071,7 @@
     clearTimeout(state.modalFocusTimer);
     state.lastFocused = returnFocus;
     qsa('.modal:not([hidden])').forEach(item => {
+      if (item === modal) return;
       item.classList.remove('open');
       item.hidden = true;
       item.inert = true;
@@ -1082,15 +1079,20 @@
     modal.hidden = false;
     modal.inert = false;
     backdrop.hidden = false;
+    if (productPreview) {
+      backdrop.classList.add('show');
+      modal.classList.add('open');
+    }
     window.ClassicMartDialogIsolation.activate(modal, [backdrop]);
     document.body.classList.add('no-scroll');
+    if (productPreview) return;
     requestAnimationFrame(() => {
       if (modal.inert) return;
       backdrop.classList.add('show');
       modal.classList.add('open');
     });
     state.modalFocusTimer = setTimeout(() => {
-      if (!modal.hidden && !modal.inert) modal.querySelector('input, select, textarea, button')?.focus();
+      if (!modal.hidden && !modal.inert) modal.querySelector('input, select, textarea, button')?.focus({ preventScroll: true });
     }, 100);
   }
 
@@ -1103,14 +1105,16 @@
     openModal.inert = true;
     clearTimeout(state.modalFocusTimer);
     backdrop.classList.remove('show');
-    state.modalCloseTimer = setTimeout(() => {
+    const hide = () => {
       openModal.hidden = true;
       backdrop.hidden = true;
-    }, 220);
+    };
+    if (openModal.id === 'productModal') hide();
+    else state.modalCloseTimer = setTimeout(hide, 220);
     document.body.classList.remove('no-scroll');
     window.ClassicMartSharing.closeFallback();
     window.ClassicMartDialogIsolation.release(openModal);
-    state.lastFocused?.focus?.();
+    state.lastFocused?.focus?.({ preventScroll: true });
   }
 
   function openFilter() {
@@ -1977,8 +1981,6 @@
     qs('#trending')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
-  function restorePreferences() { /* Trusted delivery details are collected and validated at checkout. */ }
-
   function observeSections() {
     if (!('IntersectionObserver' in window)) return;
     const navLinks = qsa('.primary-nav a[href^="#"]');
@@ -2028,7 +2030,6 @@
     renderFreshFinds();
     state.filteredProducts = products.slice(0, 12);
     updateCartUI();
-    restorePreferences();
     installMobileSectionControls();
     ensureMobileBottomNav();
     bindEvents();

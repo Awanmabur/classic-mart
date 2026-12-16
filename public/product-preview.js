@@ -21,8 +21,6 @@
     loaded: false,
     loading: null,
     lastFocused: null,
-    closeTimer: null,
-    focusTimer: null,
     operation: 0,
   };
 
@@ -201,22 +199,14 @@
   }
 
   function openModal(returnFocus = document.activeElement) {
-    clearTimeout(state.closeTimer);
-    clearTimeout(state.focusTimer);
     state.lastFocused = returnFocus;
     modal.hidden = false;
     modal.inert = false;
     backdrop.hidden = false;
+    backdrop.classList.add('show');
+    modal.classList.add('open');
     window.ClassicMartDialogIsolation.activate(modal, [backdrop]);
     document.body.classList.add('no-scroll');
-    requestAnimationFrame(() => {
-      if (modal.inert) return;
-      backdrop.classList.add('show');
-      modal.classList.add('open');
-    });
-    state.focusTimer = setTimeout(() => {
-      if (!modal.hidden && !modal.inert) modal.querySelector('button, a, input, select, textarea')?.focus();
-    }, 80);
   }
 
   function closeModal() {
@@ -224,17 +214,14 @@
     if (modal.hidden || modal.inert) return;
     modal.classList.remove('open');
     modal.inert = true;
-    clearTimeout(state.focusTimer);
     backdrop.classList.remove('show');
     window.ClassicMartSharing?.closeFallback();
     document.body.classList.remove('no-scroll');
-    state.closeTimer = setTimeout(() => {
-      modal.hidden = true;
-      backdrop.hidden = true;
-      content.innerHTML = '';
-    }, 220);
+    modal.hidden = true;
+    backdrop.hidden = true;
+    content.replaceChildren();
     window.ClassicMartDialogIsolation.release(modal);
-    state.lastFocused?.focus?.();
+    state.lastFocused?.focus?.({ preventScroll: true });
   }
 
   function updatePurchaseSummary() {
@@ -538,33 +525,32 @@
     }).catch(() => {});
   }
 
-  async function openProduct(productId) {
+  async function openProduct(productId, name) {
     const operation = ++state.operation;
     const returnFocus = !modal.hidden && !modal.inert ? state.lastFocused : document.activeElement;
     const id = String(productId || '');
     if (!id) return;
     try {
+      state.productId = '';
+      state.variantId = '';
       window.ClassicMartSharing.closeFallback();
       for (const button of [qs('#productModalShare'), qs('#productModalWishlist')]) if (button) button.disabled = true;
-      content.innerHTML = '<div class="product-preview-loading" role="status">Loading product preview…</div>';
+      window.ClassicMartProductPreviewData.showPending(content, name || productById(id)?.name);
       openModal(returnFocus);
       // Request only the selected product before fetching optional personal
       // catalogue state. A guest no longer downloads the entire catalogue.
+      const detailTask = window.ClassicMartProductPreviewData.load(id);
       const catalogueTask = (document.body.dataset.storefrontAuthenticated === 'true' || document.querySelector('meta[name="csrf-token"]')?.content || window.ClassicMartCatalogueReady)
         ? ensureCatalogue().catch(() => null) : Promise.resolve(null);
-      const response = await fetch(`/api/v1/storefront/products/${encodeURIComponent(id)}`, {
-        credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store',
-      });
-      const payload = await response.json().catch(() => ({}));
+      const detail = await detailTask;
       if (operation !== state.operation) return;
-      if (!response.ok || payload.product?.id !== id) {
-        throw new Error(payload.error?.message || 'This product could not be refreshed. Please try again.');
-      }
-      const product = normalizeProduct(payload.product);
+      const product = normalizeProduct(detail);
       const index = state.products.findIndex((item) => item.id === product.id);
       if (index >= 0) state.products[index] = product;
       else state.products.unshift(product);
       renderProduct(product);
+      content.scrollTop = 0;
+      window.ClassicMartProductPreviewData.focusReady(modal);
       const wishlist = qs('#productModalWishlist');
       if (wishlist && !state.loaded && (document.body.dataset.storefrontAuthenticated === 'true' || document.querySelector('meta[name="csrf-token"]')?.content)) wishlist.disabled = true;
       loadAiEnhancements(product);
@@ -740,6 +726,7 @@
   }
 
   document.addEventListener('click', async (event) => {
+    if (event.defaultPrevented) return;
     const close = event.target.closest('[data-close-product-preview]');
     if (close) {
       event.preventDefault();
@@ -843,17 +830,19 @@
     const related = event.target.closest('[data-product-preview]');
     if (related && modal.contains(related)) {
       event.preventDefault();
-      await openProduct(related.dataset.productPreview);
+      await openProduct(related.dataset.productPreview, related.textContent.trim());
       return;
     }
 
     const productLink = event.target.closest('a[href^="/products/"]');
-    if (productLink && !productLink.hasAttribute('download') && productLink.target !== '_blank') {
+    if (productLink && !productLink.hasAttribute('download') && productLink.target !== '_blank'
+      && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       const pathname = new URL(productLink.href, location.origin).pathname;
       const match = pathname.match(/^\/products\/([^/]+)$/);
       if (match) {
         event.preventDefault();
-        await openProduct(decodeURIComponent(match[1]));
+        const name = productLink.closest('article')?.querySelector('h3, h4')?.textContent.trim();
+        await openProduct(decodeURIComponent(match[1]), name);
       }
     }
   });

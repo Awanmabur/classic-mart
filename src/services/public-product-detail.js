@@ -1,6 +1,7 @@
 import { Product, ProductQuestion, Review } from '../models/index.js';
 import { pageResult } from './pagination.js';
 import { activeSponsoredProducts } from './seller-growth.js';
+import { hydratePublishedProduct } from './storefront.js';
 
 export function decoratePromotedProduct(product, offer) {
   if (!offer) return product;
@@ -13,22 +14,24 @@ export function decoratePromotedProduct(product, offer) {
   };
 }
 
-export async function publicProductDetail(product, country) {
-  const [source, sponsored] = await Promise.all([
-    Product.findOne({ publicId: product.id, status: 'published', countries: country.code }).select('_id').lean(),
-    activeSponsoredProducts(country.code, [product.id]),
-  ]);
-  if (!source) return null;
-
+export async function publicProductDetail(source, country) {
   const reviews = { productId: source._id, country: country.code, status: 'published', verifiedPurchase: true };
   const questions = { productId: source._id, country: country.code, status: 'answered' };
   const limit = 4;
-  const [reviewRows, questionRows, questionTotal, ratings] = await Promise.all([
+  const [product, sponsored, reviewRows, questionRows, questionTotal, ratings] = await Promise.all([
+    hydratePublishedProduct(source, country),
+    activeSponsoredProducts(country.code, [source.publicId]),
     Review.find(reviews).select('publicId rating title body verifiedPurchase publishedAt').sort({ publishedAt: -1, _id: -1 }).limit(limit + 1).lean(),
     ProductQuestion.find(questions).select('publicId question answer createdAt').sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean(),
     ProductQuestion.countDocuments(questions),
     Review.aggregate([{ $match: reviews }, { $group: { _id: '$rating', count: { $sum: 1 } } }]),
   ]);
+  if (!product) return null;
+
+  // Reviews, questions and sponsorship can load alongside stock and pricing.
+  // Recheck publication before disclosing the assembled detail.
+  if (!await Product.exists({ _id: source._id, publicId: source.publicId, status: 'published', countries: country.code })) return null;
+
   const reviewTotal = ratings.reduce((total, row) => total + row.count, 0);
   const reviewPage = pageResult(reviewRows, { field: 'publishedAt', limit, total: reviewTotal });
   const questionPage = pageResult(questionRows, { limit, total: questionTotal });
