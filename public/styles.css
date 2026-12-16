@@ -2625,7 +2625,6 @@ body { font-size: 15px; line-height: 1.55; }
 }
 
 /* Keep the preview in the same place while its content updates. */
-html:has(.product-detail-modal) { scrollbar-gutter: stable; }
 .product-detail-modal {
   width: min(1100px, calc(100% - 32px));
   height: calc(100dvh - 38px);
