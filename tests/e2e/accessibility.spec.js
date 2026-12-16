@@ -61,6 +61,11 @@ test('public pages retain the approved palette across marketing and account entr
   await expect(page.locator('.search-button')).toHaveCSS('background-color', orange);
   await expect(page.locator('.search-button')).toHaveCSS('color', onOrange);
   await expect(page.locator('.browse-button')).toHaveCSS('color', onOrange);
+  await expect(page.locator('.promo-tech strong')).toHaveCSS('color', 'rgb(8, 122, 118)');
+  await expect(page.locator('.promo-beauty strong')).toHaveCSS('color', 'rgb(237, 88, 63)');
+  await expect(page.locator('#trendingGrid .badge-red').first()).toHaveCSS('background-color', 'rgb(239, 68, 68)');
+  await expect(page.locator('#trendingGrid .price strong').first()).toHaveCSS('color', 'rgb(255, 77, 46)');
+  await expect(page.locator('#trendingGrid .add-cart').first()).toHaveCSS('color', orange);
   await expect(page.locator('.newsletter')).toHaveCSS('background-color', 'rgb(7, 150, 144)');
   await expect(page.locator('.newsletter')).toHaveCSS('color', 'rgb(255, 255, 255)');
   expect(await page.locator('.hero-slide-a').evaluate(element =>

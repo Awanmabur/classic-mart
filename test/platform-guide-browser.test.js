@@ -52,6 +52,11 @@ test('tap immediately starts voice, recognition submits safely, reply speaks wit
       assert.equal(sessions, 0);
       assert.equal(await page.locator('dialog, form.classic-guide-form, input[type="text"]').count(), 0);
       const button = page.getByRole('button', { name });
+      await expect(button).toHaveText('');
+      await expect(button.locator('svg[aria-hidden="true"]')).toBeVisible();
+      const launcher = await button.boundingBox();
+      assert.ok(launcher.width >= 44 && launcher.height >= 44);
+      assert.equal(launcher.width, launcher.height);
       await button.click();
       await expect(page.locator('.classic-voice-status')).toContainText('Listening');
       assert.equal(await page.evaluate(() => window.starts), 1);

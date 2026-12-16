@@ -21,6 +21,7 @@ import {
   User,
 } from '../models/index.js';
 import {
+  findPublishedProductSource,
   getStorefront,
   publicIdsForMongoIds,
   publicCatalogueIdentityMap,
@@ -300,8 +301,8 @@ router.get(
   '/api/v1/storefront/products/:productId',
   async (request, response, next) => {
     try {
-      const published = await publishedProduct(request.params.productId, request.country);
-      const product = published && await publicProductDetail(published, request.country);
+      const source = await findPublishedProductSource(request.params.productId, request.country);
+      const product = source && await publicProductDetail(source, request.country);
       if (!product) {
         throw new AppError('Product not found.', 404, 'PRODUCT_NOT_FOUND');
       }

@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { parseCookies } from '../middleware/request.js';
-import { getStorefront, publishedCategory, publishedProduct, publishedSeller, publishedSellers } from '../services/storefront.js';
+import { findPublishedProductSource, getStorefront, publishedCategory, publishedSeller, publishedSellers } from '../services/storefront.js';
 import { decoratePromotedProduct, publicProductDetail } from '../services/public-product-detail.js';
 import { publicPromoter, publicPromoters } from '../services/promoters.js';
 import { AppError } from '../core/errors.js';
@@ -250,10 +250,10 @@ router.get('/promoters/:id', async (request, response, next) => {
 });
 router.get('/products/:productId', async (request, response, next) => {
   try {
-    const published = mongoose.connection.readyState === 1 ? await publishedProduct(request.params.productId, request.country) : null;
-    if (!published) return response.status(404).render('error', { status: 404, code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
+    const source = mongoose.connection.readyState === 1 ? await findPublishedProductSource(request.params.productId, request.country) : null;
+    if (!source) return response.status(404).render('error', { status: 404, code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
     const [product, catalogue] = await Promise.all([
-      publicProductDetail(published, request.country),
+      publicProductDetail(source, request.country),
       getStorefront(request.country).then(row => decorateSponsored(row, request.country.code)),
     ]);
     if (!product) return response.status(404).render('error', { status: 404, code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });

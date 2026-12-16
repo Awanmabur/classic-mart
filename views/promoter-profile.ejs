@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 
 <html lang="en" data-low-data="<%= user?.preferences?.lowData ? 'true' : 'false' %>"><head>
-<%- include('partials/brand-icons') %><base href="/"/><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/><meta content="#ff6200" name="theme-color"/><%- include("partials/seo-meta") %><link href="/styles.css" rel="stylesheet"/><link href="/storefront-pages.css" rel="stylesheet"/><link href="/shared-shell.css" rel="stylesheet"/><link href="/marketplace-pages.css" rel="stylesheet"/><link href="/profile-pages.css" rel="stylesheet"/><%- include('partials/flash-assets') %>
+<%- include('partials/brand-icons') %><base href="/"/><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/><meta content="#ff6200" name="theme-color"/><%- include("partials/seo-meta") %><link href="/styles.css" rel="stylesheet"/><link href="/storefront-pages.css" rel="stylesheet"/><link href="/shared-shell.css" rel="stylesheet"/><link href="/marketplace-pages.css" rel="stylesheet"/><link href="/profile-pages.css" rel="stylesheet"/><%- include('partials/flash-assets', { containsProductPreview: true }) %>
 </head><body class="profile-body"><a class="skip-link" href="#mainContent">Skip to content</a><%- include("partials/storefront-header") %>
 <main class="profile-main" id="mainContent">
 <section class="profile-hero" id="profileHero"><div class="container profile-hero-grid">

@@ -22,7 +22,7 @@
     if (panel) panel.hidden = true;
     const button = query('#productModalShare');
     button?.setAttribute('aria-expanded', 'false');
-    if (returnFocus && button && !button.closest('[hidden], [inert]')) button.focus();
+    if (returnFocus && button && !button.closest('[hidden], [inert]')) button.focus({ preventScroll: true });
   }
 
   function showFallback(url) {
@@ -99,7 +99,7 @@
       pending = false;
       if (request === operation) {
         button.disabled = false;
-        if (hadFocus && document.activeElement === document.body && !button.closest('[hidden], [inert]')) button.focus();
+        if (hadFocus && document.activeElement === document.body && !button.closest('[hidden], [inert]')) button.focus({ preventScroll: true });
       }
     }
   }
@@ -136,4 +136,54 @@
   });
 
   window.ClassicMartSharing = Object.freeze({ productUrl, shareProduct, closeFallback });
+})();
+
+(() => {
+  'use strict';
+  if (window.ClassicMartProductPreviewData) return;
+
+  const pending = new Map();
+
+  function showPending(container, name) {
+    const status = document.createElement('div');
+    status.className = 'product-preview-loading';
+    status.setAttribute('role', 'status');
+
+    const title = document.createElement('h2');
+    title.id = 'productModalTitle';
+    title.textContent = name || 'Product details';
+    const description = document.createElement('p');
+    description.id = 'productModalDescription';
+    description.textContent = 'Checking current price and availability.';
+    status.append(title, description);
+    container.replaceChildren(status);
+    container.scrollTop = 0;
+  }
+
+  function load(productId) {
+    const id = String(productId);
+    if (pending.has(id)) return pending.get(id);
+    const request = (async () => {
+      const response = await fetch(`/api/v1/storefront/products/${encodeURIComponent(id)}`, {
+        credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.product?.id !== id) {
+        throw new Error(payload.error?.message || 'This product could not be refreshed. Please try again.');
+      }
+      return payload.product;
+    })().finally(() => pending.delete(id));
+    pending.set(id, request);
+    return request;
+  }
+
+  function focusReady(modal) {
+    const share = modal.querySelector('#productModalShare');
+    const active = document.activeElement;
+    if (share && (active === document.body || active === modal.querySelector('[data-close-product-preview]'))) {
+      share.focus({ preventScroll: true });
+    }
+  }
+
+  window.ClassicMartProductPreviewData = Object.freeze({ showPending, load, focusReady });
 })();

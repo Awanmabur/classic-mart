@@ -11,7 +11,7 @@
   trigger.className = 'classic-guide-trigger';
   trigger.setAttribute('aria-label', 'Ask Classic - start voice assistant');
   trigger.setAttribute('aria-pressed', 'false');
-  trigger.innerHTML = microphone + '<span>Ask Classic</span>';
+  trigger.innerHTML = microphone;
 
   const hud = document.createElement('section');
   hud.className = 'classic-voice-hud';

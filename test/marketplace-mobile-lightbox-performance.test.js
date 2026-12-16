@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { chromium, expect } from '@playwright/test';
 
 const source = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const mobileCss = source('public/approved-dashboard/mobile-header.css');
 const sharedAssets = source('views/partials/flash-assets.ejs');
 const previewJs = source('public/product-preview.js');
+const previewData = source('public/product-sharing.js');
 const modalCss = source('public/platform-polish.css');
 const dashboard = source('views/approved-dashboard.ejs');
 
@@ -22,15 +24,40 @@ test('approved dashboard includes the cross-role phone header without a global l
 });
 
 test('single-product preview does not block on full catalog and still validates current product before rendering', () => {
-  const start = previewJs.indexOf('async function openProduct(productId)');
+  const start = previewJs.indexOf('async function openProduct(');
   const end = previewJs.indexOf('async function addSelectedToCart', start);
   const body = previewJs.slice(start, end);
-  assert.ok(body.indexOf('openModal(returnFocus)') < body.indexOf('const response = await fetch('));
+  assert.ok(body.indexOf('openModal(returnFocus)') < body.indexOf('ClassicMartProductPreviewData.load(id)'));
   assert.doesNotMatch(body, /await ensureCatalogue\(\)/);
-  assert.match(body, /payload\.product\?\.id !== id/);
+  assert.match(previewData, /payload\.product\?\.id !== id/);
   assert.match(body, /renderProduct\(product\)/);
   assert.match(body, /const catalogueTask =/);
   assert.match(body, /configureToolbar\(product\)/);
+});
+
+test('product preview shares overlapping requests and refreshes again on a later open', async () => {
+  const requests = [];
+  const window = {};
+  vm.runInNewContext(previewData, {
+    window,
+    document: { addEventListener() {} },
+    fetch(url, options) {
+      const { promise, resolve } = Promise.withResolvers();
+      requests.push({ url, options, resolve });
+      return promise;
+    },
+  });
+  const { load } = window.ClassicMartProductPreviewData;
+  const first = load('prd_example');
+  assert.equal(load('prd_example'), first);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].options.cache, 'no-store');
+  requests[0].resolve({ ok: true, json: async () => ({ product: { id: 'prd_example', price: 500 } }) });
+  assert.equal((await first).price, 500);
+  const next = load('prd_example');
+  assert.equal(requests.length, 2);
+  requests[1].resolve({ ok: true, json: async () => ({ product: { id: 'prd_other' } }) });
+  await assert.rejects(next, /could not be refreshed/);
 });
 
 test('mobile dashboard header preserves logo left, AI then menu right, and hides search', { timeout: 30_000 }, async () => {

@@ -390,16 +390,16 @@ export async function fulfillableStockAvailability(variants, countryCode, { sess
   return aggregate;
 }
 
-async function hydrateProducts(products, country, { brandMetrics = [] } = {}) {
+async function hydrateProducts(products, country, { brandMetrics = [], includeCatalogueMetadata = true } = {}) {
   const productIds = products.map((product) => product._id);
+  const categoryScope = {
+    active: true,
+    $or: [{ countries: mongoose.trusted({ $size: 0 }) }, { countries: country.code }],
+  };
   if (!productIds.length) {
-    const categories = await Category.find({
-      active: true,
-      $or: [{ countries: mongoose.trusted({ $size: 0 }) }, { countries: country.code }],
-    })
-      .select(CATEGORY_FIELDS)
-      .sort({ name: 1 })
-      .lean();
+    const categories = includeCatalogueMetadata
+      ? await Category.find(categoryScope).select(CATEGORY_FIELDS).sort({ name: 1 }).lean()
+      : [];
     return assembleStorefront({
       products: [],
       variants: [],
@@ -413,6 +413,13 @@ async function hydrateProducts(products, country, { brandMetrics = [] } = {}) {
     });
   }
 
+  const brandScope = { status: 'approved' };
+  const brandIds = products.map((product) => product.brandId).filter(Boolean);
+  if (!includeCatalogueMetadata) {
+    categoryScope._id = mongoose.trusted({ $in: products.map((product) => product.categoryId) });
+    brandScope._id = mongoose.trusted({ $in: brandIds });
+  }
+
   // Metadata, media and metrics are independent of variant retrieval. Start
   // them together; only stock needs the resolved variants. Remote database
   // latency is paid for two dependency waves instead of three.
@@ -423,9 +430,10 @@ async function hydrateProducts(products, country, { brandMetrics = [] } = {}) {
     ProductMedia.find({ productId: mongoose.trusted({ $in: productIds }), status: 'approved' })
       .select(MEDIA_FIELDS).sort({ productId: 1, position: 1, createdAt: 1 }).lean(),
     variantsPromise.then(rows => fulfillableStockAvailability(rows, country.code)),
-    Category.find({ active: true, $or: [{ countries: mongoose.trusted({ $size: 0 }) }, { countries: country.code }] })
-      .select(CATEGORY_FIELDS).sort({ name: 1 }).lean(),
-    Brand.find({ status: 'approved' }).select(BRAND_FIELDS).sort({ name: 1 }).lean(),
+    Category.find(categoryScope).select(CATEGORY_FIELDS).sort({ name: 1 }).lean(),
+    includeCatalogueMetadata || brandIds.length
+      ? Brand.find(brandScope).select(BRAND_FIELDS).sort({ name: 1 }).lean()
+      : [],
     Store.find({ _id: mongoose.trusted({ $in: products.map((product) => product.storeId) }), status: 'verified', country: country.code, currency: country.currency })
       .select(STORE_FIELDS).lean(),
     Review.aggregate([
@@ -579,13 +587,25 @@ export async function publishedProductsByPublicIds(publicIds, country) {
   const ids = [...new Set((publicIds || []).map((value) => String(value)).filter(Boolean))].slice(0, 200);
   if (!ids.length) return [];
   const products = await Product.find({ publicId: mongoose.trusted({ $in: ids }), status: 'published', countries: country.code }).select(PRODUCT_FIELDS).lean();
-  const hydrated = await hydrateProducts(products, country);
+  const hydrated = await hydrateProducts(products, country, { includeCatalogueMetadata: false });
   const byId = new Map(hydrated.products.map((product) => [product.id, product]));
   return ids.map((id) => byId.get(id)).filter(Boolean);
 }
 
+export async function findPublishedProductSource(publicId, country) {
+  const id = String(publicId || '');
+  if (!id) return null;
+  return Product.findOne({ publicId: id, status: 'published', countries: country.code }).select(PRODUCT_FIELDS).lean();
+}
+
+export async function hydratePublishedProduct(source, country) {
+  if (!source) return null;
+  const { products } = await hydrateProducts([source], country, { includeCatalogueMetadata: false });
+  return products[0] || null;
+}
+
 export async function publishedProduct(publicId, country) {
-  return (await publishedProductsByPublicIds([publicId], country))[0] || null;
+  return hydratePublishedProduct(await findPublishedProductSource(publicId, country), country);
 }
 
 export async function publishedCategory(slug, country) {

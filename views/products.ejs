@@ -11,7 +11,7 @@
 <link href="/styles.css" rel="stylesheet"/>
 <link href="/storefront-pages.css" rel="stylesheet"/>
 <link href="/marketplace-pages.css" rel="stylesheet"/>
-<%- include('partials/flash-assets') %>
+<%- include('partials/flash-assets', { containsProductPreview: true }) %>
 </head>
 <body class="catalog-body" data-storefront-authenticated="<%= user ? 'true' : 'false' %>" data-page-mode="products" data-initial-category="<%= typeof initialCategory !== 'undefined' && initialCategory ? initialCategory.id : '' %>">
 <a class="skip-link" href="#catalogMain">Skip to products</a><%- include("partials/storefront-header") %>
