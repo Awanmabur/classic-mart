@@ -18,12 +18,13 @@ test('homepage declares storefront state before any state access', () => {
 });
 
 test('homepage boots from the MongoDB catalogue before client refresh', () => {
+  const homeRoute = publicRoutes.slice(publicRoutes.indexOf("router.get('/',"), publicRoutes.indexOf("router.get('/press',"));
   assert.match(index, /id="initialStorefrontData"\s+type="application\/json"/);
   assert.match(script, /readInitialStorefront\(\)/);
   assert.match(script, /initialStorefront\.products/);
-  assert.match(publicRoutes, /await getStorefront\(request\.country\)/);
-  assert.match(publicRoutes, /initialStorefrontJson/);
-  assert.match(publicRoutes, /initialStorefront:\s*catalogue/);
+  assert.match(homeRoute, /getStorefront\(request\.country\)/);
+  assert.match(homeRoute, /initialStorefrontJson:\s*jsonForHtml\(catalogue\)/);
+  assert.match(homeRoute, /initialStorefront:\s*catalogue/);
   assert.match(index, /initialStorefront\?\.products\?\.length/);
 });
 

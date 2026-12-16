@@ -22,6 +22,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node scripts/prepare-ci-browser.js
       - name: Test existing loader, guide, mobile and motion regression
-        run: node --test --test-reporter=spec test/platform-guide-browser.test.js test/loading-feedback-browser.test.js test/marketplace-mobile-lightbox-performance.test.js test/platform-motion-browser.test.js
+        run: node --test --test-reporter=spec test/platform-guide-browser.test.js test/form-submission-browser.test.js test/marketplace-mobile-lightbox-performance.test.js test/platform-motion-browser.test.js
         env:
           NODE_ENV: test

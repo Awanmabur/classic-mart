@@ -5,7 +5,7 @@ import { ClientClosedError, ClientOfflineError, ConnectionTimeoutError, RootNode
 import { AppError } from '../core/errors.js';
 import { logger } from '../config/logger.js';
 import { env } from '../config/env.js';
-import { requestErrorLogged } from './http-logging.js';
+import { httpRequestDurationMs, requestErrorLogged } from './http-logging.js';
 
 const parserErrors = Object.freeze({
   'entity.parse.failed': [400, 'REQUEST_BODY_INVALID', 'The request body is invalid.'],
@@ -35,7 +35,7 @@ function sharedStoreUnavailable(error) {
 function logRequestFailure(error, request, status, code) {
   if (request[requestErrorLogged]) return;
   request[requestErrorLogged] = true;
-  logger.error({ req: request, statusCode: status, errorCode: code, err: error }, 'Request failed');
+  logger.error({ req: request, statusCode: status, errorCode: code, durationMs: httpRequestDurationMs(request), err: error }, 'Request failed');
 }
 
 export function notFound(request, _response, next) {

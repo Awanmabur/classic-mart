@@ -10,7 +10,20 @@ test('favicon is packaged',()=>{assert.ok(fs.existsSync(new URL('../public/favic
 
 test('local development removes stale service workers and unhashed assets revalidate',()=>{const pwa=read('public/pwa.js'),app=read('src/app.js');assert.match(pwa,/getRegistrations\(\)/);assert.match(pwa,/startsWith\('classic-mart-public-'\)/);assert.match(pwa,/registration\.unregister\(\)/);assert.match(app,/file === 'sw\.js'/);assert.match(app,/no-cache, max-age=0, must-revalidate/);});
 
-test('product detail review breakdown uses real verified-purchase rating counts',()=>{const route=read('src/routes/storefront.js');for(const path of ['public/product-preview.js','public/script.js']){const js=read(path);assert.match(js,/ratingDistribution/);assert.match(js,/count \/ ratingTotal/);assert.match(js,/preview-buying-grid/);}assert.match(route,/verifiedPurchase:true/);assert.match(route,/\$group:\{_id:'\$rating',count:\{\$sum:1\}\}/);});
+test('product detail review breakdown uses real verified-purchase rating counts', () => {
+  for (const path of ['public/product-preview.js', 'public/script.js']) {
+    const js = read(path);
+    assert.match(js, /ratingDistribution/);
+    assert.match(js, /count \/ ratingTotal/);
+    assert.match(js, /preview-buying-grid/);
+  }
+  const detail = read('src/services/public-product-detail.js');
+  assert.match(detail, /verifiedPurchase:\s*true/);
+  assert.match(detail, /\$group:\s*\{\s*_id:\s*'\$rating',\s*count:\s*\{\s*\$sum:\s*1\s*\}\s*\}/);
+  for (const route of ['src/routes/public.js', 'src/routes/storefront.js']) {
+    assert.match(read(route), /publicProductDetail\(published, request\.country\)/);
+  }
+});
 
 test('direct product URLs retain the requested product outside the bounded home catalogue',()=>{const route=read('src/routes/public.js');assert.match(route,/catalogue\.products\.some\(\(item\) => item\.id === product\.id\)/);assert.match(route,/catalogue\.products = \[product, \.\.\.catalogue\.products\]/);});
 

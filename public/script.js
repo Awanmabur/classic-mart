@@ -724,39 +724,43 @@
     renderBudgetPicks();
   }
 
-  async function openProductModal(id) {
+  async function openProductModal(id, initialProduct) {
     const operation = ++state.previewOperation;
     const returnFocus = qs('#productModal.open') ? state.lastFocused : document.activeElement;
     let product = productById(id);
     if (!product) return;
-    const currentModal = qs('#productModal');
     // Show the existing preview immediately, with no previous purchase controls
     // while current price, stock and publication are being checked.
     previewState.productId = '';
     previewState.variantId = '';
-    qs('#productModalContent').innerHTML = '<div class="product-preview-loading" role="status"><h2 id="productModalTitle">Loading product preview…</h2><p id="productModalDescription">Checking current product details.</p></div>';
-    for (const button of [qs('#productModalShare'), qs('#productModalWishlist')]) if (button) button.disabled = true;
-    window.ClassicMartSharing.closeFallback();
-    openModal('productModal', returnFocus);
-    try {
-      const detailResponse = await fetch(`/api/v1/storefront/products/${encodeURIComponent(id)}`, {
-        credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store',
-      });
-      const detailPayload = await detailResponse.json().catch(() => ({}));
-      if (operation !== state.previewOperation) return;
-      if (!detailResponse.ok || String(detailPayload.product?.id || '') !== String(id)) {
-        throw new Error(detailPayload.error?.message || 'This product could not be refreshed. Please try again.');
+    if (initialProduct) {
+      product = normalizeProduct(initialProduct);
+    } else {
+      const currentModal = qs('#productModal');
+      qs('#productModalContent').innerHTML = '<div class="product-preview-loading" role="status"><h2 id="productModalTitle">Checking product details</h2><p id="productModalDescription">Verifying price and availability.</p></div>';
+      for (const button of [qs('#productModalShare'), qs('#productModalWishlist')]) if (button) button.disabled = true;
+      window.ClassicMartSharing.closeFallback();
+      openModal('productModal', returnFocus);
+      try {
+        const detailResponse = await fetch(`/api/v1/storefront/products/${encodeURIComponent(id)}`, {
+          credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store',
+        });
+        const detailPayload = await detailResponse.json().catch(() => ({}));
+        if (operation !== state.previewOperation) return;
+        if (!detailResponse.ok || String(detailPayload.product?.id || '') !== String(id)) {
+          throw new Error(detailPayload.error?.message || 'This product could not be refreshed. Please try again.');
+        }
+        product = normalizeProduct(detailPayload.product);
+      } catch (error) {
+        if (operation !== state.previewOperation) return;
+        if (currentModal && !currentModal.hidden && !currentModal.inert) closeAllModals();
+        showToast(error.message || 'Product preview could not be opened.', { type: 'error' });
+        return;
       }
-      product = normalizeProduct(detailPayload.product);
-      const productIndex = products.findIndex((item) => String(item.id) === String(product.id));
-      if (productIndex >= 0) products[productIndex] = product;
-    } catch (error) {
-      if (operation !== state.previewOperation) return;
-      if (currentModal && !currentModal.hidden && !currentModal.inert) closeAllModals();
-      showToast(error.message || 'Product preview could not be opened.', { type: 'error' });
-      return;
     }
     if (operation !== state.previewOperation) return;
+    const productIndex = products.findIndex(item => String(item.id) === String(product.id));
+    if (productIndex >= 0) products[productIndex] = product;
     const wished = state.wishlist.includes(product.id);
     const initialVariant = variantById(product, product.variantId);
     previewState.productId = product.id;
@@ -1991,10 +1995,14 @@
     if (state.deepLinkOpened) return;
     const queryId = new URLSearchParams(window.location.search).get('product');
     const pathMatch = window.location.pathname.match(/^\/products\/([^/]+)$/);
-    const id = queryId || (pathMatch ? decodeURIComponent(pathMatch[1]) : '');
+    const routeId = pathMatch ? decodeURIComponent(pathMatch[1]) : '';
+    const id = queryId || routeId;
     if (!id || !productById(id)) return;
+    const snapshot = initialStorefront.initialProduct;
+    const initialProduct = id === routeId && snapshot?.id === id && snapshot.currency === initialStorefront.country?.currency
+      ? snapshot : undefined;
     state.deepLinkOpened = true;
-    openProductModal(id);
+    openProductModal(id, initialProduct);
   }
 
   function openRequestedContent() {

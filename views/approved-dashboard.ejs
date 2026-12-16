@@ -110,7 +110,7 @@ const operationalSearchLabel = superAdminLive ? 'Search platform accounts...' : 
       <div class="brand-area">
         
         <a href="<%= operationalShell ? operationalHome?.href || '/account/security' : '/dashboard' %>" class="brand dashboard-brand" data-page-target="<%= operationalShell ? operationalHome?.id || 'profile' : 'dashboard' %>" aria-label="Classic Mart dashboard">
-          <img class="dashboard-brand-logo" src="/approved-dashboard/assets/classic-mart-logo.png" alt="Classic Mart" />
+          <picture><source srcset="/assets/classic-mart-storefront-logo.webp" type="image/webp"><img class="dashboard-brand-logo" src="/approved-dashboard/assets/classic-mart-logo.png" alt="Classic Mart" width="1197" height="517" decoding="async"></picture>
         </a>
       </div>
 

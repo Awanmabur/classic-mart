@@ -116,12 +116,29 @@ test('catalogue summaries stay personal and fresh without loading complete produ
       assert.equal((await getStorefront(country)).products[0].stock, 7);
       await ProductVariant.updateOne({ _id: variant._id }, { $set: { priceMinor: 15000 } });
       await StockItem.updateOne({ _id: stock._id }, { $set: { onHand: 2 } });
+      await Review.create([
+        { rating: 5 }, { rating: 4 }, { rating: 1, verifiedPurchase: false }, { rating: 2, country: 'KE' },
+      ].map((row, index) => ({
+        publicId: `rev_cat_${suffix}_${index}`, userId: shopper._id,
+        orderId: new mongoose.Types.ObjectId(), orderPublicId: `ord_cat_${suffix}_review_${index}`,
+        productId: product._id, productPublicId: product.publicId, country: 'UG',
+        body: 'Catalogue review fixture', verifiedPurchase: true, status: 'published', publishedAt: new Date(), ...row,
+      })));
       const fresh = await client.get('/api/v1/storefront/products/' + product.publicId).expect(200);
       assert.equal(fresh.body.product.price, 15000);
       assert.equal(fresh.body.product.stock, 2);
+      assert.equal(fresh.body.product.reviewPage.total, 2);
+      assert.deepEqual(fresh.body.product.ratingDistribution, { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1 });
+      const direct = await client.get('/products/' + product.publicId).expect(200);
+      assert.match(direct.headers['cache-control'], /\bprivate\b/);
+      assert.match(direct.headers['cache-control'], /\bno-store\b/);
+      const snapshot = JSON.parse(direct.text.match(/<script id="initialStorefrontData" type="application\/json">([^<]+)<\/script>/)[1]);
+      assert.deepEqual(snapshot.initialProduct, fresh.body.product);
+      assert.equal(snapshot.country.code, 'UG');
       await Product.updateOne({ _id: product._id }, { $set: { status: 'suspended' } });
       assert.deepEqual((await client.get('/api/v1/storefront/state?summary=1').expect(200)).body.state.wishlist, []);
       await client.get('/api/v1/storefront/products/' + product.publicId).expect(404);
+      await client.get('/products/' + product.publicId).expect(404);
       await Product.updateOne({ _id: product._id }, { $set: { status: 'published' } });
       await ProductVariant.updateOne({ _id: variant._id }, { $set: { currency: 'KES' } });
       assert.equal((await publicCatalogueIdentityMap([product._id], country)).size, 0);

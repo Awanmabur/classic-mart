@@ -56,6 +56,69 @@ test('the cart loads once on navigation and refreshes when restored from browser
   assert.equal(reads, 2);
 });
 
+test('checkout overlaps profile and cart loading and waits for city options without a second cart read', async () => {
+  const window = new EventTarget();
+  const document = new EventTarget();
+  const proceed = new EventTarget();
+  const details = new EventTarget();
+  details.checkValidity = () => true;
+  const city = { value: '', checkValidity: () => true };
+  const screen = { dataset: { checkoutScreen: '2' }, hidden: true, classList: { toggle() {} } };
+  const nodes = new Map([
+    ['#goToCheckout', proceed], ['#checkoutDetailsForm', details], ['#checkoutCity', city],
+    ['#checkoutSavedAddress', {}], ['#savedAddressField', {}], ['#checkoutReward', {}],
+    ['#checkoutRewardField', {}], ['#cartRecommendations', {}],
+  ]);
+  document.body = { dataset: { checkoutEntry: 'true' } };
+  document.querySelector = (selector) => nodes.get(selector) || null;
+  document.querySelectorAll = (selector) => selector === '[data-checkout-screen]' ? [screen] : [];
+  window.scrollTo = () => {};
+  window.ClassicMartFlash = { show() {} };
+
+  const cart = Promise.withResolvers();
+  const profile = Promise.withResolvers();
+  const options = Promise.withResolvers();
+  const calls = [];
+  const fetch = async (route, init = {}) => {
+    calls.push({ route, init });
+    if (route === '/api/v1/cart') return cart.promise;
+    if (route === '/checkout/profile') return profile.promise;
+    if (route === '/api/v1/checkout/options?city=Kampala') return options.promise;
+    if (route === '/api/v1/storefront/catalogue') return { ok: true, json: async () => ({ csrfToken: 'catalogue-token' }) };
+    if (route === '/api/v1/checkout/review') return { ok: false, json: async () => ({ error: { message: 'Fixture ends at review' } }) };
+    assert.fail('Unexpected checkout request ' + route);
+  };
+  const browser = vm.createContext({
+    window, document, fetch, CustomEvent, console, location: { pathname: '/checkout' },
+    FormData: class { get() { return ''; } },
+  });
+  vm.runInContext(read('public/cart-store.js'), browser);
+  vm.runInContext(read('public/cart-page.js'), browser);
+  const routes = () => calls.map(({ route }) => route);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(routes(), ['/api/v1/cart', '/api/v1/storefront/catalogue', '/checkout/profile']);
+
+  profile.resolve({ ok: true, json: async () => ({ addresses: [{ id: 'adr_default', isDefault: true, city: 'Kampala' }] }) });
+  await settle();
+  assert.equal(routes().at(-1), '/api/v1/checkout/options?city=Kampala');
+  cart.resolve({ ok: true, json: async () => ({ csrfToken: 'cart-token', cart: {
+    items: [{ variantId: 'var_example', productId: 'prd_example', quantity: 1 }],
+  } }) });
+  await window.ClassicMartCart.ready;
+  proceed.dispatchEvent(new Event('click'));
+  assert.equal(screen.hidden, true);
+  assert.equal(routes().filter(route => route === '/api/v1/cart').length, 1);
+  assert.equal(routes().filter(route => route.startsWith('/api/v1/checkout/options')).length, 1);
+
+  options.resolve({ ok: true, json: async () => ({}) });
+  await settle();
+  assert.equal(screen.hidden, false);
+  details.dispatchEvent(new Event('submit', { cancelable: true }));
+  await settle();
+  const review = calls.find(({ route }) => route === '/api/v1/checkout/review');
+  assert.equal(review?.init.headers['x-csrf-token'], 'cart-token');
+});
+
 test('server and all product-list surfaces use reliable cart writes', () => {
   const checkout = read('src/services/checkout.js');
   const catalogue = read('public/catalog-page.js');

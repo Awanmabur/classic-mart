@@ -205,7 +205,7 @@ test('switching an open homepage preview removes old purchase controls until the
     await expect(page.locator('#productModal [data-modal-add-cart]')).not.toBeVisible();
     await expect(page.locator('#productModalShare')).toBeDisabled();
     await expect(page.locator('#productModalWishlist')).toBeDisabled();
-    await expect(page.locator('#productModal [role="status"]')).toContainText('Loading product preview');
+    await expect(page.locator('#productModal .product-preview-loading[role="status"]')).toBeVisible();
     release();
     await expectTransientToast(page, 'Related listing was withdrawn.');
     await expect(page.locator('#productModal')).not.toBeVisible();
@@ -231,7 +231,7 @@ test('a late failed homepage preview cannot close or replace a newer successful 
   try {
     await buttons.nth(0).click();
     await started;
-    await expect(page.locator('#productModal [role="status"]')).toContainText('Loading product preview');
+    await expect(page.locator('#productModal .product-preview-loading[role="status"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#productModal')).not.toBeVisible();
     await buttons.nth(1).click();

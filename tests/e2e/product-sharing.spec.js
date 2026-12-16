@@ -75,6 +75,10 @@ test('a direct server-rendered product page shares its product and market withou
   const id = await initialShare.getAttribute('data-share-product');
   const country = await page.locator('#productModal').getAttribute('data-share-country');
   const path = `/products/${encodeURIComponent(id)}?country=${country}`;
+  const detailRequests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === `/api/v1/storefront/products/${encodeURIComponent(id)}`) detailRequests.push(request.url());
+  });
   await page.goto(path + '&utm_source=sharing-regression#preview', { waitUntil: 'networkidle' });
   const share = page.getByRole('button', { name: 'Share product', exact: true });
   await expect(share).toBeEnabled();
@@ -82,6 +86,7 @@ test('a direct server-rendered product page shares its product and market withou
   await expect.poll(() => page.evaluate(() => window.sharedProducts.length)).toBe(1);
   const data = await page.evaluate(() => window.sharedProducts[0]);
   expect(data.url).toBe(new URL(path, page.url()).href);
+  expect(detailRequests).toEqual([]);
 });
 
 test('cancelling native sharing does not copy, open a fallback or display a false success', async ({ page }) => {
