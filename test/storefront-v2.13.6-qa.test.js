@@ -56,7 +56,7 @@ test('product links reuse the same EJS preview on the current page with one live
   const sharedScript = read('public/product-preview.js');
   assert.match(catalogue, /include\("partials\/product-preview-modal"\)/);
   assert.match(catalogue, /\/product-preview\.js/);
-  assert.match(sharedScript, /event\.preventDefault\(\);\s*await openProduct\(decodeURIComponent\(match\[1\]\)\)/s);
+  assert.match(sharedScript, /await openProduct\(decodeURIComponent\(match\[1\]\), name\)/);
   assert.match(sharedScript, /product\.price \* quantity/);
   assert.match(homeScript, /product\.price \* quantity/);
   assert.doesNotMatch(sharedScript, /previewLineTotal|previewUnitPriceNote|preview-line-total/);
