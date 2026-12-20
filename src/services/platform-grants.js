@@ -10,10 +10,20 @@ function normalizedStrings(values=[],limit=100){return [...new Set((values||[]).
 function attach(user,context){Object.defineProperty(user,'authorizationContext',{value:context,writable:true,configurable:true,enumerable:false});return user;}
 function grantSnapshot(grant){return {publicId:grant.publicId,role:grant.role,operationalCountries:[...(grant.operationalCountries||[])],warehouseScopes:[...(grant.warehouseScopes||[])],capabilities:[...(grant.capabilities||[])],startsAt:grant.startsAt,expiresAt:grant.expiresAt,status:grant.status};}
 
-export async function hydratePlatformAuthorization(user,now=new Date()){
+/** The active platform grants of one account: at most two, so a conflict is visible. */
+export function readActivePlatformGrants(userId,now=new Date()){
+  return PlatformGrant.find({userId,status:'active',startsAt:{$lte:now},expiresAt:{$gt:now}}).sort({createdAt:-1}).limit(2).lean();
+}
+
+/**
+ * `startedGrants`, when given, returns the grants of this same account read a
+ * moment earlier alongside the account itself; it is used only for an account
+ * whose platform access is managed.
+ */
+export async function hydratePlatformAuthorization(user,now=new Date(),startedGrants=null){
   if(!user)return user;
   if(!user.platformAccessManagedAt){attach(user,{platformManaged:false,activePlatformGrants:[]});return user;}
-  const grants=await PlatformGrant.find({userId:user._id,status:'active',startsAt:{$lte:now},expiresAt:{$gt:now}}).sort({createdAt:-1}).limit(2).lean();
+  const grants=startedGrants?await startedGrants():await readActivePlatformGrants(user._id,now);
   if(grants.length>1)throw new AppError('Multiple active platform grants detected. Access is blocked pending administrator reconciliation.',403,'PLATFORM_GRANT_CONFLICT');
   const active=grants[0];
   const context={platformManaged:true,activePlatformGrants:active?[grantSnapshot(active)]:[]};
