@@ -4,6 +4,3 @@ export const SUPER_ADMIN_LIVE_ROUTES = Object.freeze(Object.fromEntries([
   'reports', 'audit', 'security', 'notifications', 'support', 'settings',
 ].map(slug => ['super-' + slug, '/super/' + slug])));
 
-export function superAdminPath(page = 'overview') {
-  return SUPER_ADMIN_LIVE_ROUTES['super-' + String(page).replace(/^super-/, '')] || '/super/overview';
-}

@@ -141,11 +141,6 @@ export async function issueRefundCreditNote(order, refund, intent = null, sessio
   return issueFinancialDocument({ type: 'refund_credit_note', eventKey: `refund_credit_note:${refund.publicId}`, order, intent, refund, amountMinor: refund.amountMinor, issuedAt: refund.completedAt || new Date(), session });
 }
 
-export async function financialDocumentsForOrder(orderIdOrPublicId) {
-  const order = await Order.findOne({ $or: [{ publicId: String(orderIdOrPublicId) }, ...(String(orderIdOrPublicId).match(/^[a-f0-9]{24}$/i) ? [{ _id: orderIdOrPublicId }] : [])] }).lean();
-  if (!order) return [];
-  return FinancialDocument.find({ orderId: order._id }).sort({ issuedAt: 1 }).lean();
-}
 
 export async function ensureHistoricalReceipt(orderLike, session = null) {
   const order = plain(orderLike);

@@ -15,7 +15,6 @@ export const CUSTOMER_DASHBOARD_PAGES = Object.freeze([
   { id: 'club', label: 'Classic Club', icon: 'fa-solid fa-crown', title: 'Classic Club' },
 ]);
 
-export const CUSTOMER_DASHBOARD_PAGE_IDS = Object.freeze(CUSTOMER_DASHBOARD_PAGES.map((page) => page.id));
 const byId = new Map(CUSTOMER_DASHBOARD_PAGES.map((page) => [page.id, page]));
 
 export function customerDashboardPage(pageId) {

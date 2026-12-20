@@ -5,7 +5,6 @@ import { allowedWorkspacesFor, workspaceForPage, primaryWorkspaceFor } from '../
 import { dashboardLanding } from '../dashboard/landing.js';
 import { pageWorkspace, routeForPage, defaultPageFor } from '../dashboard/registry.js';
 import { AppError, asyncHandler } from '../core/errors.js';
-import { env } from '../config/env.js';
 import { CUSTOMER_ROUTES, PUBLIC_CUSTOMER_PAGES } from '../dashboard/customer-routes.js';
 import { customerView } from '../dashboard/customer-view.js';
 import { accountWorkspaceView } from '../dashboard/account-workspace-view.js';

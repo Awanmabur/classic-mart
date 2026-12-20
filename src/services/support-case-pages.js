@@ -3,10 +3,10 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
-import { env } from '../config/env.js';
-import { hasPermission } from '../core/roles.js';
-import { ReturnRequest, Dispute, Order, SellerReturnCase, EvidenceDocument, User, Notification,
-  SupportTicket, Warehouse, WarehouseTask, StockItem, Shipment, Refund, PlatformGrant, CountrySetting , SellerOrder } from '../models/index.js';
+import {
+  ReturnRequest, Dispute, Order, SellerReturnCase, EvidenceDocument, User, Notification, SupportTicket,
+  Warehouse, WarehouseTask, StockItem, Shipment, CountrySetting, SellerOrder,
+} from '../models/index.js';
 import { supportAccess, fenceSupportAccess, assertSupportReadAccess, supportPublicContext } from './support-workspace-access.js';
 import { decideReturn, inspectReturn, markReturnReceived, createExchangeReplacement } from './trust.js';
 import { createWarehouseTask } from './logistics.js';

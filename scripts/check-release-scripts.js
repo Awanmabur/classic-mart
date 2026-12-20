@@ -8,7 +8,6 @@ const exists=rel=>fs.existsSync(path.join(root,rel));
 const read=rel=>fs.readFileSync(path.join(root,rel),'utf8');
 const requireFile=rel=>{if(!exists(rel))failures.push(`Missing release file: ${rel}`);};
 const requireMatch=(rel,pattern,message)=>{if(!(pattern instanceof RegExp))throw new TypeError(`Pattern for ${rel} must be RegExp`);if(!exists(rel)||!pattern.test(read(rel)))failures.push(message);};
-const forbidMatch=(rel,pattern,message)=>{if(exists(rel)&&pattern.test(read(rel)))failures.push(message);};
 
 const pkg=JSON.parse(read('package.json')); const version=pkg.version;
 for(const rel of ['.gitignore','scripts/migrate-production.js','scripts/build-release.js','scripts/build-clean-app-release.js','scripts/build-production-release.js','scripts/security-check.js','scripts/audit-frontend.js','scripts/audit-functionality.js','scripts/check-imports.js','scripts/check-project.js','scripts/check-customer-dashboard-layer.js','test/customer-dashboard-final19-v2.13.71.test.js','test/customer-dashboard-backend-v2.13.71.test.js','test/customer-wallet-checkout-v2.13.71.test.js']) requireFile(rel);

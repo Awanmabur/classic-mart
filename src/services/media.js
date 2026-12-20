@@ -7,7 +7,7 @@ import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import { scanUpload } from './malware.js';
 import { deleteMediaObject, putMediaObject } from './object-storage.js';
-import { EvidenceDocument, ProductMedia, VerificationDocument } from '../models/index.js';
+import { EvidenceDocument, ProductMedia } from '../models/index.js';
 
 const acceptedInputTypes = new Set([
   'image/jpeg',
@@ -154,28 +154,6 @@ export async function prepareProductImage(file, productPublicId) {
   }
 }
 
-export async function sanitizeAndStoreVerificationDocument({
-  file,
-  verification,
-  store,
-  user,
-  documentType,
-}) {
-  const prepared = await prepareVerificationDocument(file, verification.publicId);
-  try {
-    return await VerificationDocument.create({
-      publicId: publicId('doc'),
-      verificationId: verification._id,
-      storeId: store._id,
-      userId: user._id,
-      documentType,
-      ...prepared,
-    });
-  } catch (error) {
-    await deleteMediaObject(prepared.storageKey).catch(() => {});
-    throw error;
-  }
-}
 
 export async function prepareVerificationDocument(file, verificationPublicId) {
   const sanitized = await sanitizeImage(file, 16_000_000);

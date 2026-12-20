@@ -12,7 +12,6 @@ import { writeAudit } from './audit.js';
 const PAYMENT_STATUSES = ['created','requires_action','pending','succeeded','failed','cancelled','pending_collection','refunded','partially_refunded','reversed'];
 const REFUND_STATUSES = ['pending','processing','completed','failed','cancelled'];
 const paymentFields = 'publicId orderId orderPublicId country amountMinor currency provider method status createdAt paidAt lastVerifiedAt refundReservedMinor refundedMinor __v providerTrackingId';
-const refundFields = 'publicId orderId paymentIntentId returnRequestId returnPublicId amountMinor currency provider status reason createdAt completedAt requestedByUserId completedByUserId manualReference allocations __v providerStatus';
 const label = value => String(value || '').replaceAll('_',' ');
 const escaped = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const checked = value => { const number=Number(value||0); if(!Number.isSafeInteger(number))throw new AppError('Finance amount is outside the supported integer range.',409,'FINANCE_AMOUNT_INVALID'); return number; };
@@ -79,7 +78,6 @@ export async function loadFinancePaymentPage(request,pageId, { forPageResponse =
   const filters=input(request.query,pageId),context=pageContext || await financeAccess(request,{country:filters.country});
   const paymentPage=pageId==='finance-payments',base=paymentPage?'/finance/payments':'/finance/refunds',locale=context.actor.locale||'en';
   const money=row=>formatMinorUnits(checked(row.amountMinor),row.currency,locale);
-  const date=value=>value?new Intl.DateTimeFormat(locale,{timeZone:context.market?.timeZone||'UTC',dateStyle:'medium'}).format(new Date(value)):'—';
   let rows,total,summary;
   if(paymentPage){
     const result=await Promise.all([

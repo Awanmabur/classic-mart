@@ -1,7 +1,6 @@
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import { PlatformGrant, User } from '../models/index.js';
-import { cursorScope, cursorSort, pageResult } from './pagination.js';
 
 export const PLATFORM_GRANT_ROLES=Object.freeze(new Set(['warehouse','support','moderator','finance','country_admin','super_admin']));
 export const DEFAULT_PLATFORM_GRANT_DAYS=180;
@@ -42,23 +41,7 @@ export async function activatePlatformGrant({user,role,operationalCountries,ware
   return grant;
 }
 
-export async function currentPlatformGrantForUser(userId,{includeInactive=false}={}){
-  const query={userId};if(!includeInactive){const now=new Date();Object.assign(query,{status:'active',startsAt:{$lte:now},expiresAt:{$gt:now}});}
-  return PlatformGrant.findOne(query).sort({createdAt:-1}).lean();
-}
 
-export async function platformGrantRowsForAdmin(user,{cursor='',limit=50}={}){
-  const now=new Date();const scopes=user?.role==='super_admin'?null:(user?.authorizationContext?.activePlatformGrants?.[0]?.operationalCountries||user?.operationalCountries||[]).filter(v=>v!=='*');
-  const base={};if(scopes)base.operationalCountries={$in:scopes};
-  const size=Math.max(1,Math.min(100,Number(limit)||50));
-  const [rows,total]=await Promise.all([
-    PlatformGrant.find(cursorScope(base,cursor)).populate('userId','publicId name email phone status country emailVerifiedAt phoneVerifiedAt security.mfaEnabled platformAccessManagedAt').populate('approvedByUserId','publicId name').sort(cursorSort()).limit(size+1).lean(),
-    PlatformGrant.countDocuments(base),
-  ]);
-  const page=pageResult(rows,{limit:size,total});
-  page.items=page.items.map(row=>({...row,isCurrent:row.status==='active'&&row.startsAt<=now&&row.expiresAt>now}));
-  return page;
-}
 
 export async function suspendPlatformGrant({user,actorUserId,reason='Platform access suspended.',session=null}={}){
   const now=new Date();

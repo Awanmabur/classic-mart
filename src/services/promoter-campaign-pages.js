@@ -144,7 +144,6 @@ export function validatePromoterDestination(value) {
   if (!/^\/products\/[a-z][a-z0-9_-]{4,99}$/.test(destination) && destination !== '/products' && destination !== '/') throw new AppError('Choose a local product or marketplace destination.', 422, 'PROMOTER_DESTINATION_INVALID');
   return destination;
 }
-export const promoterDestination = validatePromoterDestination;
 async function destinationFor(value, access, session) {
   const destination = validatePromoterDestination(value);
   if (destination === '/' || destination === '/products') {

@@ -6,15 +6,14 @@ import mongoose from 'mongoose';
 import rateLimit from '../middleware/rate-limit.js';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
-import { decryptSensitive } from '../core/sensitive.js';
 import { hasPermission } from '../core/roles.js';
 import { env } from '../config/env.js';
 import { hydratePlatformAuthorization } from '../services/platform-grants.js';
 import { requireAuth, requireVerified } from '../middleware/auth.js';
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
 import {
-  CountrySetting, Dispute, EvidenceDocument, Order, PaymentIntent, Product, Refund, ReturnRequest, Review, RiskSignal, SatisfactionSurvey, SellerOrder, SellerReturnCase, Shipment, Store, StoreMember,
-  SupportKnowledge, SupportMacro, SupportTicket, SupportTicketPresence, TrustCase, User,
+  CountrySetting, Dispute, EvidenceDocument, Order, ReturnRequest, Review, SatisfactionSurvey, SellerReturnCase,
+  Store, StoreMember, SupportKnowledge, SupportTicket, TrustCase, User,
 } from '../models/index.js';
 import { createRefund } from '../services/payments.js';
 import { customerReturnDto } from '../services/customer-case-projections.js';
@@ -27,14 +26,12 @@ import { customerDisputeDto, customerSatisfactionDto, appealOwnedDispute } from 
 import { sanitizeAndStoreEvidenceImage, uploadVerificationImage } from '../services/media.js';
 import { sendStoredMedia } from '../services/media-delivery.js';
 import {
-  attachEvidence, createDispute, createExchangeReplacement, createKnowledgeArticle, createPublicSupportTicket, createReturnRequest, createTicket,
-  createVerifiedReview, decideReturn, disputeReview, inspectReturn, markReturnReceived, publishReview, reportTrustIssue,
-  reviewRiskSignal, reviewTrustCase, submitSatisfaction, supportRequester, supportScope,
+  attachEvidence, createDispute, createPublicSupportTicket, createReturnRequest, createTicket,
+  createVerifiedReview, disputeReview, reportTrustIssue, submitSatisfaction,
 } from '../services/trust.js';
 import { setFlash } from '../middleware/view.js';
-import { assertOperationalCountry, operationalCountriesFor } from '../services/authorization.js';
+import { assertOperationalCountry } from '../services/authorization.js';
 import { cursorScope, cursorSort, pageResult } from '../services/pagination.js';
-import { writeAudit } from '../services/audit.js';
 import { smsMfaAllowed } from '../services/mfa-policy.js';
 import { hasCurrentStrongSessionMfa } from '../services/mfa-assurance.js';
 
@@ -53,12 +50,8 @@ const reviewSchema=z.object({orderId:z.string().trim().min(4).max(100).optional(
 const trustSchema=z.object({type:z.enum(['counterfeit','prohibited_product','unsafe_product','review_manipulation','seller_conduct']),productId:z.string().trim().max(100).optional(),storeId:z.string().trim().max(100).optional(),description:z.string().trim().min(10).max(2500)}).refine(v=>v.productId||v.storeId,{message:'A product or store is required.'});
 function canSupportOperations(user){return hasPermission(user,'support:manage')||user?.role==='super_admin';}
 function canTrustOperations(user){return hasPermission(user,'trust:manage')||hasPermission(user,'catalogue:moderate')||user?.role==='super_admin';}
-function supportOnly(req,_res,next){if(canSupportOperations(req.user))return next();next(new AppError('Support permission required.',403,'FORBIDDEN'));}
-function trustOnly(req,_res,next){if(canTrustOperations(req.user))return next();next(new AppError('Trust/moderation permission required.',403,'FORBIDDEN'));}
 function financeOnly(req,_res,next){if(hasPermission(req.user,'finance:manage')||hasPermission(req.user,'finance:country')||req.user?.role==='super_admin')return next();next(new AppError('Finance permission required.',403,'FORBIDDEN'));}
 function upload(middleware){return(req,res,next)=>middleware(req,res,error=>{if(error)return next(error);try{verifyDeferredCsrf(req);return next();}catch(csrfError){return next(csrfError);}});}
-function escapeRegex(value){return String(value||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
-function supportSlaHours(priority){return priority==='urgent'?4:priority==='high'?12:48;}
 
 router.post('/support/request', publicSupportLimit, async(req,res,next)=>{
   try{

@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import { AppError } from '../core/errors.js';
 
 export const PLATFORM_OPERATION_ROLES = Object.freeze(new Set(['warehouse','support','moderator','finance','country_admin','super_admin']));
@@ -50,6 +49,3 @@ export function assertWarehouseScope(user,warehousePublicId,message='Warehouse i
   if(!canOperateWarehouse(user,warehousePublicId))throw new AppError(message,403,'WAREHOUSE_SCOPE');
 }
 
-export function trustedOperationalCountryScope(user,field='country'){
-  return mongoose.trusted(operationalCountryScope(user,field));
-}

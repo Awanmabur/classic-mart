@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { AppError } from '../core/errors.js';
-import { EvidenceDocument, InventoryReservation, Order, ReturnRequest, Shipment, StockItem, Warehouse } from '../models/index.js';
+import { EvidenceDocument, InventoryReservation, Order, ReturnRequest, StockItem, Warehouse } from '../models/index.js';
 
 const same = (left, right) => String(left || '') === String(right || '');
 async function fenceSource(Model, row, session, conditions = {}) {
