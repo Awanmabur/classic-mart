@@ -94,9 +94,3 @@ export function workspaceForPage(user, pageId) {
   return workspace && canAccessWorkspace(user, workspace) ? workspace : null;
 }
 
-export function defaultDashboardPageForUser(user) {
-  const preferredPage = String(user?.preferences?.dashboard?.landingPage || '').trim();
-  if (preferredPage && workspaceForPage(user, preferredPage)) return preferredPage;
-  const workspace = primaryWorkspaceFor(user);
-  return DASHBOARD_WORKSPACES[workspace]?.defaultPage || 'dashboard';
-}

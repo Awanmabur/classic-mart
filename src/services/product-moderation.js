@@ -6,7 +6,6 @@ import { requestWithQuery } from '../core/request-scope.js';
 import { publicId } from '../core/ids.js';
 import { hasPermission } from '../core/roles.js';
 import { moderationAccess, fenceModerationAccess, assertModerationReadAccess } from './moderation-workspace-access.js';
-import { cursorScope, pageResult } from './pagination.js';
 import { writeAudit } from './audit.js';
 import { addOutboxEvent } from './outbox.js';
 import { clearStorefrontCache } from './storefront.js';
@@ -40,23 +39,6 @@ export async function reviewerProductDetail(value, id) {
   const productData = product.toObject();
   delete productData.ownerUserId;
   return { product: productData, store: { _id: store._id, publicId: store.publicId, name: store.name, country: store.country, currency: store.currency, status: store.status }, category, brand, variants, media, stocks, stockHasMore: stockRows.length > 200, warehouses };
-}
-export async function productReviewQueue(value, after = '') {
-  const request = requestFor(value), access = await moderationAccess(request, { workspace: false });
-  const countryScope = Object.fromEntries(Object.entries(access.countryScope).map(([key, condition]) => ['store.' + key, condition]));
-  const rows = await Product.aggregate([
-    { $match: cursorScope({ status: 'submitted' }, after, { field: 'moderation.submittedAt', direction: 1 }) },
-    { $sort: { 'moderation.submittedAt': 1, _id: 1 } },
-    { $lookup: { from: Store.collection.name, localField: 'storeId', foreignField: '_id', as: 'store' } },
-    { $unwind: '$store' },
-    { $match: { ...countryScope, 'store.status': 'verified' } },
-    { $limit: 51 },
-    { $project: { publicId: 1, title: 1, status: 1, 'moderation.submittedAt': 1, 'moderation.secondReviewRequired': 1, 'moderation.assignedUserId': 1, 'moderation.riskLevel': 1, 'store.name': 1, 'store.country': 1 } },
-  ]);
-  // Cursor helper expects a top-level field; preserve nested field semantics.
-  const page = pageResult(rows.map(row => ({ ...row, submittedAt: row.moderation.submittedAt })), { field: 'submittedAt', direction: 1, limit: 50 });
-  await assertModerationReadAccess(request, access, { workspace: false });
-  return page;
 }
 async function independent(user, product, store, session) {
   if ([product.ownerUserId, store.ownerUserId].some(id => String(id) === String(user._id)) ||

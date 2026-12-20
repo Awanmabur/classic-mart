@@ -13,6 +13,7 @@ import { writeAudit } from './audit.js';
 import { queueSupportAlert } from './support-notifications.js';
 import { cursorScope, cursorSort, pageResult, decodeCursor } from './pagination.js';
 import { currentCustomerAccess } from './customer-access.js';
+import { csvCell } from '../core/csv.js';
 
 export const SUPPORT_TICKET_STATUSES=['open','in_progress','waiting_customer','escalated','resolved','closed'];
 export const SUPPORT_QUEUES=['general','orders','payments','delivery','returns','accounts','seller'];
@@ -74,7 +75,10 @@ function assertMacroBody(body){for(const match of body.matchAll(/\{\{\s*([^{}]+)
 async function macroText(ticket,macro,session=null){
   assertMacroBody(macro.body);const customer=ticket.userId?await User.findById(ticket.userId).select('name').session(session).lean():null;
   const order=ticket.orderId?await Order.findOne({_id:ticket.orderId,publicId:ticket.orderPublicId,country:ticket.country,...(ticket.userId?{userId:ticket.userId}:{})}).select('publicId').session(session).lean():null;
-  const values={customer_name:customer?.name||ticket.requesterName||'Customer',ticket_id:ticket.publicId,order_id:order?.publicId||'No linked order',subject:ticket.subject,status:label(ticket.status)};
+  // Guest tickets carry a name, subject and email address that nobody verified. Replies are
+  // emailed to that address, so never echo the guest's own text back in an official message.
+  const guest=!ticket.userId;
+  const values={customer_name:customer?.name||(guest?'Customer':ticket.requesterName)||'Customer',ticket_id:ticket.publicId,order_id:order?.publicId||'No linked order',subject:guest?'your support request':ticket.subject,status:label(ticket.status)};
   const message=macro.body.replace(/\{\{\s*([^{}]+)\s*\}\}/g,(_,key)=>values[key.trim()]);if(message.length>2000)throw new AppError('The expanded reply exceeds 2,000 characters. Shorten this macro.',422,'SUPPORT_MACRO_TOO_LONG');return message;
 }
 export async function loadSupportTicketPage(request){
@@ -155,10 +159,10 @@ export async function prepareSupportTicketDelivery(event){
   const sender=await User.findById(payload.senderUserId).select('+operationalCountries');try{await supportAccess({user:sender,session:{tokenVersion:payload.senderTokenVersion},query:{}},{workspace:false,country:ticket.country});}catch(error){if(error.status>=500)throw error;event.payload={...payload,deliveryStatus:'cancelled'};return null;}
   let email='',name=ticket.requesterName||'Customer';if(ticket.userId){const user=await User.findById(ticket.userId).select('name email status emailVerifiedAt').lean();if(user?.status!=='active'||!user.emailVerifiedAt){event.payload={...payload,deliveryStatus:'cancelled'};return null;}email=user.email;name=user.name;}else{try{email=decryptSensitive(ticket.requesterEmailEncrypted);}catch{event.payload={...payload,deliveryStatus:'cancelled'};return null;}}
   if(!z.string().email().safeParse(email).success){event.payload={...payload,deliveryStatus:'cancelled'};return null;}
-  return{email,subject:'Classic Mart support update — '+ticket.publicId,text:'Hello '+name+',\n\n'+note.message+'\n\nTicket: '+ticket.publicId+'\nStatus: '+label(ticket.status)+'\n\n'+(ticket.userId?'Sign in to your Classic Mart account and open Support to reply.':'For further help, submit a support request with this ticket reference.')};
+  return{email,subject:'Classic Mart support update — '+ticket.publicId,text:(ticket.userId?'Hello '+name+',':'Hello,')+'\n\n'+note.message+'\n\nTicket: '+ticket.publicId+'\nStatus: '+label(ticket.status)+'\n\n'+(ticket.userId?'Sign in to your Classic Mart account and open Support to reply.':'For further help, submit a support request with this ticket reference.')};
 }
 export async function finishSupportTicketDelivery(event,result){if(!result?.developmentSink&&result?.delivered!==true)throw new AppError('Requester email delivery was not confirmed.',503,'SUPPORT_DELIVERY_UNCONFIRMED');event.payload={...event.payload,deliveryStatus:result.developmentSink?'development_sink':'sent',deliveryProcessedAt:new Date().toISOString(),...(result.delivered===true?{sentAt:new Date().toISOString()}:{})};event.markModified?.('payload');}
-export function supportCsvCell(value){let text=String(value??'');if(/^[\s\u0000-\u001f]*[=+@-]/u.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"';}
+export const supportCsvCell = csvCell;
 async function csvWrite(response,cells){if(response.destroyed||response.writableEnded)return false;if(response.write(cells.map(supportCsvCell).join(',')+'\r\n'))return true;return new Promise((resolve,reject)=>{const cleanup=()=>{response.off('drain',drained);response.off('close',closed);response.off('error',failed);},drained=()=>{cleanup();resolve(true);},closed=()=>{cleanup();resolve(false);},failed=error=>{cleanup();reject(error);};response.once('drain',drained);response.once('close',closed);response.once('error',failed);if(response.destroyed||response.writableEnded)closed();});}
 export async function streamSupportTicketCsv(request,response){
   const input=filters(request.query),context=await supportAccess(request,{country:input.country});await transaction(async session=>{const current=await supportAccess(request,{session,write:true,country:context.country});await writeAudit(request,'support.tickets_exported',{actor:current.actor,targetType:'support_export',country:context.country||undefined,metadata:{status:input.status,queue:input.queue},session});});await assertSupportReadAccess(request,context);response.type('text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="support-tickets.csv"');if(!await csvWrite(response,['Ticket','Country','Subject','Category','Priority','Queue','Status','Created at','SLA due']))return;const cursor=SupportTicket.find(trustScope(scopeFor(context,input))).select('publicId country subject category priority queue status createdAt slaDueAt').sort(cursorSort()).lean().cursor({batchSize:100});try{for await(const row of cursor){await assertSupportReadAccess(request,context);if(!await csvWrite(response,[row.publicId,row.country,row.subject,row.category,row.priority,row.queue,row.status,row.createdAt?.toISOString(),row.slaDueAt?.toISOString()]))break;}}finally{await cursor.close();}if(!response.destroyed)response.end();

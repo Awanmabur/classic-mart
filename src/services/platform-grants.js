@@ -1,7 +1,6 @@
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import { PlatformGrant, User } from '../models/index.js';
-import { cursorScope, cursorSort, pageResult } from './pagination.js';
 
 export const PLATFORM_GRANT_ROLES=Object.freeze(new Set(['warehouse','support','moderator','finance','country_admin','super_admin']));
 export const DEFAULT_PLATFORM_GRANT_DAYS=180;
@@ -11,10 +10,20 @@ function normalizedStrings(values=[],limit=100){return [...new Set((values||[]).
 function attach(user,context){Object.defineProperty(user,'authorizationContext',{value:context,writable:true,configurable:true,enumerable:false});return user;}
 function grantSnapshot(grant){return {publicId:grant.publicId,role:grant.role,operationalCountries:[...(grant.operationalCountries||[])],warehouseScopes:[...(grant.warehouseScopes||[])],capabilities:[...(grant.capabilities||[])],startsAt:grant.startsAt,expiresAt:grant.expiresAt,status:grant.status};}
 
-export async function hydratePlatformAuthorization(user,now=new Date()){
+/** The active platform grants of one account: at most two, so a conflict is visible. */
+export function readActivePlatformGrants(userId,now=new Date()){
+  return PlatformGrant.find({userId,status:'active',startsAt:{$lte:now},expiresAt:{$gt:now}}).sort({createdAt:-1}).limit(2).lean();
+}
+
+/**
+ * `startedGrants`, when given, returns the grants of this same account read a
+ * moment earlier alongside the account itself; it is used only for an account
+ * whose platform access is managed.
+ */
+export async function hydratePlatformAuthorization(user,now=new Date(),startedGrants=null){
   if(!user)return user;
   if(!user.platformAccessManagedAt){attach(user,{platformManaged:false,activePlatformGrants:[]});return user;}
-  const grants=await PlatformGrant.find({userId:user._id,status:'active',startsAt:{$lte:now},expiresAt:{$gt:now}}).sort({createdAt:-1}).limit(2).lean();
+  const grants=startedGrants?await startedGrants():await readActivePlatformGrants(user._id,now);
   if(grants.length>1)throw new AppError('Multiple active platform grants detected. Access is blocked pending administrator reconciliation.',403,'PLATFORM_GRANT_CONFLICT');
   const active=grants[0];
   const context={platformManaged:true,activePlatformGrants:active?[grantSnapshot(active)]:[]};
@@ -42,23 +51,7 @@ export async function activatePlatformGrant({user,role,operationalCountries,ware
   return grant;
 }
 
-export async function currentPlatformGrantForUser(userId,{includeInactive=false}={}){
-  const query={userId};if(!includeInactive){const now=new Date();Object.assign(query,{status:'active',startsAt:{$lte:now},expiresAt:{$gt:now}});}
-  return PlatformGrant.findOne(query).sort({createdAt:-1}).lean();
-}
 
-export async function platformGrantRowsForAdmin(user,{cursor='',limit=50}={}){
-  const now=new Date();const scopes=user?.role==='super_admin'?null:(user?.authorizationContext?.activePlatformGrants?.[0]?.operationalCountries||user?.operationalCountries||[]).filter(v=>v!=='*');
-  const base={};if(scopes)base.operationalCountries={$in:scopes};
-  const size=Math.max(1,Math.min(100,Number(limit)||50));
-  const [rows,total]=await Promise.all([
-    PlatformGrant.find(cursorScope(base,cursor)).populate('userId','publicId name email phone status country emailVerifiedAt phoneVerifiedAt security.mfaEnabled platformAccessManagedAt').populate('approvedByUserId','publicId name').sort(cursorSort()).limit(size+1).lean(),
-    PlatformGrant.countDocuments(base),
-  ]);
-  const page=pageResult(rows,{limit:size,total});
-  page.items=page.items.map(row=>({...row,isCurrent:row.status==='active'&&row.startsAt<=now&&row.expiresAt>now}));
-  return page;
-}
 
 export async function suspendPlatformGrant({user,actorUserId,reason='Platform access suspended.',session=null}={}){
   const now=new Date();

@@ -15,7 +15,7 @@ Starting point: saved v2.13.74. The missing v2.14 work was rebuilt after the env
 
 ## Integration
 
-The current shared source mounts `super-admin-pages.js`, renders `super-admin-main.ejs`, exposes the Super Admin routes in registry/navigation, and uses the common privileged MFA classifier. These files are root-owned and were not changed by this review. No additional missing integration was identified statically. The unreferenced older `super-admin-dashboard.js` is not the current `/super` page loader.
+The current shared source mounts `super-admin-pages.js`, renders `super-admin-main.ejs`, exposes the Super Admin routes in registry/navigation, and uses the common privileged MFA classifier. These files are root-owned and were not changed by this review. No additional missing integration was identified statically. The older unreferenced `super-admin-dashboard.js` loader has since been removed.
 
 ## Validation
 

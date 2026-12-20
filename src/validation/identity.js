@@ -1,17 +1,25 @@
 import { z } from 'zod';
 import { canonicalPhone } from '../core/phone.js';
 import { PUBLIC_ACCOUNT_TYPES } from '../core/registration.js';
+import { PASSWORD_MAX_LENGTH, passwordProblem } from '../core/password-policy.js';
 
 const trimmed = (minimum, maximum) =>
   z.string().trim().min(minimum).max(maximum);
 
 const strongPassword = z
   .string()
-  .min(12)
-  .max(128)
-  .regex(/[a-z]/)
-  .regex(/[A-Z]/)
-  .regex(/\d/);
+  .max(PASSWORD_MAX_LENGTH)
+  .superRefine((value, ctx) => {
+    const problem = passwordProblem(value);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  });
+
+// Account-specific words (email name, display name) are checked once the
+// whole form is parsed.
+const notPersonalPassword = (input, ctx) => {
+  const problem = passwordProblem(input.password, { email: input.email, name: input.name });
+  if (problem) ctx.addIssue({ code: 'custom', message: problem, path: ['password'] });
+};
 
 export const signUpSchema = z
   .object({
@@ -34,7 +42,8 @@ export const signUpSchema = z
   .refine((input) => input.password === input.confirmPassword, {
     message: 'Passwords do not match.',
     path: ['confirmPassword'],
-  });
+  })
+  .superRefine(notPersonalPassword);
 
 export const loginSchema = z.object({
   email: z.string().trim().email().max(254),

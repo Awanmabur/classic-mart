@@ -1183,10 +1183,6 @@ export const DASHBOARD_PAGES = Object.freeze({
   delivery: DELIVERY_PAGES
 });
 
-export function pageDefinition(workspace, pageId) {
-  const rows = DASHBOARD_PAGES[workspace] || [];
-  return rows.find((row) => row[0] === pageId) || null;
-}
 
 export function pageWorkspace(pageId) {
   for (const [workspace, rows] of Object.entries(DASHBOARD_PAGES)) {
@@ -1213,6 +1209,3 @@ export function routeForPage(pageId) {
   return CUSTOMER_ROUTES[pageId] || (pageWorkspace(pageId) ? `/dashboard/${encodeURIComponent(pageId)}` : '/dashboard');
 }
 
-export const DASHBOARD_PAGE_COUNT = Object.freeze(
-  Object.values(DASHBOARD_PAGES).reduce((total, pages) => total + pages.length, 0),
-);

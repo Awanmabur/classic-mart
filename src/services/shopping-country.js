@@ -24,3 +24,14 @@ export function shoppingCountryReturn(referer, countryCode) {
     return target.pathname + target.search + target.hash;
   } catch { return '/'; }
 }
+
+// A same-origin path from a Referer header, or the fallback. Compares parsed
+// origins, so look-alike hosts such as example.com.evil.test are refused.
+export function sameOriginReturn(referer, fallback) {
+  try {
+    if (typeof referer !== 'string' || /[\\\u0000-\u0020\u007f]/.test(referer)) return fallback;
+    const target = new URL(referer, env.baseUrl);
+    if (target.origin !== new URL(env.baseUrl).origin || target.username || target.password) return fallback;
+    return target.pathname + target.search + target.hash;
+  } catch { return fallback; }
+}

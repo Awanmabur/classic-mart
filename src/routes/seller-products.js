@@ -2,12 +2,11 @@ import { Router } from 'express';
 import rateLimit from '../middleware/rate-limit.js';
 import { AppError, asyncHandler } from '../core/errors.js';
 import { noStore } from '../middleware/request.js';
-import { requireAuth, requireVerified, requireOnboarding, requirePermission } from '../middleware/auth.js';
+import { requireAuth, requireVerified, requireOnboarding } from '../middleware/auth.js';
 import { loadSellerStore, requireStoreCapability } from '../middleware/store.js';
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
 import { setFlash } from '../middleware/view.js';
 import { canAccessWorkspace, allowedWorkspacesFor } from '../dashboard/access.js';
-import { DASHBOARD_PAGES, routeForPage } from '../dashboard/registry.js';
 import { liveSellerAccountHeader as liveAccountHeader } from '../dashboard/live-account-header.js';
 import { sellerNavigation, SELLER_LIVE_ROUTES } from '../dashboard/seller-navigation.js';
 import { uploadProductImage } from '../services/media.js';
@@ -18,6 +17,7 @@ import { sellerProductList, sellerProductOptions, sellerProductDetail, createSel
 import { reviewProduct } from '../services/product-moderation.js';
 import { loadModerationCataloguePage, streamModerationCatalogueCsv } from '../services/moderation-catalogue-pages.js';
 import { moderationPageGates, renderModerationPage } from '../dashboard/moderation-page-view.js';
+import { csvCell } from '../core/csv.js';
 
 const router = Router();
 const privatePage = (_request, response, next) => { response.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); next(); };
@@ -84,7 +84,7 @@ router.get('/seller/products/new', ...seller, asyncHandler((request, response) =
 router.get('/seller/products/export.csv', ...seller, uploadLimit, asyncHandler(async (request, response) => {
   const filters = { status: String(request.query.status || '').slice(0, 30), q: String(request.query.search || '').slice(0, 100) };
   let result = await sellerProductList(request, filters);
-  const csvCell = value => { let text = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/u.test(text)) text = "'" + text; return '"' + text.replaceAll('"', '""') + '"'; };
+
   response.type('text/csv').set('Content-Disposition', 'attachment; filename="classic-mart-products.csv"');
   response.write('Product,Store,PriceMinor,Currency,AvailableStock,Status\r\n');
   while (!response.destroyed) {

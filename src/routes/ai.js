@@ -4,27 +4,18 @@ import multer from 'multer';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
-import { requireAuth, requireOnboarding, requirePermission, requireVerified } from '../middleware/auth.js';
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
-import { loadSellerStore, requireStoreCapability } from '../middleware/store.js';
 import { noStore } from '../middleware/request.js';
 import { featureContext } from '../middleware/feature-context.js';
 import { setFlash } from '../middleware/view.js';
 import {
-  AiEvaluationRun,AiJob,AiModelRegistry,AiPromptVersion,Campaign,CampaignApplication,Product,SupportTicket,TrustCase,
-} from '../models/index.js';
-import {
-  aiObservability,applyCartDraft,approveSellerAiJob,approveSupportAiJob,askClassic,hybridSearch,latestReviewSummary,
-  queueAiJob,recommendationsFor,rejectAiJob,runEvaluationSuite,similarProducts,submitAiFeedback,
+  applyCartDraft, askClassic, hybridSearch, latestReviewSummary, recommendationsFor, similarProducts,
+  submitAiFeedback,
 } from '../services/ai.js';
 import { describeImage } from '../services/ai-provider.js';
 import { visualSearchProducts } from '../services/visual-search.js';
 import { scanUpload } from '../services/malware.js';
 import { assertOptionalProcessing } from '../services/optional-processing.js';
-import { writeAudit } from '../services/audit.js';
-import { createApproval } from '../services/stage9.js';
-import { assertOperationalCountry, operationalCountriesFor, operationalCountryScope } from '../services/authorization.js';
-import { cursorScope, cursorSort, pageResult } from '../services/pagination.js';
 import { randomToken } from '../core/crypto.js';
 import { platformGuide, guideIntent } from '../services/platform-guide.js';
 import { env } from '../config/env.js';
@@ -33,11 +24,6 @@ const router=Router();
 const aiLimit=rateLimit({ scope: 'ai:1',windowMs:60_000,limit:20,standardHeaders:'draft-8',legacyHeaders:false});
 const imageUpload=multer({storage:multer.memoryStorage(),limits: {fileSize:5*1024*1024,files:1,fields:4, fieldArrayIndexLimit: 16 },fileFilter(_req,file,cb){if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.mimetype))return cb(new AppError('Upload a JPEG, PNG, WebP or AVIF image.',422,'AI_IMAGE_TYPE_INVALID'));cb(null,true);}}).single('image');
 const VISION_FALLBACK_CODES=new Set(['AI_PROVIDER_UNAVAILABLE','AI_VISION_UNAVAILABLE','AI_PROVIDER_ERROR','AI_PROVIDER_TIMEOUT']);
-const supportRoles=new Set(['support','country_admin','super_admin']);
-const adminRoles=new Set(['country_admin','super_admin']);
-function supportOnly(req,_res,next){return supportRoles.has(req.user?.role)?next():next(new AppError('Support access required.',403,'FORBIDDEN'));}
-function adminOnly(req,_res,next){return adminRoles.has(req.user?.role)?next():next(new AppError('Administrator access required.',403,'FORBIDDEN'));}
-function countryScope(req){return operationalCountryScope(req.user,'country');}
 function requireAiFeature(key){return (req,_res,next)=>req.features?.[key]===false?next(new AppError('This Classic AI feature is not enabled for your account/country.',404,'AI_FEATURE_DISABLED')):next();}
 
 // Create anonymous CSRF state only after the visitor opens the helper. Ordinary

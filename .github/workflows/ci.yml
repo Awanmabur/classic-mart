@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24.x'
           cache: npm
@@ -128,7 +128,7 @@ jobs:
         env: *browserenv
       - name: Upload browser diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: classic-mart-browser-diagnostics
           path: |
@@ -149,7 +149,7 @@ jobs:
       - name: Verify non-root production container runtime
         run: node scripts/check-production-container.js classic-mart:${{ github.sha }} ${{ github.sha }}
       - name: Scan production container for HIGH/CRITICAL vulnerabilities
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: classic-mart:${{ github.sha }}
           format: table
@@ -167,7 +167,7 @@ jobs:
         with:
           subject-path: 'dist/*.zip'
           sbom-path: artifacts/classic-mart-sbom.cdx.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: classic-mart-release
           path: |
@@ -176,6 +176,24 @@ jobs:
             artifacts/classic-mart-sbom.cdx.json
             artifacts/container-image-id.txt
           if-no-files-found: error
+  secret-scan:
+    # Full-history secret scan (SEC-243). Reviewed false positives are listed
+    # in .gitleaks.toml.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Install verified Gitleaks
+        run: |
+          curl -sSfL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks
+      - name: Scan repository history for secrets
+        run: ./gitleaks git --no-banner --redact --exit-code 1 .
   signing-preflight:
     # Catch runner metadata or signing-service failures before the long test
     # suite reaches release signing. This subject is explicitly not a release.
@@ -183,8 +201,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24.x'
       - name: Prepare isolated signing test subject
@@ -204,7 +222,7 @@ jobs:
           subject-path: artifacts/signing-preflight.json
   auto-promote:
     # Never grant dispatch authority to a pull request or an unverified build.
-    needs: [verify, signing-preflight]
+    needs: [verify, secret-scan, signing-preflight]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/production' }}
     runs-on: ubuntu-22.04
     permissions:

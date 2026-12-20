@@ -13,6 +13,8 @@ import { verifyAndApplyPayment, createRefund, completeManualRefund, requeueProvi
 import { sanitizeAndStoreEvidenceImage } from './media.js';
 import { writeAudit } from './audit.js';
 import { queueFinanceAlert } from './finance-notifications.js';
+import { exportAccessCheck } from '../core/export-access.js';
+import { csvCell } from '../core/csv.js';
 
 const identifier = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/);
 const version = z.union([z.number(), z.string().regex(/^\d+$/)]).pipe(z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER));
@@ -190,7 +192,7 @@ export async function loadCountryAdminCommercePage(request,pageId) {
       {title:'Confirm inspected resolution',text:'Review the actual receipt, warehouse inspection and independently confirmed refund.',href:'/admin/returns',label:'Review returns'}]};
 }
 
-export function countryAdminCommerceCsvCell(value) {let result=String(value??'');if(/^[\s\u0000-\u001f]*[=+@-]/u.test(result))result="'"+result;return '"'+result.replaceAll('"','""')+'"';}
+export const countryAdminCommerceCsvCell = csvCell;
 async function csvWrite(response,cells) {
   if(response.destroyed)return false;if(response.write(cells.map(countryAdminCommerceCsvCell).join(',')+'\r\n'))return true;
   return new Promise((resolve,reject)=>{const cleanup=()=>{response.off('drain',drain);response.off('close',close);response.off('error',error);};const drain=()=>{cleanup();resolve(true);},close=()=>{cleanup();resolve(false);},error=err=>{cleanup();reject(err);};response.once('drain',drain);response.once('close',close);response.once('error',error);});
@@ -203,7 +205,8 @@ export async function streamCountryAdminCommerceCsv(request,response,pageId) {
   response.set({'Cache-Control':'private, no-store','Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="${pageId}-${filter.kind}.csv"`});
   if(!await csvWrite(response,['Record','Order','Country','Currency','Amount minor','Status','Created at']))return;
   const cursor=models[filter.kind].aggregate([...pipeline(context,filter.kind,filter),{$sort:cursorSort()}]).cursor({batchSize:100});
-  try{for await(const row of cursor){await assertCountryAdminReadAccess(request,context);const item=dto(row,filter.kind,context);if(!await csvWrite(response,[item.publicId,item.orderPublicId||item.publicId,item.country,item.currency,item.amountMinor??'',item.status,new Date(item.createdAt).toISOString()]))break;}await assertCountryAdminReadAccess(request,context);if(!response.destroyed)response.end();}finally{await cursor.close();}
+  const exportAccess=exportAccessCheck(response,()=>assertCountryAdminReadAccess(request,context));
+  try{for await(const row of cursor){await exportAccess();const item=dto(row,filter.kind,context);if(!await csvWrite(response,[item.publicId,item.orderPublicId||item.publicId,item.country,item.currency,item.amountMinor??'',item.status,new Date(item.createdAt).toISOString()]))break;}await assertCountryAdminReadAccess(request,context);if(!response.destroyed)response.end();}finally{exportAccess.release();await cursor.close();}
 }
 /** This property is created only by this server module and is rechecked inside domain transactions. */
 function adminRequest(request,extra={}) {return Object.assign(Object.create(request),{requiredOperationalWorkspace:'admin',...extra});}

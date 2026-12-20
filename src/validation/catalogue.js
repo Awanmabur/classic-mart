@@ -134,13 +134,7 @@ export const mediaMetadataSchema = z.object({
   position: z.coerce.number().int().min(0).max(30).default(0),
 });
 
-export const brandRequestSchema = z.object({
-  name: cleanText(2, 100, 'Brand name'),
-});
 
-export const brandDecisionSchema = z.object({
-  decision: z.enum(['approve', 'reject']),
-});
 
 export const categorySchema = z.object({
   name: cleanText(2, 100, 'Category name'),
@@ -191,6 +185,3 @@ export const stockAdjustmentSchema = z.object({
   reorderPoint: z.coerce.number().int().min(0).max(2_000_000_000).default(0),
 });
 
-export const bulkImportSchema = z.object({
-  csv: z.string().trim().min(1, 'Paste CSV rows to preview.').max(256_000),
-});

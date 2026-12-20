@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS dependencies
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY scripts/runtime-package.js ./scripts/
@@ -10,7 +10,7 @@ RUN --mount=type=secret,id=build_ca \
     NODE_EXTRA_CA_CERTS=/run/secrets/build_ca npm ci --omit=dev; \
   else npm ci --omit=dev; fi
 
-FROM node:24-bookworm-slim
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 # Runtime entry points invoke Node directly. Keep npm's build tooling and its
 # bundled dependencies in the installation stage, outside the runtime filesystem.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx

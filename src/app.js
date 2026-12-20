@@ -88,6 +88,16 @@ import aiRoutes from './routes/ai.js';
 import stage11Routes from './routes/stage11.js';
 import { featureContext } from './middleware/feature-context.js';
 import { originGuard, securityShield } from './services/security.js';
+import securityReportingRoutes, { CSP_REPORT_GROUP, CSP_REPORT_PATH } from './routes/security-reporting.js';
+
+// Grant only the browser capabilities the storefront uses: voice search
+// (microphone), photo search (camera), passkeys, sharing and copy links.
+export const PERMISSIONS_POLICY = [
+  'accelerometer=()', 'autoplay=()', 'bluetooth=()', 'browsing-topics=()', 'camera=(self)',
+  'clipboard-write=(self)', 'display-capture=()', 'geolocation=()', 'gyroscope=()', 'hid=()',
+  'magnetometer=()', 'microphone=(self)', 'midi=()', 'payment=()', 'publickey-credentials-create=(self)',
+  'publickey-credentials-get=(self)', 'serial=()', 'usb=()', 'web-share=(self)', 'xr-spatial-tracking=()',
+].join(', ');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -124,10 +134,23 @@ export function createApp(redisClient) {
           imgSrc: ["'self'", 'data:', 'blob:'],
           connectSrc: ["'self'"],
           upgradeInsecureRequests: env.isProduction ? [] : null,
+          reportUri: [CSP_REPORT_PATH],
+          reportTo: [CSP_REPORT_GROUP],
         },
       },
     }),
   );
+  app.use((_request, response, next) => {
+    response.setHeader('Reporting-Endpoints', `${CSP_REPORT_GROUP}="${CSP_REPORT_PATH}"`);
+    response.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+    // Staged removal of 'unsafe-inline' styles (SEC-130): when enabled, report
+    // inline styles that a nonce-only style policy would block, without
+    // blocking anything.
+    if (env.security.cspStyleReportOnly) {
+      response.setHeader('Content-Security-Policy-Report-Only', `style-src 'self' 'nonce-${response.locals.cspNonce}'; report-uri ${CSP_REPORT_PATH}; report-to ${CSP_REPORT_GROUP}`);
+    }
+    next();
+  });
   app.use(originGuard);
   app.use(securityShield);
   app.use(compression({ threshold: 1_024 }));
@@ -167,6 +190,7 @@ export function createApp(redisClient) {
     scope: 'global', windowMs: 60_000, limit: 240,
     standardHeaders: 'draft-8', legacyHeaders: false,
   }));
+  app.use(securityReportingRoutes);
   // Published photographs have no account-dependent representation. Resolve
   // their current publication policy before loading browser sessions, identity,
   // account navigation and HTML metadata for every image on a page. The router

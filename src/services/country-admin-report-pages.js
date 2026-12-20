@@ -7,6 +7,8 @@ import { sellerOverviewWindow } from './seller-overview.js';
 import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.js';
 import { writeAudit } from './audit.js';
 import { moderationReviewPipeline } from './moderation-trust-pages.js';
+import { exportAccessCheck } from '../core/export-access.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const REPORTS = ['summary', 'operational', 'audit'];
@@ -281,7 +283,7 @@ export async function loadCountryAdminReportPage(request, pageId, { now = new Da
   await assertCountryAdminReadAccess(request, context); return flow;
 }
 
-export function countryAdminCsvCell(value) { const text = String(value ?? ''); return '"' + (/^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"'; }
+export const countryAdminCsvCell = csvCell;
 const closed = () => new AppError('Export connection closed.', 499, 'EXPORT_CLOSED');
 function waitForDrain(response) { return new Promise((resolve, reject) => { const clean = () => { response.off('drain', drain); response.off('close', close); response.off('error', error); }; const drain = () => { clean(); resolve(); }, close = () => { clean(); reject(closed()); }, error = cause => { clean(); reject(cause); }; response.once('drain', drain); response.once('close', close); response.once('error', error); if (response.destroyed) close(); }); }
 
@@ -320,9 +322,12 @@ export async function streamCountryAdminReportCsv(request, response, pageId, { n
       }
     } else {
       await line(source.headers);
-      const emit = async record => { await assertCountryAdminReadAccess(request, context); const current = await source.verify(record); await assertCountryAdminReadAccess(request, context); if (current) await line(source.csv(source.map(current))); };
-      if (first) await emit(first);
-      for await (const record of cursor) await emit(record);
+      const exportAccess = exportAccessCheck(response, () => assertCountryAdminReadAccess(request, context));
+      const emit = async record => { await exportAccess(); const current = await source.verify(record); if (current) await line(source.csv(source.map(current))); };
+      try {
+        if (first) await emit(first);
+        for await (const record of cursor) await emit(record);
+      } finally { exportAccess.release(); }
     }
     await assertCountryAdminReadAccess(request, context); if (response.destroyed) throw closed(); response.end();
   } finally { if (cursor) await cursor.close(); }

@@ -6,11 +6,11 @@ const read=p=>fs.readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 test('CI scans the production container and attests release provenance/SBOM',()=>{
   const ci=read('.github/workflows/ci.yml');
   assert.match(ci,/build-arg BUILD_SHA=\$\{\{ github\.sha \}\}/);
-  assert.match(ci,/aquasecurity\/trivy-action@v0\.36\.0/);
+  assert.match(ci,/aquasecurity\/trivy-action@[0-9a-f]{40} # v0\.36\.0/);
   assert.match(ci,/severity: HIGH,CRITICAL/);
   assert.match(ci,/exit-code: '1'/);
   assert.match(ci,/uses: \.\/\.github\/actions\/attest-with-retry/);
-  assert.match(read('.github/actions/attest-with-retry/action.yml'),/uses: actions\/attest@v4/);
+  assert.match(read('.github/actions/attest-with-retry/action.yml'),/uses: actions\/attest@[0-9a-f]{40} # v4/);
   assert.match(ci,/subject-path: 'dist\/\*\.zip'/);
   assert.match(ci,/sbom-path: artifacts\/classic-mart-sbom\.cdx\.json/);
 });
@@ -99,4 +99,17 @@ test('Docker carries launch evidence and R2 operations without copying prototype
   assert.match(docker,/COPY[^\n]*scripts\/staff-access\.js[^\n]*scripts\/operator-input\.js/);
   assert.match(ignore,/^!scripts\/staff-access\.js$/m);
   assert.match(ignore,/^!scripts\/operator-input\.js$/m);
+});
+
+test('third-party actions and the container base image are pinned to immutable digests',()=>{
+  const files=['.github/workflows/ci.yml','.github/workflows/deploy.yml','.github/workflows/ui-regression.yml','.github/actions/attest-with-retry/action.yml'];
+  for(const file of files){
+    for(const [,ref] of read(file).matchAll(/^\s*(?:-\s*)?uses:\s*(\S+)/gm)){
+      if(ref.startsWith('./'))continue;
+      assert.match(ref,/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/,`${file}: ${ref} must be pinned to a commit SHA`);
+    }
+  }
+  const froms=[...read('Dockerfile').matchAll(/^FROM\s+(\S+)/gm)].map(match=>match[1]);
+  assert.ok(froms.length>0);
+  for(const image of froms)assert.match(image,/@sha256:[0-9a-f]{64}$/,`${image} must be pinned by digest`);
 });

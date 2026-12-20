@@ -2,15 +2,17 @@ import { Router } from 'express';
 import rateLimit from '../middleware/rate-limit.js';
 import { AppError, asyncHandler } from '../core/errors.js';
 import { noStore } from '../middleware/request.js';
-import { requireAuth, requireVerified, requireOnboarding, requirePermission } from '../middleware/auth.js';
+import { requireAuth, requireVerified, requireOnboarding } from '../middleware/auth.js';
 import { loadSellerStore, requireStoreCapability } from '../middleware/store.js';
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
 import { setFlash } from '../middleware/view.js';
-import { canAccessWorkspace, allowedWorkspacesFor } from '../dashboard/access.js';
+import { canAccessWorkspace } from '../dashboard/access.js';
 import { renderSellerStore } from '../dashboard/seller-store-view.js';
 import { uploadVerificationImage } from '../services/media.js';
-import { sellerVerificationRecord, verificationDetail, uploadSellerVerificationDocument, submitSellerVerification, appealSellerVerification,
-  reviewerVerificationRecord, sellerVerificationQueue, reviewSellerVerification, readableVerificationDocument } from '../services/seller-verification.js';
+import {
+  sellerVerificationRecord, verificationDetail, uploadSellerVerificationDocument, submitSellerVerification,
+  appealSellerVerification, reviewerVerificationRecord, reviewSellerVerification, readableVerificationDocument,
+} from '../services/seller-verification.js';
 import { sendVerificationDocument, readVerificationDocumentBuffer } from '../services/verification-media.js';
 import { writeAudit } from '../services/audit.js';
 import { loadModerationCataloguePage, streamModerationCatalogueCsv } from '../services/moderation-catalogue-pages.js';

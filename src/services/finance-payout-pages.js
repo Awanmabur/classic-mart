@@ -6,6 +6,8 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { approvePayout, confirmPayoutSubmission, markPayoutUnknown, publicPayoutAccount, reconcilePayout, rejectPayout, revealPayoutDestination, reviewPayoutAccount, submitPayout } from './payments.js';
 import { reviewCommissionAppeal } from './promoters.js';
 import { writeAudit } from './audit.js';
+import { exportAccessCheck } from '../core/export-access.js';
+import { csvCell } from '../core/csv.js';
 
 const payoutStatuses=['requested','approved','submitting','submitted','unknown','paid','failed','rejected'];
 const accountStatuses=['pending','verified','disabled'];
@@ -97,7 +99,7 @@ export async function actOnFinancePayout(request,id,action,input={}) {
 export async function reviewFinanceDestination(request,id,input={}) {await financeAccess(request);if(!recordId(id)||!Number.isSafeInteger(Number(input.version))||input.version===undefined||input.version==='')throw new AppError('Refresh the payout destination before reviewing it.',422,'PAYOUT_VERSION_INVALID');return reviewPayoutAccount(request,id,input);}
 export async function reviewFinanceAppeal(request,id,input={}) {await financeAccess(request);if(!recordId(id)||!Number.isSafeInteger(Number(input.version))||input.version===undefined||input.version==='')throw new AppError('Refresh the commission appeal before reviewing it.',422,'COMMISSION_APPEAL_STATE_CHANGED');const row=await reviewCommissionAppeal(request,id,input);return {publicId:row.publicId,status:row.status,appeal:{status:row.appeal.status,decision:row.appeal.decision,reviewedAt:row.appeal.reviewedAt}};}
 export { revealPayoutDestination };
-function csv(value) {let text=String(value??'');if(/^[\s]*[=+@-]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"';}
+const csv = csvCell;
 export async function streamFinancePayoutCsv(request,response) {
   const filters=filtersFor(request),session=await mongoose.startSession();let context;
   try {await session.withTransaction(async()=>{context=await financeAccess(request,{session,write:true});await writeAudit(request,'finance.payouts_exported',{actor:context.actor,targetType:'finance_export',country:context.country||undefined,metadata:{tab:filters.tab},session});});}finally{await session.endSession();}
@@ -108,5 +110,6 @@ export async function streamFinancePayoutCsv(request,response) {
   response.type('text/csv').set('Content-Disposition',`attachment; filename="finance-${filters.tab}.csv"`).set('Cache-Control','private, no-store');
   const header=filters.tab==='payouts'?['Payout','Country','Currency','Amount minor','Owner type','Destination label','Status','Requested at']:filters.tab==='destinations'?['Destination','Country','Currency','Label','Owner type','Method','Status']:['Commission','Country','Currency','Reversed minor','Order','Campaign','Appeal status'];response.write(header.map(csv).join(',')+'\r\n');
   const cursor=model.aggregate([...stages,{$match:match},{$sort:cursorSort()},{$project:{publicId:1,currency:1,country:1,amountMinor:1,ownerType:1,method:1,label:1,status:1,requestedAt:1,createdAt:1,'destination.country':1,'destination.ownerType':1,'destination.label':1,reversedAmountMinor:1,orderPublicId:1,'campaign.country':1,'campaign.name':1,'appeal.status':1}}]).cursor({batchSize:100});
-  try {for await(const row of cursor){if(response.destroyed)break;await assertFinanceExportAccess(request,context);const values=filters.tab==='payouts'?[row.publicId,row.destination.country,row.currency,row.amountMinor,row.destination.ownerType,row.destination.label,row.status,new Date(row.requestedAt||row.createdAt).toISOString()]:filters.tab==='destinations'?[row.publicId,row.country,row.currency,row.label,row.ownerType,row.method,row.status]:[row.publicId,row.campaign.country,row.currency,row.reversedAmountMinor||0,row.orderPublicId,row.campaign.name,row.appeal.status];if(!response.write(values.map(csv).join(',')+'\r\n'))await new Promise(resolve=>{const done=()=>{response.off('drain',done);response.off('close',done);resolve();};response.once('drain',done);response.once('close',done);});}}finally{await cursor.close();}response.end();
+  const exportAccess=exportAccessCheck(response,()=>assertFinanceExportAccess(request,context));
+  try {for await(const row of cursor){if(response.destroyed)break;await exportAccess();const values=filters.tab==='payouts'?[row.publicId,row.destination.country,row.currency,row.amountMinor,row.destination.ownerType,row.destination.label,row.status,new Date(row.requestedAt||row.createdAt).toISOString()]:filters.tab==='destinations'?[row.publicId,row.country,row.currency,row.label,row.ownerType,row.method,row.status]:[row.publicId,row.campaign.country,row.currency,row.reversedAmountMinor||0,row.orderPublicId,row.campaign.name,row.appeal.status];if(!response.write(values.map(csv).join(',')+'\r\n'))await new Promise(resolve=>{const done=()=>{response.off('drain',done);response.off('close',done);resolve();};response.once('drain',done);response.once('close',done);});}}finally{exportAccess.release();await cursor.close();}response.end();
 }

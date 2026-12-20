@@ -136,8 +136,22 @@ function sessionKey(request) {
   return request.session.cartKey;
 }
 
+// A session whose cart has already been reconciled (created, country-checked
+// and, for an account, merged with its guest cart) needs only one indexed read.
+// The transaction below runs only when there is something to create or merge.
+async function reconciledCart(request, key) {
+  const accountId = request.user?._id;
+  if (accountId && (request.session.cartReconciledKey !== key || request.session.cartMergeKey)) return null;
+  const current = await Cart.findOne({ sessionKey: key });
+  if (!current || current.country !== request.country.code) return null;
+  if (current.userId ? !(accountId && current.userId.equals(accountId)) : Boolean(accountId)) return null;
+  return current;
+}
+
 export async function getOrCreateCart(request) {
   const key = sessionKey(request);
+  const existing = await reconciledCart(request, key);
+  if (existing) return existing;
   const session = await mongoose.startSession();
   try {
     let cart;
@@ -185,6 +199,7 @@ export async function getOrCreateCart(request) {
     }
     cart.$session(null);
     delete request.session.cartMergeKey;
+    if (request.user?._id) request.session.cartReconciledKey = key;
     return cart;
   } finally { await session.endSession(); }
 }
@@ -219,33 +234,61 @@ async function resolveSellable(productPublicId, variantPublicId, countryCode) {
     status: 'published',
     countries: countryCode,
   }).lean();
+  if (!product) throw new AppError('Product is unavailable.', 404, 'PRODUCT_UNAVAILABLE');
+
+  // A named variant does not depend on the store context, so read it and its
+  // stock while the context is checked. matchesSellableVariant still requires
+  // the variant's currency to match the country before it can be sold.
+  const namedVariant = variantPublicId
+    ? ProductVariant.findOne({ publicId: variantPublicId, productId: product._id, storeId: product.storeId, active: true }).lean().exec()
+    : null;
+  const namedStock = namedVariant?.then((row) => row ? fulfillableStockAvailability([row], countryCode) : []);
+  namedStock?.catch(() => {});
   const context = await purchasableContext(product, countryCode);
   if (!context) throw new AppError('Product is unavailable.', 404, 'PRODUCT_UNAVAILABLE');
 
-  const variant = variantPublicId
-    ? await ProductVariant.findOne({ publicId: variantPublicId, productId: product._id, storeId: product.storeId, currency: context.currency, active: true }).lean()
+  const variant = namedVariant
+    ? await namedVariant
     : await ProductVariant.findOne({ productId: product._id, storeId: product.storeId, currency: context.currency, active: true }).sort({ priceMinor: 1, _id: 1 }).lean();
   if (!matchesSellableVariant(variant, product, context)) throw new AppError('No sellable variant is available.', 409, 'VARIANT_UNAVAILABLE');
 
-  const stock = await fulfillableStockAvailability([variant], countryCode);
+  const stock = namedStock ? await namedStock : await fulfillableStockAvailability([variant], countryCode);
   return { product, variant, available: stock[0]?.available || 0 };
 }
 
 export async function addCartItem(request, { productId, variantId, quantity }) {
-  const cart = await getOrCreateCart(request);
-  const sellable = await resolveSellable(productId, variantId, request.country.code);
+  // The cart and the product are independent reads: wait for both together.
+  const [cartResult, sellableResult] = await Promise.allSettled([
+    getOrCreateCart(request),
+    resolveSellable(productId, variantId, request.country.code),
+  ]);
+  if (cartResult.status === 'rejected') throw cartResult.reason;
+  if (sellableResult.status === 'rejected') throw sellableResult.reason;
+  let cart = cartResult.value;
+  const sellable = sellableResult.value;
   const requested = Math.max(1, Math.min(99, Number(quantity) || 1));
-  const existing = cart.items.find(item => item.variantId.equals(sellable.variant._id));
-  const nextQuantity = Number(existing?.quantity || 0) + requested;
-  const available = await recoverCheckoutAvailability(sellable.variant, request.country.code, nextQuantity, sellable.available);
-  if (available <= 0) throw new AppError('This item is out of stock.', 409, 'OUT_OF_STOCK');
-  if (nextQuantity > 99) throw new AppError('A cart option can contain at most 99 items.', 422, 'CART_QUANTITY_LIMIT');
-  if (nextQuantity > available) {
-    throw new AppError(`Only ${available} item(s) are available for this option.`, 409, 'INSUFFICIENT_STOCK');
+  let available = sellable.available;
+  // Quick successive adds from one shopper can race on the cart version.
+  // Re-read and apply the add again instead of failing the click.
+  for (let attempt = 0; ; attempt++) {
+    const existing = cart.items.find(item => item.variantId.equals(sellable.variant._id));
+    const nextQuantity = Number(existing?.quantity || 0) + requested;
+    available = await recoverCheckoutAvailability(sellable.variant, request.country.code, nextQuantity, available);
+    if (available <= 0) throw new AppError('This item is out of stock.', 409, 'OUT_OF_STOCK');
+    if (nextQuantity > 99) throw new AppError('A cart option can contain at most 99 items.', 422, 'CART_QUANTITY_LIMIT');
+    if (nextQuantity > available) {
+      throw new AppError(`Only ${available} item(s) are available for this option.`, 409, 'INSUFFICIENT_STOCK');
+    }
+    if (existing) existing.quantity = nextQuantity;
+    else cart.items.push({ productId: sellable.product._id, variantId: sellable.variant._id, quantity: requested });
+    try {
+      await cart.save();
+      break;
+    } catch (error) {
+      if (error?.name !== 'VersionError' || attempt >= 2) throw error;
+      cart = await getOrCreateCart(request);
+    }
   }
-  if (existing) existing.quantity = nextQuantity;
-  else cart.items.push({ productId: sellable.product._id, variantId: sellable.variant._id, quantity: requested });
-  await cart.save();
   return cartView(cart);
 }
 

@@ -11,6 +11,7 @@ import { sellerPayoutAmount } from './seller-finance-pages.js';
 import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.js';
 import { formatMinorUnits } from './catalogue.js';
 import { writeAudit } from './audit.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const MAX_EXPORT_ROWS = 10000;
@@ -280,7 +281,6 @@ export async function appealPromoterCommission(request, publicId, body) {
   return result;
 }
 
-const csvCell = value => { let text = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/u.test(text)) text = "'" + text; return '"' + text.replaceAll('"', '""') + '"'; };
 async function writeCsv(response, values) {
   if (response.destroyed) return false;
   if (response.write(values.map(csvCell).join(',') + '\r\n')) return true;

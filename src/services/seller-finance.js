@@ -2,6 +2,7 @@ import { AppError } from '../core/errors.js';
 import { LedgerAccount, LedgerTransaction, Payout, Refund, SellerOrder } from '../models/index.js';
 import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { sellerSkuProfitability } from './seller-profitability.js';
+import { csvCell } from '../core/csv.js';
 
 function safeInt(value) {
   const number = Number(value || 0);
@@ -109,7 +110,7 @@ export async function sellerFinanceStatement({ store, activityCursor = '', order
 export async function streamSellerLedgerCsv({ store, response }) {
   if (!store?._id || !store?.publicId) throw new AppError('Seller finance workspace is unavailable.', 409, 'SELLER_FINANCE_STORE_REQUIRED');
   const payable = await LedgerAccount.findOne({ code: 'seller_payable', ownerType: 'store', ownerPublicId: store.publicId, country: store.country, currency: store.currency, active: true }).lean();
-  const csvCell = value => { let text = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/u.test(text)) text = `'${text}`; return `"${text.replaceAll('"', '""')}"`; };
+
   response.write('Date,Transaction,Reference type,Reference,Description,Currency,Payable change minor\n');
   if (!payable) return;
   const cursor = LedgerTransaction.find({ country: store.country, currency: store.currency, 'entries.accountId': payable._id }).sort({ createdAt: 1, _id: 1 }).lean().cursor();

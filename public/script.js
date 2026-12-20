@@ -597,7 +597,7 @@
     window.ClassicMartFlash.show(message, options);
   }
 
-  async function addToCart(id, quantity = 1, variantId = '') {
+  async function addToCart(id, quantity = 1, variantId = '', source = null) {
     const baseProduct = productById(id);
     if (!baseProduct || !window.ClassicMartCart) return null;
     const selectedVariant = variantById(baseProduct, variantId);
@@ -621,7 +621,7 @@
       return null;
     }
     try {
-      const savedItems = await window.ClassicMartCart.add(product, requestedQuantity);
+      const savedItems = await window.ClassicMartCart.add(product, requestedQuantity, { source });
       state.cart = window.ClassicMartCart.asLegacyCart();
       updateCartUI();
       showToast(`${requestedQuantity} × ${product.name}${selectedVariant?.title && selectedVariant.title !== 'Default' ? ` (${selectedVariant.title})` : ''} added to your cart`);
@@ -671,12 +671,6 @@
     state.cart = window.ClassicMartCart?.asLegacyCart() || {};
     updateCartUI();
   });
-
-  function openCart() {
-    closeAllModals();
-    if (window.ClassicMartCart) window.ClassicMartCart.navigate();
-    else window.location.href = cartTransferUrl();
-  }
 
   function closeCart() {
     const drawer = qs('#cartDrawer');
@@ -1178,28 +1172,6 @@
     qs(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  function filterByCategory(category) {
-    state.filteredProducts = category === 'all' ? products.slice() : products.filter(product => product.category === category);
-    renderTrending(state.filteredProducts);
-    scrollToSelector('#trending');
-    const name = categories.find(item => item.id === category)?.name || 'All products';
-    showToast(`${state.filteredProducts.length} ${name.toLowerCase()} item${state.filteredProducts.length === 1 ? '' : 's'}`);
-    qs('#categoryPanel')?.classList.remove('open');
-    qs('#menuToggle')?.setAttribute('aria-expanded', 'false');
-  }
-
-  function searchProducts(query, category = 'all') {
-    const normalized = query.trim().toLowerCase();
-    let result = products.filter(product => category === 'all' || product.category === category);
-    if (normalized) {
-      result = result.filter(product => [product.name, product.subtitle, product.category, product.brand, product.description].join(' ').toLowerCase().includes(normalized));
-    }
-    state.filteredProducts = result;
-    renderTrending(result);
-    scrollToSelector('#trending');
-    showToast(result.length ? `${result.length} matching product${result.length === 1 ? '' : 's'} found` : 'No matching products found');
-  }
-
   function matchingProducts(query, category = 'all') {
     const normalized = query.trim().toLowerCase();
     return products.filter(product => {
@@ -1471,9 +1443,11 @@
       const hadFocus = document.activeElement === addButton;
       addButton.disabled = true;
       const previousLabel = addButton.textContent;
-      addButton.textContent = 'Adding…';
-      const added = await addToCart(addButton.dataset.addCart);
-      addButton.textContent = added ? 'Added ✓' : previousLabel;
+      // The item flies to the cart at once; the label confirms it straight away
+      // and returns to its old text if the server turns the add down.
+      addButton.textContent = 'Added ✓';
+      const added = await addToCart(addButton.dataset.addCart, 1, '', addButton);
+      if (!added) addButton.textContent = previousLabel;
       setTimeout(() => {
         if (!document.body.contains(addButton)) return;
         addButton.disabled = false;
@@ -1488,8 +1462,8 @@
       if (modalAdd.disabled) return;
       modalAdd.disabled = true;
       const label = modalAdd.querySelector('[data-preview-add-label]');
-      if (label) label.textContent = 'Adding…';
-      const added = await addToCart(modalAdd.dataset.modalAddCart, previewState.quantity, previewState.variantId);
+      if (label) label.textContent = 'Added ✓';
+      const added = await addToCart(modalAdd.dataset.modalAddCart, previewState.quantity, previewState.variantId, modalAdd);
       modalAdd.disabled = false;
       if (added && label) {
         label.textContent = 'Added ✓';

@@ -14,6 +14,8 @@ import {
 } from '../models/index.js';
 import { SubscriptionCharge } from '../models/SubscriptionCharge.js';
 import { countryPolicyDigest } from './super-admin-operations.js';
+import { exportAccessCheck } from '../core/export-access.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE=30;
 const label=value=>String(value??'').replaceAll('_',' ');
@@ -188,7 +190,7 @@ export async function loadSuperAdminPage(request,pageId,{ deferTotals = false, l
     ...(deferred ? { totalsHref: path+'/summary'+(parameters.size?'?'+parameters:'') } : {}),
     ...(header ? { header } : {}),...extra};
 }
-const csv=value=>'"'+(/^[\s\u0000-\u001f\u007f\uFEFF]*[=+@-]/.test(String(value??''))?"'"+String(value??''):String(value??'')).replaceAll('"','""')+'"';
+const csv = csvCell;
 async function writeLine(response,values){if(response.destroyed)throw new AppError('The export connection closed.',499,'EXPORT_CLOSED');if(!response.write(values.map(csv).join(',')+'\r\n'))await new Promise((resolve,reject)=>{const done=()=>{cleanup();resolve();},closed=()=>{cleanup();reject(new AppError('The export connection closed.',499,'EXPORT_CLOSED'));},cleanup=()=>{response.off('drain',done);response.off('close',closed);response.off('error',closed);};response.once('drain',done);response.once('close',closed);response.once('error',closed);});}
 export async function streamSuperAdminCsv(request,response,pageId){
   if(!SUPER_ADMIN_LIVE_ROUTES[pageId])throw new AppError('Super Admin page not found.',404,'SUPER_ADMIN_PAGE_NOT_FOUND');
@@ -196,6 +198,7 @@ export async function streamSuperAdminCsv(request,response,pageId){
   const exportQuery={$and:[query,{createdAt:{$lte:snapshot}}]},cursor=definition.join?definition.Model.aggregate([...sourcePipeline(definition,exportQuery),{$sort:cursorSort()},{$project:projection(definition)}]).cursor({batchSize:100}):definition.Model.find(exportQuery).select(listSelect(definition)).sort(cursorSort()).lean().cursor({batchSize:100});let rows=0;
   await assertSuperAdminReadAccess(request,context);
   response.set({'Cache-Control':'private, no-store','Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="${pageId}-${selected.tab||'records'}.csv"`,'X-Robots-Tag':'noindex, nofollow, noarchive'});
-  try{await writeLine(response,definition.columns);for await(const row of cursor){await assertSuperAdminReadAccess(request,context);await writeLine(response,definition.cells(row));rows++;}}finally{await cursor.close();}
+  const exportAccess=exportAccessCheck(response,()=>assertSuperAdminReadAccess(request,context));
+  try{await writeLine(response,definition.columns);for await(const row of cursor){await exportAccess();await writeLine(response,definition.cells(row));rows++;}}finally{exportAccess.release();await cursor.close();}
   await writeAudit(request,'super_admin.records_exported',{actor:context.actor,targetType:'export',targetPublicId:pageId,country:context.country,metadata:{tab:selected.tab,rows,snapshot:snapshot.toISOString()}});response.end();
 }

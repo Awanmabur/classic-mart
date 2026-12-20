@@ -6,9 +6,10 @@ import { dashboardLanding } from '../dashboard/landing.js';
 import { PUBLIC_ACCOUNT_TYPES, publicAccountType, assertPublicRegistrationOpen } from '../core/registration.js';
 import { z } from 'zod';
 import rateLimit from '../middleware/rate-limit.js';
-import { asyncHandler, AppError } from '../core/errors.js';
-import { normalizePhone, verifyPassword } from '../core/crypto.js';
-import { Device, Order, PrivacyRequest, PromoterContactRequest, SellerContactRequest, StoreMember, User } from '../models/index.js';
+import { asyncHandler, AppError, userMessage } from '../core/errors.js';
+import { sameOriginReturn } from '../services/shopping-country.js';
+import { normalizePhone } from '../core/crypto.js';
+import { Device, PrivacyRequest, PromoterContactRequest, SellerContactRequest, User } from '../models/index.js';
 import { requireAuth, requireVerified } from '../middleware/auth.js';
 import { noStore } from '../middleware/request.js';
 import { setFlash } from '../middleware/view.js';
@@ -309,7 +310,7 @@ router.post(
       metadata: { enabled: request.user.preferences.lowData },
     });
     setFlash(request, 'success', request.user.preferences.lowData ? 'Low-data mode enabled.' : 'Low-data mode disabled.');
-    response.redirect(request.get('referer')?.startsWith(`${request.protocol}://${request.get('host')}`) ? request.get('referer') : '/account/profile');
+    response.redirect(sameOriginReturn(request.get('referer'), '/account/profile'));
   }),
 );
 
@@ -583,7 +584,7 @@ router.post(
       });
       response.redirect('/account/security');
     } catch (error) {
-      setFlash(request, 'error', error.message);
+      setFlash(request, 'error', userMessage(error));
       response.redirect('/account/security');
     }
   }),

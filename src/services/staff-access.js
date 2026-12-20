@@ -9,8 +9,6 @@ import { CountrySetting, PlatformStaffInvitation, User, Warehouse } from '../mod
 import { addOutboxEvent } from './outbox.js';
 import { createApproval, currentAdministrativeAuthority } from './stage9.js';
 import { currentCustomerAccess } from './customer-access.js';
-import { operationalCountriesFor } from './authorization.js';
-import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { writeAudit } from './audit.js';
 import { strongMfaFence } from './mfa-policy.js';
 import { hasCurrentStrongMfa, hasCurrentStrongSessionMfa } from './mfa-assurance.js';
@@ -111,9 +109,4 @@ export async function revokePlatformStaffInvitation(request, id, input = {}) {
     await writeAudit(request,'admin.staff_invitation_revoked',{actor:context.actor,session,targetType:'platform_staff_invitation',targetPublicId:id,country:invitation.approvalCountry});
     return invitation;
   });
-}
-export async function staffInvitationsForAdmin(user,{cursor='',limit=50}={}) {
-  const scopes=operationalCountriesFor(user),base=user.role==='super_admin'?{}:{approvalCountry:{$in:scopes}},size=Math.max(1,Math.min(100,Number(limit)||50));
-  const [rows,total]=await Promise.all([PlatformStaffInvitation.find(cursorScope(base,cursor)).select('-emailEncrypted -emailHash -tokenHash').sort(cursorSort()).limit(size+1).lean(),PlatformStaffInvitation.countDocuments(base)]);
-  return pageResult(rows,{limit:size,total});
 }

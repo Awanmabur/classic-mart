@@ -23,7 +23,7 @@ runs:
   steps:
     - name: Sign release
       id: first
-      uses: actions/attest@v4
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
       continue-on-error: true
       with:
         subject-path: ${{ inputs.subject-path }}
@@ -35,7 +35,7 @@ runs:
     - name: Retry signing
       id: second
       if: ${{ !cancelled() && steps.first.outcome == 'failure' }}
-      uses: actions/attest@v4
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
       continue-on-error: true
       with:
         subject-path: ${{ inputs.subject-path }}
@@ -47,7 +47,7 @@ runs:
     - name: Final signing attempt
       id: third
       if: ${{ !cancelled() && steps.second.outcome == 'failure' }}
-      uses: actions/attest@v4
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
       continue-on-error: true
       with:
         subject-path: ${{ inputs.subject-path }}

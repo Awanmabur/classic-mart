@@ -3,13 +3,12 @@ import mongoose from 'mongoose';
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import { currentTraceFields } from '../core/trace.js';
-import { decryptSensitive, encryptSensitive } from '../core/sensitive.js';
+import { encryptSensitive } from '../core/sensitive.js';
 import {
-  Dispute, EvidenceDocument, InventoryMovement, InventoryReservation, Order, Parcel, Product, ProductVariant, Refund, ReturnRequest, Review, RiskSignal,
-  SatisfactionSurvey, SellerOrder, SellerReturnCase, Shipment, StockItem, Store, StoreMember, SupportKnowledge, SupportTicket, TrustCase, Warehouse, WarehouseTask, Notification,
+  EvidenceDocument, InventoryMovement, InventoryReservation, Order, ProductVariant, Refund, ReturnRequest,
+  RiskSignal, SellerOrder, SellerReturnCase, Shipment, StockItem, Store, Warehouse, WarehouseTask, Notification,
 } from '../models/index.js';
 import { createWarehouseTask, ensureShipmentForOrder, hashProofCode } from './logistics.js';
-import { operationalCountryScope } from './authorization.js';
 import { refreshOrderLifecycle } from './order-state.js';
 import { proportionalSettlementSlice, refundSettlementSlice, sellerLineFinancialHash } from './money.js';
 import { createCustomerSupportTicket, createGuestSupportTicket } from './support-ticket-pages.js';
@@ -26,12 +25,6 @@ const ACTIVE_RETURN = ['requested','approved','awaiting_return','received','insp
 export async function createPublicSupportTicket(request,input){
   return createGuestSupportTicket(request,input);
 }
-export function supportRequester(ticket){
-  if(!ticket)return {name:'',email:''};
-  let email='';try{if(ticket.requesterEmailEncrypted)email=decryptSensitive(ticket.requesterEmailEncrypted);}catch{}
-  return {name:ticket.requesterName||'',email:email||ticket.requesterEmailMasked||''};
-}
-export function supportScope(user){ return operationalCountryScope(user,'country'); }
 
 export async function createReturnRequest(request,input){
   if(!Array.isArray(input.items)||input.items.length<1||input.items.length>20||new Set(input.items.map(item=>item.orderLineId)).size!==input.items.length)throw new AppError('Choose between one and twenty distinct original order lines.',422,'RETURN_ITEMS_INVALID');
@@ -274,6 +267,5 @@ export async function publishReview(request,reviewId,input){return moderateVerif
 export async function reviewTrustCase(request,caseDoc,input){return moderateTrustCase(request,caseDoc,input);}
 export async function reviewRiskSignal(request,risk,input){return moderateRiskSignal(request,risk,input);}
 
-export async function createKnowledgeArticle(request,input){const slug=input.slug.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');return SupportKnowledge.create({publicId:publicId('kb'),country:input.country||request.user.country,title:input.title,slug,body:input.body,category:input.category,status:input.status,createdByUserId:request.user._id,updatedByUserId:request.user._id,publishedAt:input.status==='published'?new Date():null});}
 export async function submitSatisfaction(request,ticketPublicId,input){return submitOwnedSatisfaction(request,ticketPublicId,input);}
 export async function attachEvidence(contextDoc,evidence){if(!contextDoc.evidenceDocumentIds)contextDoc.evidenceDocumentIds=[];if(!contextDoc.evidenceDocumentIds.some(id=>id.equals(evidence._id)))contextDoc.evidenceDocumentIds.push(evidence._id);await contextDoc.save();return contextDoc;}

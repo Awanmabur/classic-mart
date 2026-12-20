@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { AppError, asyncHandler } from '../core/errors.js';
+import { asyncHandler } from '../core/errors.js';
 import rateLimit from '../middleware/rate-limit.js';
 import { requireAuth, requireVerified, requireOnboarding } from '../middleware/auth.js';
 import { noStore } from '../middleware/request.js';

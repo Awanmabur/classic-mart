@@ -7,6 +7,8 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { formatMinorUnits } from './catalogue.js';
 import { writeAudit } from './audit.js';
 import { financeProviderEventSource, financeChargebackSource, financeCodSource } from './finance-record-sources.js';
+import { exportAccessCheck } from '../core/export-access.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const REPORTS = ['summary', 'payments', 'refunds', 'payouts', 'ledger', 'reconciliation', 'exceptions'];
@@ -166,7 +168,7 @@ function reportSource(report, context, window, query) {
 }
 
 const iso = value => value ? new Date(value).toISOString() : '';
-export function financeCsvCell(value) { let text = String(value ?? ''); if (/^[\s\uFEFF]*[=+\-@]/u.test(text)) text = "'" + text; return '"' + text.replaceAll('"', '""') + '"'; }
+export const financeCsvCell = csvCell;
 function summaryCells(row) { return [row.country, row.currency, money(row.capturedMinor, row.currency), money(row.refundedMinor, row.currency), money(row.payoutMinor, row.currency), money(row.ledgerDebitMinor, row.currency), money(row.ledgerCreditMinor, row.currency), row.exceptions]; }
 const summaryColumns = ['Country', 'Currency', 'Verified captured', 'Completed refunds', 'Paid payouts', 'Ledger debits', 'Ledger credits', 'Exceptions'];
 
@@ -246,7 +248,8 @@ export async function streamFinanceReportCsv(request, response, pageId, { now = 
   } else {
     const source = report === 'audit' ? { Model: AuditLog, pipeline: auditPipeline(context.countryScope, window, query), projection: AUDIT_FIELDS, headers: ['Recorded', 'Country', 'Action', 'Target type', 'Target', 'Actor', 'Result', 'Request'], csv: row => [iso(row.createdAt), row.country || '', row.action, row.targetType || '', row.targetPublicId || '', row.actorPublicId || '', row.result, row.requestId] } : reportSource(report, context, window, query);
     const cursor = source.Model.aggregate([...source.pipeline, { $project: source.projection }, { $sort: cursorSort() }]).cursor({ batchSize: 100 });
-    try { await assertFinanceExportAccess(request, context); await line(source.headers); for await (const row of cursor) { await assertFinanceExportAccess(request, context); await line(source.csv(row)); } } finally { await cursor.close(); }
+    const exportAccess = exportAccessCheck(response, () => assertFinanceExportAccess(request, context));
+    try { await assertFinanceExportAccess(request, context); await line(source.headers); for await (const row of cursor) { await exportAccess(); await line(source.csv(row)); } } finally { exportAccess.release(); await cursor.close(); }
   }
   response.end();
 }

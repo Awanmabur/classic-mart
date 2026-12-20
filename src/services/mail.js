@@ -34,10 +34,12 @@ function getTransporter() {
   return transporter;
 }
 
-export async function sendVerificationCode({ email, name, code, purpose }) {
+export async function sendVerificationCode({ email, code, purpose }) {
   if (env.mailMode === 'log') return { delivered: false, developmentCode: code };
 
-  const safeName = String(name || '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+  // Codes can go to an address nobody has proven yet (sign-up, or a reset on an unverified
+  // account), and the account name is whatever the sign-up form received. Never echo it,
+  // so the public forms cannot relay an attacker's text in an official Classic Mart email.
   const reset = purpose === 'password_reset';
   const subject = reset
     ? 'Reset your Classic Mart password'
@@ -51,10 +53,10 @@ export async function sendVerificationCode({ email, name, code, purpose }) {
     from: env.smtp.from,
     to: email,
     subject,
-    text: `${heading}\n\nHello ${name},\n\n${explanation}\n\nCode: ${code}\n\nThis code expires in 10 minutes. If you did not request it, ignore this message.`,
+    text: `${heading}\n\nHello,\n\n${explanation}\n\nCode: ${code}\n\nThis code expires in 10 minutes. If you did not request it, ignore this message.`,
     html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#111a34">
       <h1 style="color:#ff6500">${heading}</h1>
-      <p>Hello ${safeName},</p><p>${explanation}</p>
+      <p>Hello,</p><p>${explanation}</p>
       <p style="font-size:28px;font-weight:700;letter-spacing:8px">${code}</p>
       <p>This code expires in 10 minutes. If you did not request it, ignore this message.</p>
     </div>`,
@@ -63,17 +65,6 @@ export async function sendVerificationCode({ email, name, code, purpose }) {
 }
 
 
-export async function sendSupportTicketEmail({ email, name = 'Classic Mart customer', ticketId, subject, message }) {
-  if (!email) return { delivered: false };
-  if (env.mailMode === 'log') return { delivered: false };
-  await submitMail({
-    from: env.smtp.from,
-    to: email,
-    subject: `${subject} — ${ticketId}`,
-    text: `Hello ${name || 'there'},\n\n${message}\n\nTicket: ${ticketId}\n\nClassic Mart Support`,
-  });
-  return { delivered: true };
-}
 
 export async function sendNotificationEmail({ email, subject, text }) {
   if (!email) throw new AppError('Notification email address is missing.', 422, 'MAIL_RECIPIENT_MISSING');

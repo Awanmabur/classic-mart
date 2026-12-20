@@ -7,6 +7,7 @@ import { moderationAccess, fenceModerationAccess, assertModerationReadAccess, mo
 import { writeAudit } from './audit.js';
 import { reviewerProductDetail } from './product-moderation.js';
 import { reviewerVerificationRecord, verificationDetail } from './seller-verification.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const PATHS = { 'moderator-products': '/moderation/products', 'moderator-sellers': '/moderation/verifications' };
@@ -104,7 +105,7 @@ export async function loadModerationCataloguePage(request, pageId, { forPageResp
       { title: products ? 'Validate the listing' : 'Check current evidence',text: products ? 'Review the category policy, images, variants and available stock.' : 'Required documents must belong to this verification.' },
       { title: 'Record a reasoned decision',text: 'Decisions persist together with the seller notice, audit and a quality review record.' }],activityHref: '/moderation/audit' };
 }
-const csvCell = value => { let text = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/u.test(text)) text = "'" + text; return '"' + text.replaceAll('"','""') + '"'; };
+
 async function writeChunk(response,chunk) {
   if (response.destroyed || response.writableEnded) return false;
   if (!chunk || response.write(chunk)) return true;

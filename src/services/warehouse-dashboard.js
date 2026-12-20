@@ -274,7 +274,6 @@ export async function loadWarehousePage(request, page = 'overview') {
   return flow;
 }
 
-export async function loadWarehouseDashboard(request) { return loadWarehousePage(request, 'overview'); }
 
 export async function warehouseReportRows(request) {
   const scope = await scopeFor(request);

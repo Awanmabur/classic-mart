@@ -55,11 +55,6 @@ export async function accountBalanceMinor(accountId,session=null,knownAccountTyp
   return ['asset','expense'].includes(accountType)?d-c:c-d;
 }
 
-export async function moneySummary({ownerType,ownerPublicId,country,currency}){
-  const accounts=await LedgerAccount.find({ownerType,ownerPublicId,country,currency,active:true}).lean();
-  const result=[]; for(const account of accounts) result.push({...account,balanceMinor:await accountBalanceMinor(account._id)});
-  return result;
-}
 
 function proportionalParts(totalMinor, weights) {
   const total = Number(totalMinor || 0);
