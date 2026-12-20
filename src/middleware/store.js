@@ -1,11 +1,17 @@
 import { AppError } from '../core/errors.js';
-import { getOrCreateStore, storeCapabilities } from '../services/store.js';
+import { getOrCreateStore, sellerStoreAccesses, storeCapabilities } from '../services/store.js';
+import { overlappedRead } from '../core/overlapped-read.js';
 import { currentCustomerAccess } from '../services/customer-access.js';
 
 export async function loadSellerStore(request, response, next) {
   try {
+    // Both checks only read here, so they run together. The current identity and
+    // device are confirmed before the store selection, or any first-visit store
+    // provisioning, goes ahead.
+    const accessesRead = overlappedRead(() => sellerStoreAccesses(request.user));
     await currentCustomerAccess(request);
-    const access = await getOrCreateStore(request.user, { preferredStorePublicId: request.session?.activeStorePublicId || '', strictPreferred: Boolean(request.session?.activeStorePublicId) });
+    const accesses = await accessesRead();
+    const access = await getOrCreateStore(request.user, { preferredStorePublicId: request.session?.activeStorePublicId || '', strictPreferred: Boolean(request.session?.activeStorePublicId), accesses });
     request.store = access.store;
     request.storeMembership = access.membership;
     response.locals.store = access.store;

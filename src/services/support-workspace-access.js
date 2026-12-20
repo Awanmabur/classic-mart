@@ -8,6 +8,7 @@ import { CountrySetting, Device, PlatformGrant, User } from '../models/index.js'
 import { currentRequestDevice } from './moderation-workspace-access.js';
 import { primaryWorkspaceFor } from '../dashboard/access.js';
 import { countryAdminAccess } from './country-admin-workspace-access.js';
+import { staffAccessReads } from './staff-access-reads.js';
 
 const scopeError = () => new AppError('This country is outside your current Support scope.', 403, 'SUPPORT_COUNTRY_FORBIDDEN');
 const changed = () => new AppError('Support access changed. Reload before continuing.', 409, 'SUPPORT_ACCESS_CHANGED');
@@ -16,17 +17,18 @@ const changed = () => new AppError('Support access changed. Reload before contin
 export async function supportAccess(request, { session = null, write = false, workspace = true, country } = {}) {
   if (request.requiredOperationalWorkspace === 'admin') return countryAdminAccess(request, { session, write, country });
   if (!request.user?._id) throw new AppError('Support authentication is required.', 401, 'UNAUTHENTICATED');
-  const actor = await User.findById(request.user._id).select('+operationalCountries').session(session);
+  const now = new Date();
+  const reads = staffAccessReads(request, { session, now, readDevice: userId => currentRequestDevice(request, { userId, session }) });
+  const actor = await reads.actor();
   if (!actor || actor.status !== 'active' || actor.security.tokenVersion !== request.user.security?.tokenVersion
     || (request.session?.tokenVersion !== undefined && actor.security.tokenVersion !== request.session.tokenVersion)) {
     throw new AppError('Your Support account or session is unavailable.', 403, 'ACCOUNT_UNAVAILABLE');
   }
-  const device = await currentRequestDevice(request, { userId: actor._id, session });
-  const storedRole = actor.role, now = new Date();
+  const device = await reads.device(actor._id);
+  const storedRole = actor.role;
   let grant = null;
   if (actor.platformAccessManagedAt) {
-    const grants = await PlatformGrant.find({ userId: actor._id, status: 'active', startsAt: mongoose.trusted({ $lte: now }), expiresAt: mongoose.trusted({ $gt: now }) })
-      .sort({ createdAt: -1 }).limit(2).session(session).lean();
+    const grants = await reads.grants(actor._id);
     if (grants.length !== 1) throw new AppError('Current Support authorization is unavailable.', 403, 'SUPPORT_GRANT_UNAVAILABLE');
     grant = grants[0];
     Object.defineProperty(actor, 'authorizationContext', { value: { platformManaged: true, activePlatformGrants: [grant] }, configurable: true });
@@ -43,8 +45,7 @@ export async function supportAccess(request, { session = null, write = false, wo
     : [...new Set((actor.operationalCountries?.length ? actor.operationalCountries : [actor.country]).map(value => String(value).toUpperCase()))];
   if (!scopes.length || scopes.some(value => value !== '*' && !/^[A-Z]{2}$/.test(value))) throw scopeError();
   if (scopes.includes('*') && actor.role !== 'super_admin') throw scopeError();
-  const countries = await CountrySetting.find({ active: true, ...(scopes.includes('*') ? {} : { code: mongoose.trusted({ $in: scopes }) }) })
-    .select('code name currency timeZone locale active __v').sort({ name: 1, code: 1 }).session(session).lean();
+  const countries = await reads.countries(scopes);
   if (!countries.length || countries.some(row => !row.currency || !row.timeZone)) throw new AppError('The Support market configuration is unavailable.', 409, 'SUPPORT_MARKET_UNAVAILABLE');
   let requested = country !== undefined ? country : request.query?.country;
   if (requested !== undefined && (typeof requested !== 'string' || (requested !== '' && !/^[A-Z]{2}$/.test(requested)))) throw new AppError('Select one valid Support country.', 422, 'SUPPORT_COUNTRY_INVALID');
