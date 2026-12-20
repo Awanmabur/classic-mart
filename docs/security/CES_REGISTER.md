@@ -24,7 +24,7 @@ not had a dedicated check. The table records where each section stands and what 
 | 11 | Backend engineering | Partial | Transactions, idempotency keys, rate limits, health/readiness endpoints. |
 | 12 | Database integrity | Partial | Integer minor units for money, indexes (`src/core/indexes.js`), migration plan script. |
 | 13 | API engineering | Partial | Zod schemas and structured errors. No OpenAPI contract. |
-| 14 | Application security | Partial | See SEC register (145 Pass, 149 Partial, 7 Fail); CSP styles still allow inline (SEC-130). |
+| 14 | Application security | Partial | See SEC register (146 Pass, 148 Partial, 7 Fail); nonce-only script and style CSP. |
 | 15 | Authentication | Partial | Argon2id, MFA/passkeys, session rotation; password policy now length + blocklist (SEC-064..066). |
 | 16 | Authorization | Partial | Server-side role/scope checks and live tests; no independent test evidence. |
 | 17 | Multi-tenancy | Partial | Store/country scoping with live tests; no independent cross-tenant test evidence. |

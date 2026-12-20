@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Parcel label · <%= parcel.publicId %></title>
-  <style>
+  <style nonce="<%= typeof cspNonce === 'undefined' ? '' : cspNonce %>">
     *{box-sizing:border-box}body{margin:0;background:#f5f5f5;color:#111;font-family:Arial,sans-serif}.toolbar{max-width:760px;margin:16px auto;display:flex;gap:10px;padding:0 12px}.toolbar a,.toolbar button{border:1px solid #bbb;background:#fff;color:#111;border-radius:10px;padding:10px 14px;text-decoration:none;font:inherit;cursor:pointer}.label{width:min(720px,calc(100% - 24px));margin:0 auto 24px;background:#fff;border:2px solid #111;padding:24px}.top{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.brand{font-size:26px;font-weight:800}.meta{font-size:13px;line-height:1.5}.barcode{margin:24px 0 8px}.barcode svg{display:block;width:100%;max-height:110px}.barcode-text{text-align:center;font:700 18px/1.2 monospace;letter-spacing:2px}.route{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:22px 0;padding:16px 0;border-block:2px solid #111}.items{width:100%;border-collapse:collapse}.items th,.items td{text-align:left;border-bottom:1px solid #bbb;padding:8px 4px}.footer{margin-top:18px;font-size:12px}.muted{color:#555}@media print{body{background:#fff}.toolbar{display:none}.label{width:100%;margin:0;border:0;padding:10mm}.barcode svg{max-height:28mm}}@media(max-width:560px){.top,.route{grid-template-columns:1fr;display:grid}.label{padding:16px}}
   </style>
 </head>

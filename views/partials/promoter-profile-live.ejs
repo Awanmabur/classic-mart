@@ -24,7 +24,7 @@
       <div class="profile-avatar-wrap role-profile-avatar-wrap"><span class="role-profile-avatar"><%= String(profileActor.name || 'CM').slice(0, 2).toUpperCase() %></span></div>
       <h2><%= profileActor.name %></h2><p><%= profileActor.email %></p>
       <span class="member-pill"><svg><use href="#i-award"></use></svg>Promoter</span>
-      <div class="profile-completion"><div><span>Profile completion</span><strong><%= profileCompletion %>%</strong></div><div><span style="width:<%= profileCompletion %>%"></span></div></div>
+      <div class="profile-completion"><div><span>Profile completion</span><strong><%= profileCompletion %>%</strong></div><div><span class="<%= percentClass('w', profileCompletion) %>"></span></div></div>
       <nav class="settings-nav role-settings-nav" aria-label="Profile settings sections">
         <a class="<%= profileSection === 'profile' ? 'active' : '' %>" href="/promoter/profile?section=profile" <% if (profileSection === 'profile') { %>aria-current="page"<% } %>>Personal information</a>
         <a class="<%= profileSection === 'business' ? 'active' : '' %>" href="/promoter/profile?section=business" <% if (profileSection === 'business') { %>aria-current="page"<% } %>>Channels &amp; audience</a>

@@ -29,7 +29,7 @@ control register (phase 6).
 | 2 | Actions pinned by tag not SHA; Docker base image not pinned by digest; one moderate npm advisory | SEC-402, SEC-443, CES 56 | Done |
 | 3 | Password rules force character classes; no common/breached password blocklist | SEC-065, SEC-066 | Done |
 | 4 | About 25 copies of CSV formula-neutralising helpers with slightly different rules | SEC-296, CES 35 | Done |
-| 5 | CSP allows `'unsafe-inline'` styles (55 inline `style=""` attributes) | SEC-130 | Staged: report-only policy added; enforcement after UI threads land |
+| 5 | CSP allowed `'unsafe-inline'` styles (55 inline `style=""` attributes) | SEC-130 | Done (phase 5b): `style-src 'self' 'nonce-…'` enforced |
 | 6 | No control register with per-control status and evidence | CES 67, SEC-581..610 | Done (first pass) |
 
 ## Phase 1 details
@@ -80,17 +80,6 @@ control register (phase 6).
   wallet statement, payout export and finance report ignored leading control characters.
 - `test/csv-cell.test.js` covers the rule and fails if a local formula check reappears.
 
-## Phase 5 status (staged)
-
-Removing `'unsafe-inline'` from `style-src` needs about 20 dashboard partials that draw bars
-with `style="width:<%= n %>%"`, static inline styles in policy pages, four printable
-documents with `<style>` blocks, and HTML built in browser scripts. Those files are being
-changed by the dashboard-speed and product-preview work, so enforcement waits until that
-work merges. This PR adds the measuring step the standard asks for (CES 18 staged
-rollout): set `CSP_STYLE_REPORT_ONLY=true` to send a report-only nonce style policy that
-blocks nothing and reports every inline style through `/csp-report`. It is off by default
-so normal visitors send no extra report requests.
-
 ## Phase 6: registers
 
 - `SEC_CONTROL_REGISTER.csv`: all 610 SEC controls with domain, priority, release-blocker
@@ -100,7 +89,7 @@ so normal visitors send no extra report requests.
 
 ## Phase 7: full control assessment and the gaps it found
 
-Every control now has a status. Counts: 145 Pass, 149 Partial, 7 Fail, 63 N/A,
+Every control now has a status. Counts: 146 Pass, 148 Partial, 7 Fail, 63 N/A,
 240 owner evidence needed (hosting, DNS, email, cloud, staff devices, policies, alerting),
 6 not assessed (they need testing or data this repository cannot provide).
 
@@ -118,24 +107,23 @@ Remaining Fail rows need work outside the code: an adaptive bot challenge (SEC-1
 a product decision), DAST (SEC-524) and an independent penetration test
 (SEC-529/530/532/603/604).
 
-## Phase 5b plan: remove `'unsafe-inline'` from `style-src`
+## Phase 5b: nonce-only style CSP (done)
 
-Inventory on top of PR 25: 55 `style=""` attributes in 26 views (18 of them dynamic bar
-widths/heights), 4 printable documents with `<style>` blocks, and 2 bar widths built in
-browser scripts (`public/product-preview.js`, `public/script.js`). Email HTML in
-`src/services/mail.js` is outside the page CSP and stays.
+`style-src` is now `'self'` plus the request nonce; `'unsafe-inline'` and the report-only
+switch are gone.
 
-1. Add `public/utilities.css` with 1% steps: `.u-w-0`..`.u-w-100` and `.u-h-0`..`.u-h-100`.
-   Replace each dynamic `style="width:<%= n %>%"` with the matching class, rounding the same
-   way the template already does. No JavaScript, identical rendering.
-2. Move the 37 static inline styles (policy pages, mobile-app, offline, rewards) into
-   named classes in the existing page stylesheets.
-3. Give the four printable `<style>` blocks the request nonce (`nonce="<%= cspNonce %>"`).
-4. Switch the two script-built bars to the same utility classes.
-5. Turn on `CSP_STYLE_REPORT_ONLY` in staging and browse every workspace until
-   `/csp-report` logs nothing, then drop `'unsafe-inline'` from `style-src` and add a
-   test that fails on any new `style="` in `views/`.
-
-Steps 1-4 touch dashboard partials and the product preview. They are ordered after
-PR 25 and the preview fixes merge so the branches do not conflict, and the visual
-regression workflow (`ui-regression.yml`) is the check that nothing moved.
+- 55 `style=""` attributes removed from 26 views. The 18 dynamic bars use
+  `percentClass('w'|'h', value)` (`src/core/percent-class.js`), which maps to 1% utility
+  classes `.u-w-0..100` / `.u-h-0..100`; bars round to whole percent.
+- Static inline styles became named `u-*` classes in `public/styles.css` and
+  `public/approved-dashboard/utilities.css` (the approved design files stay byte-identical to the supplied preview).
+- The four printable documents' `<style>` blocks carry the request nonce.
+- Script-built rating bars in `public/product-preview.js` and `public/script.js` use the
+  same classes.
+- Four inline `onclick` handlers (offline "Try again", print buttons on receipts and
+  documents) were already blocked by `script-src-attr 'none'`; they now use
+  `data-page-action` with `public/page-actions.js`.
+- Checks: computed-style comparison of inline vs class rendering (18,296 properties,
+  0 differences); 14 public pages browsed under the enforced policy with 0 violations;
+  `test/style-csp.test.js` fails on any new inline style, un-nonced `<style>` or inline
+  handler.

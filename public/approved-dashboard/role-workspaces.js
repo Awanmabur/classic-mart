@@ -467,7 +467,7 @@
     const labels = role === 'promoter' ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['Mar','Apr','May','Jun','Jul','Aug','Sep'];
     const values = role === 'seller' ? [45,58,52,68,64,82,91] : role === 'promoter' ? [38,54,49,66,73,86,79] : [42,49,57,62,70,78,88];
     return `<section class="panel role-chart-panel"><div class="role-panel-head"><div><h2>Performance trend</h2><p>Compared with the previous equivalent period.</p></div><select aria-label="Chart period"><option>Last 7 months</option><option>Last 30 days</option><option>This year</option></select></div>
-      <div class="role-chart" aria-label="Performance bar chart">${values.map((value,index) => `<div><span style="height:${value}%"><b>${value}</b></span><small>${labels[index]}</small></div>`).join('')}</div>
+      <div class="role-chart" aria-label="Performance bar chart">${values.map((value,index) => `<div><span class="u-h-${value}"><b>${value}</b></span><small>${labels[index]}</small></div>`).join('')}</div>
       <div class="role-chart-legend"><span><i></i> Current period</span><strong>+18.4% overall growth</strong></div></section>`;
   }
 
@@ -492,7 +492,7 @@
           <section class="panel role-form-section"><div class="role-panel-head compact"><div><span class="role-section-number">2</span><h2>Pricing and inventory</h2></div></div><div class="role-form-grid"><label>Selling price<input required type="number" min="0" placeholder="UGX"></label><label>Compare-at price<input type="number" min="0" placeholder="UGX"></label><label>SKU<input required placeholder="SKU-001"></label><label>Available stock<input required type="number" min="0" placeholder="0"></label></div></section>
           <section class="panel role-form-section"><div class="role-panel-head compact"><div><span class="role-section-number">3</span><h2>Media and delivery</h2></div></div><div class="role-upload-box"><span>${icon('i-plus')}</span><strong>Add clear product images</strong><p>Use square JPG, PNG, or WebP images. The first image becomes the cover.</p><button type="button" class="soft-button" data-role-action="upload">Choose files</button></div><div class="role-form-grid"><label>Package weight<input type="number" min="0" placeholder="kg"></label><label>Processing time<select><option>Same day</option><option>1 business day</option><option>2 business days</option></select></label></div></section>
         </div>
-        <aside class="role-editor-side"><section class="panel role-publish-card"><span class="eyebrow">Publishing</span><h2>Listing readiness</h2><div class="role-readiness"><strong>72%</strong><span><i style="width:72%"></i></span></div><label>Status<select><option>Draft</option><option>Submit for review</option></select></label><button class="primary-button full-button" type="submit">Save Product</button><button class="outline-button full-button" type="button" data-role-action="preview">Preview Listing</button></section><section class="panel role-tip-card"><span>${icon('i-award')}</span><div><strong>Improve conversion</strong><p>Listings with five clear images and complete attributes convert better.</p></div></section></aside>
+        <aside class="role-editor-side"><section class="panel role-publish-card"><span class="eyebrow">Publishing</span><h2>Listing readiness</h2><div class="role-readiness"><strong>72%</strong><span><i class="u-w-72"></i></span></div><label>Status<select><option>Draft</option><option>Submit for review</option></select></label><button class="primary-button full-button" type="submit">Save Product</button><button class="outline-button full-button" type="button" data-role-action="preview">Preview Listing</button></section><section class="panel role-tip-card"><span>${icon('i-award')}</span><div><strong>Improve conversion</strong><p>Listings with five clear images and complete attributes convert better.</p></div></section></aside>
       </form>
     </section>`;
   }
@@ -526,7 +526,7 @@
           <div class="profile-avatar-wrap role-profile-avatar-wrap"><span class="role-profile-avatar">${esc(profile.shortName.slice(0,2).toUpperCase())}</span><button type="button" data-role-action="change-photo" aria-label="Change profile image">${icon('i-edit')}</button></div>
           <h2>${esc(profile.name)}</h2><p>hello@classicmart.example</p>
           <span class="member-pill">${icon(profileBadgeIcon)} ${esc(profile.label)}</span>
-          <div class="profile-completion"><div><span>Profile completion</span><strong>92%</strong></div><div><span style="width:92%"></span></div></div>
+          <div class="profile-completion"><div><span>Profile completion</span><strong>92%</strong></div><div><span class="u-w-92"></span></div></div>
           <nav class="settings-nav role-settings-nav" aria-label="Profile settings sections">
             <button class="active" data-role-settings-tab="profile">${profileTabLabel}</button>
             <button data-role-settings-tab="business">${secondLabel}</button>

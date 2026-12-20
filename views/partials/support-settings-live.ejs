@@ -27,7 +27,7 @@ const checked = value => [true, 'true', 'on', '1'].includes(value);
       <div class="profile-avatar-wrap role-profile-avatar-wrap"><span class="role-profile-avatar"><%= initials %></span></div>
       <h2><%= profile.name || user?.name || 'Support' %></h2><p><%= profile.email || '' %></p>
       <span class="member-pill"><svg aria-hidden="true"><use href="#i-shield"></use></svg>Support</span>
-      <div class="profile-completion"><div><span>Profile completion</span><strong><%= completion %>%</strong></div><div><span style="width:<%= completion %>%"></span></div></div>
+      <div class="profile-completion"><div><span>Profile completion</span><strong><%= completion %>%</strong></div><div><span class="<%= percentClass('w', completion) %>"></span></div></div>
       <nav class="settings-nav role-settings-nav" aria-label="Profile settings sections"><% for (const [value, label] of tabs) { %><a href="<%= sectionHref(value) %>" class="<%= section === value ? 'active' : '' %>" <%= section === value ? 'aria-current=page' : '' %>><%= label %></a><% } %></nav>
     </aside>
     <div class="role-settings-content">
