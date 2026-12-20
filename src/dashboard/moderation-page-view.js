@@ -4,8 +4,10 @@ import { noStore } from '../middleware/request.js';
 import { assertModerationReadAccess, moderationAccess, moderationPublicContext } from '../services/moderation-workspace-access.js';
 import { DASHBOARD_PAGES } from './registry.js';
 import { MODERATION_LIVE_ROUTES } from './moderation-routes.js';
-import { liveSellerAccountHeader } from './live-account-header.js';
+import { liveSellerAccountHeader, pageSidebar, prefetchPageChrome } from './live-account-header.js';
 import { loadModerationSidebar } from '../services/moderation-report-pages.js';
+
+const PAGE_PATHS = new Set(Object.values(MODERATION_LIVE_ROUTES));
 
 export function moderationNavigation() {
   return DASHBOARD_PAGES.moderator.map(([id, label, icon, group]) => ({ id, label, icon, group, href: MODERATION_LIVE_ROUTES[id], ready: true }));
@@ -16,7 +18,9 @@ export function moderationPageGates() {
       try {
         const params = new URL(request.originalUrl, 'http://localhost').searchParams;
         for (const name of params.keys()) if (params.getAll(name).length > 1 || /[.\[\]]/.test(name)) throw new AppError('Provide one value for each Moderation filter.', 422, 'MODERATION_FILTER_INVALID');
-        request.moderationContext = await moderationAccess(request); next();
+        request.moderationContext = await moderationAccess(request);
+        prefetchPageChrome(request, PAGE_PATHS, () => loadModerationSidebar(request.moderationContext));
+        next();
       } catch (error) { next(error); }
     }];
 }
@@ -28,7 +32,7 @@ export async function renderModerationPage(request, response, pageId, moderation
   if (!context) context = await moderationAccess(request);
   else if (json || !['GET', 'HEAD'].includes(request.method)) context = await assertModerationReadAccess(request, context);
   const [header, sidebar] = json ? [] : await Promise.all([
-    liveSellerAccountHeader(request), moderationFlow.sidebar || loadModerationSidebar(context),
+    liveSellerAccountHeader(request), moderationFlow.sidebar || pageSidebar(request, () => loadModerationSidebar(context)),
   ]);
   if (!json) context = await assertModerationReadAccess(request, context);
   const snapshot = moderationFlow.context || moderationFlow;

@@ -4,15 +4,20 @@ import { noStore } from '../middleware/request.js';
 import { promoterAccess } from '../services/promoter-workspace-access.js';
 import { DASHBOARD_PAGES } from './registry.js';
 import { PROMOTER_LIVE_ROUTES } from './promoter-routes.js';
-import { liveSellerAccountHeader } from './live-account-header.js';
+import { liveSellerAccountHeader, prefetchPageChrome } from './live-account-header.js';
 import { loadPromoterSidebar } from '../services/promoter-overview.js';
 
 export function promoterNavigation() {
   return DASHBOARD_PAGES.promoter.map(([id, label, icon, group]) => ({ id, label, icon, group, href: PROMOTER_LIVE_ROUTES[id], ready: Boolean(PROMOTER_LIVE_ROUTES[id]) }));
 }
 const privatePage = (_request, response, next) => { response.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); next(); };
+const PAGE_PATHS = new Set(Object.values(PROMOTER_LIVE_ROUTES));
 const loadPromoter = async (request, _response, next) => {
-  try { request.promoterContext = await promoterAccess(request); next(); } catch (error) { next(error); }
+  try {
+    request.promoterContext = await promoterAccess(request);
+    prefetchPageChrome(request, PAGE_PATHS);
+    next();
+  } catch (error) { next(error); }
 };
 export function promoterPageGates() { return [noStore, privatePage, requireAuth, requireVerified, requireOnboarding, loadPromoter]; }
 

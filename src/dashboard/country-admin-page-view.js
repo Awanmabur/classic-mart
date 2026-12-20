@@ -4,8 +4,12 @@ import { noStore } from '../middleware/request.js';
 import { assertCountryAdminReadAccess, countryAdminAccess, countryAdminPublicContext } from '../services/country-admin-workspace-access.js';
 import { DASHBOARD_PAGES } from './registry.js';
 import { COUNTRY_ADMIN_LIVE_ROUTES } from './country-admin-routes.js';
-import { liveSellerAccountHeader } from './live-account-header.js';
+import { liveSellerAccountHeader, pageSidebar, prefetchPageChrome } from './live-account-header.js';
 import { loadCountryAdminSidebar } from '../services/country-admin-report-pages.js';
+
+const PAGE_PATHS = new Set(Object.values(COUNTRY_ADMIN_LIVE_ROUTES));
+// Overview and Reports build their sidebar from their own report summary.
+const REPORT_PATHS = new Set([COUNTRY_ADMIN_LIVE_ROUTES['admin-overview'], COUNTRY_ADMIN_LIVE_ROUTES['admin-reports']]);
 
 export function countryAdminNavigation() {
   return DASHBOARD_PAGES.admin.map(([id, label, icon, group]) => ({ id, label, icon, group, href: COUNTRY_ADMIN_LIVE_ROUTES[id], ready: true }));
@@ -16,7 +20,9 @@ export function countryAdminPageGates() {
       try {
         const params = new URL(request.originalUrl, 'http://localhost').searchParams;
         for (const name of params.keys()) if (params.getAll(name).length > 1 || /[.\[\]]/.test(name)) throw new AppError('Provide one value for each Country Admin filter.', 422, 'COUNTRY_ADMIN_FILTER_INVALID');
-        request.countryAdminContext = await countryAdminAccess(request); next();
+        request.countryAdminContext = await countryAdminAccess(request);
+        prefetchPageChrome(request, PAGE_PATHS, REPORT_PATHS.has(request.path) ? null : () => loadCountryAdminSidebar(request.countryAdminContext));
+        next();
       } catch (error) { next(error); }
     }];
 }
@@ -28,7 +34,7 @@ export async function renderCountryAdminPage(request, response, pageId, countryA
   if (!context) context = await countryAdminAccess(request);
   else if (json || !['GET', 'HEAD'].includes(request.method)) context = await assertCountryAdminReadAccess(request, context);
   const [header, sidebar] = json ? [] : await Promise.all([
-    liveSellerAccountHeader(request), countryAdminFlow.sidebar || loadCountryAdminSidebar(context),
+    liveSellerAccountHeader(request), countryAdminFlow.sidebar || pageSidebar(request, () => loadCountryAdminSidebar(context)),
   ]);
   if (!json) context = await assertCountryAdminReadAccess(request, context);
   const snapshot = countryAdminFlow.context || countryAdminFlow;

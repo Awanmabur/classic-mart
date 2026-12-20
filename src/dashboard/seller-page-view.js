@@ -6,7 +6,7 @@ import { loadSellerStore, requireStoreCapability } from '../middleware/store.js'
 import { allowedWorkspacesFor } from './access.js';
 import { DASHBOARD_PAGES, routeForPage } from './registry.js';
 import { sellerNavigation, SELLER_LIVE_ROUTES } from './seller-navigation.js';
-import { liveSellerAccountHeader } from './live-account-header.js';
+import { liveSellerAccountHeader, prefetchPageChrome } from './live-account-header.js';
 
 const privatePage = (_request, response, next) => {
   response.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
@@ -21,9 +21,15 @@ function storeMfa(request, response, next) {
   return response.redirect('/account/security?next=' + encodeURIComponent(request.originalUrl));
 }
 
+const PAGE_PATHS = new Set(Object.values(SELLER_LIVE_ROUTES));
+function prefetchHeader(request, _response, next) {
+  prefetchPageChrome(request, PAGE_PATHS);
+  next();
+}
+
 export function sellerPageGates(capability) {
   return [noStore, privatePage, requireAuth, requireVerified, requireOnboarding,
-    loadSellerStore, requireStoreCapability(capability), storeMfa];
+    loadSellerStore, requireStoreCapability(capability), storeMfa, prefetchHeader];
 }
 
 export async function renderSellerPage(request, response, pageId, pageFlow) {
