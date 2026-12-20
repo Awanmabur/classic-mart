@@ -101,9 +101,14 @@ export async function hybridSearch(country,{query='',category='',brand='',seller
   return {...lexical,products,totalResults:Math.max(lexical.totalResults,products.length),searchMode:embedded.fallback?'hybrid_local':'hybrid_ai'};
 }
 export async function similarProducts(country,productPublicId,{limit=8}={}){
-  const product=await publishedProduct(productPublicId,country);if(!product)return[];const modelKey=await currentEmbeddingModelKey(country.code);let source=await AiEmbedding.findOne({entityType:'product',entityPublicId:productPublicId,country:country.code,modelKey}).select('+vector').lean();
-  if(!source){const mongo=await Product.findOne({publicId:productPublicId,status:'published',countries:country.code});if(mongo){await ensureProductEmbedding(mongo);source=await AiEmbedding.findOne({entityType:'product',entityPublicId:productPublicId,country:country.code,modelKey}).select('+vector').lean();}}
-  if(!source)return[];const rows=await AiEmbedding.find({country:country.code,modelKey,entityPublicId:{$ne:productPublicId}}).select('+vector entityPublicId').limit(1000).lean();const ranked=rows.map(r=>({id:r.entityPublicId,score:cosineSimilarity(source.vector,r.vector)})).sort((a,b)=>b.score-a.score).slice(0,limit*3);const hydrated=await publishedProductsByPublicIds(ranked.map(r=>r.id),country);const scores=new Map(ranked.map(r=>[r.id,r.score]));return hydrated.filter(p=>p.stock>0).sort((a,b)=>(scores.get(b.id)||0)-(scores.get(a.id)||0)).slice(0,limit).map(p=>({...p,recommendationExplanation:'Similar catalogue meaning and attributes'}));
+  const [product,modelKey]=await Promise.all([publishedProduct(productPublicId,country),currentEmbeddingModelKey(country.code)]);if(!product)return[];
+  const sourceFilter={entityType:'product',entityPublicId:productPublicId,country:country.code,modelKey};
+  // One read brings the source vector together with its candidate neighbours.
+  const candidates=await AiEmbedding.find({country:country.code,modelKey}).select('+vector entityPublicId entityType').limit(1001).lean();
+  let source=candidates.find(r=>r.entityType==='product'&&r.entityPublicId===productPublicId)||null;
+  if(!source&&candidates.length>1000)source=await AiEmbedding.findOne(sourceFilter).select('+vector').lean();
+  if(!source){const mongo=await Product.findOne({publicId:productPublicId,status:'published',countries:country.code});if(mongo){await ensureProductEmbedding(mongo);source=await AiEmbedding.findOne(sourceFilter).select('+vector').lean();}}
+  if(!source)return[];const rows=candidates.filter(r=>r.entityPublicId!==productPublicId).slice(0,1000);const ranked=rows.map(r=>({id:r.entityPublicId,score:cosineSimilarity(source.vector,r.vector)})).sort((a,b)=>b.score-a.score).slice(0,limit*3);const hydrated=await publishedProductsByPublicIds(ranked.map(r=>r.id),country);const scores=new Map(ranked.map(r=>[r.id,r.score]));return hydrated.filter(p=>p.stock>0).sort((a,b)=>(scores.get(b.id)||0)-(scores.get(a.id)||0)).slice(0,limit).map(p=>({...p,recommendationExplanation:'Similar catalogue meaning and attributes'}));
 }
 export async function recommendationsFor(request,{limit=12}={}){
   const catalogue=await searchStorefront(request.country,{});const available=catalogue.products.filter(p=>p.stock>0);if(!request.user||!await optionalProcessingUser(request.user._id))return available.sort((a,b)=>(b.sold+b.rating)-(a.sold+a.rating)).slice(0,limit).map(p=>({...p,recommendationExplanation:'Popular and available in your country'}));
