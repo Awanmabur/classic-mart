@@ -6,6 +6,7 @@ import { verifyDeferredCsrf } from '../middleware/csrf.js';
 import { promoterPageGates, renderPromoterPage } from '../dashboard/promoter-page-view.js';
 import { promoterCampaignPage, promoterProfilePage, secureApplyToCampaign, secureCreatePromoterLink, secureBuildCampaignContentKit, secureSubmitPromoterVerification, updatePromoterLink, savePromoterProfile } from '../services/promoter-campaign-pages.js';
 import { appealCountryAdminPromoterVerification } from '../services/country-admin-people-actions.js';
+import { csvCell } from '../core/csv.js';
 
 const router = Router();
 const gates = promoterPageGates();
@@ -43,7 +44,7 @@ function action(mode, work, message, destination) {
 for (const mode of pages) {
   router.get('/promoter/' + mode, ...gates, asyncHandler((request, response) => render(request, response, mode)));
   router.get('/promoter/' + mode + '/export.csv', ...gates, mutationLimit, asyncHandler(async (request, response) => {
-    const cell = value => { let string = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/u.test(string)) string = "'" + string; return '"' + string.replaceAll('"', '""') + '"'; };
+    const cell = csvCell;
     const flow = await promoterCampaignPage(request, mode);
     response.type('text/csv').set('Content-Disposition', 'attachment; filename="classic-mart-promoter-' + mode + '.csv"');
     response.write(flow.columns.map(cell).join(',') + '\r\n');

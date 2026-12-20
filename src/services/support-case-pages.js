@@ -22,6 +22,7 @@ import { SpecialistReferral } from '../models/SpecialistReferral.js';
 import { createSpecialistReferral, supportSpecialistHistory } from './specialist-order-cases.js';
 import { assertAcceptedReturnRefundSource, hasVerifiedOrderRefund, returnPickupReceipt } from './return-resolution-source.js';
 import { currentCustomerAccess } from './customer-access.js';
+import { csvCell } from '../core/csv.js';
 
 const id = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/, 'Choose a valid case record.');
 const version = z.union([z.number(), z.string().regex(/^\d+$/)]).pipe(z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER));
@@ -116,7 +117,6 @@ export async function loadSupportCasePage(request,pageId) {
       :[{title:'Assign and review',text:'Claim a case, review the order evidence and send a meaningful customer update.',href:base,label:'Review cases'}]};
 }
 
-const csvCell = value => {let text=String(value??'');if(/^[\s\u0000-\u001f]*[=+@-]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"';};
 function drained(response) {return new Promise((resolve,reject)=>{const done=error=>{response.off('drain',onDrain);response.off('close',onClose);response.off('error',onError);error?reject(error):resolve();};const onDrain=()=>done(),onClose=()=>done(),onError=error=>done(error);response.once('drain',onDrain);response.once('close',onClose);response.once('error',onError);});}
 export async function streamSupportCaseCsv(request,response,pageId) {
   const returns=pageId==='support-returns';if(!returns&&pageId!=='support-disputes')throw new AppError('Support export not found.',404,'SUPPORT_PAGE_NOT_FOUND');

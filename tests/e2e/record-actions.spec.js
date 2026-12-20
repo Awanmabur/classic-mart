@@ -29,8 +29,10 @@ async function registerCustomer(page) {
   await page.locator('#signUpEmail').fill(`record-actions-${suffix}@example.test`);
   await page.getByLabel('Phone country code').selectOption('UG');
   await page.locator('#signUpPhone').fill(`77${randomInt(1000000, 9999999)}`);
-  await page.locator('#signUpPassword').fill(`RecordActions7-${suffix}`);
-  await page.locator('#signUpConfirmPassword').fill(`RecordActions7-${suffix}`);
+  // The password must not repeat the email name, which the signup policy refuses.
+  const password = `RecordActions7-${randomUUID()}`;
+  await page.locator('#signUpPassword').fill(password);
+  await page.locator('#signUpConfirmPassword').fill(password);
   await page.locator('#acceptTerms').check();
   await page.getByRole('button', { name: 'Create My Account', exact: true }).click();
   await expect(page).not.toHaveURL(url => url.pathname === '/signup');

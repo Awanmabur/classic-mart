@@ -6,7 +6,7 @@ import { dashboardLanding } from '../dashboard/landing.js';
 import { PUBLIC_ACCOUNT_TYPES, publicAccountType, assertPublicRegistrationOpen } from '../core/registration.js';
 import { z } from 'zod';
 import rateLimit from '../middleware/rate-limit.js';
-import { asyncHandler, AppError } from '../core/errors.js';
+import { asyncHandler, AppError, userMessage } from '../core/errors.js';
 import { normalizePhone, verifyPassword } from '../core/crypto.js';
 import { Device, Order, PrivacyRequest, PromoterContactRequest, SellerContactRequest, StoreMember, User } from '../models/index.js';
 import { requireAuth, requireVerified } from '../middleware/auth.js';
@@ -583,7 +583,7 @@ router.post(
       });
       response.redirect('/account/security');
     } catch (error) {
-      setFlash(request, 'error', error.message);
+      setFlash(request, 'error', userMessage(error));
       response.redirect('/account/security');
     }
   }),

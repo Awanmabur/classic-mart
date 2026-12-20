@@ -11,6 +11,7 @@ import { readVerificationDocumentBuffer } from './verification-media.js';
 import { moderationReviewPipeline } from './moderation-trust-pages.js';
 import { loadCountryAdminPromoterDetail, actCountryAdminPromoter, loadCountryAdminCustomerDetail, actCountryAdminCustomer } from './country-admin-people-actions.js';
 import { loadCountryAdminCategoryDetail, actCountryAdminCategory, loadCountryAdminReviewDetail, actCountryAdminReview } from './country-admin-catalogue-actions.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 export const COUNTRY_ADMIN_CATALOGUE_PATHS = Object.freeze({
@@ -192,7 +193,7 @@ export async function readCountryAdminSellerDocument(request) {
   await authorizeSellerDocument(request);await assertCountryAdminReadAccess(request,initial.context);
   return data;
 }
-const csvCell=value=>{let text=String(value ?? '');if(/^[\s\u0000-\u001f]*[=+@-]/u.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"';};
+
 async function chunk(response,value) {
   if(response.destroyed || response.writableEnded)return false;if(response.write(value))return true;
   return new Promise((resolve,reject)=>{const cleanup=()=>{response.off('drain',drained);response.off('close',closed);response.off('error',failed);};const drained=()=>{cleanup();resolve(true);},closed=()=>{cleanup();resolve(false);},failed=error=>{cleanup();reject(error);};response.once('drain',drained);response.once('close',closed);response.once('error',failed);if(response.destroyed || response.writableEnded)closed();});

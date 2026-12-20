@@ -6,6 +6,7 @@ import { currentCustomerAccess } from './customer-access.js';
 import { customerHistoryPage } from './customer-history.js';
 import { writeAudit } from './audit.js';
 import { customerHistoryFocus, customerSourceMap, customerEntrySource } from './customer-source-links.js';
+import { csvCell } from '../core/csv.js';
 
 const dates = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
 const factor = currency => 10 ** new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
@@ -34,10 +35,6 @@ export async function customerWalletActivity(request) {
   }), pagination: page.pagination, topUps: topUpPage.items, topUpsPagination: topUpPage.pagination };
 }
 
-const csvCell = value => {
-  const raw = String(value ?? '');
-  return `"${(/^[\s]*[=+@-]/.test(raw) ? "'" + raw : raw).replaceAll('"', '""')}"`;
-};
 const isoDay = (value, name) => {
   if (!value) return null;
   const date = new Date(`${value}T00:00:00.000Z`);

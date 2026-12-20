@@ -13,6 +13,7 @@ import { cursorScope, cursorSort, decodeCursor, encodeCursor, pageResult } from 
 import { clearSponsoredOfferCache } from './seller-growth.js';
 import { assertSellerCapacity } from './seller-entitlements.js';
 import { sellerConflict } from './seller-operations-access.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const MARKETPLACE_ROLES = ['customer', 'seller', 'business', 'promoter', 'delivery'];
@@ -232,7 +233,7 @@ export async function loadCountryAdminGrowthPage(request, pageId) {
     create: { href: definition.path + '#countryGrowthEditor', label: pageId === 'admin-content' ? 'Create Revision' : pageId === 'admin-coupons' ? 'Create Coupon' : 'Create Campaign' },
     insights: [{ text: 'Changes use current country grants and versioned source records.', href: definition.path + '#countryGrowthEditor', label: 'Manage records' }], health: { value: null, label: 'Country growth records', rows: [{ label: 'Countries', value: String(context.countries.length) }, { label: 'Records', value: String(total) }] }, workflow: [{ title: 'Choose country', text: 'Use one assigned active country for each change.', href: definition.path + '#countryGrowthEditor', label: 'Open editor' }, { title: 'Review source', text: 'Open a stored record to inspect its current version.', href: definition.path + '#countryGrowthRecords', label: 'Review records' }, { title: 'Verify outcome', text: pageId === 'admin-content' ? 'Publication needs another administrator’s approval.' : 'Queueing creates delivery work; consent is checked again before sending.', href: definition.path + '#countryGrowthRecords', label: 'Inspect records' }] };
 }
-export function countryGrowthCsvCell(value) { let cell = String(value ?? ''); if (/^[\s\u0000-\u001f\u007f\uFEFF]*[=+@-]/.test(cell)) cell = "'" + cell; return '"' + cell.replaceAll('"', '""') + '"'; }
+export const countryGrowthCsvCell = csvCell;
 function growthCsvDefinition(pageId, selected) {
   const timestamp = value => value ? new Date(value).toISOString() : '';
   if (pageId === 'admin-coupons') return {

@@ -7,6 +7,7 @@ import { setFlash } from '../middleware/view.js';
 import { loadModerationSettingsPage, saveModerationSettings, saveModerationProfile, saveModerationCommunication } from '../services/moderation-settings-pages.js';
 import { writeAudit } from '../services/audit.js';
 import { moderationAccess, assertModerationReadAccess } from '../services/moderation-workspace-access.js';
+import { csvCell } from '../core/csv.js';
 const router = Router();
 const limiter = rateLimit({ scope: 'moderation-settings-pages:1', windowMs: 15 * 60_000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false });
 router.get('/moderation/settings', ...moderationPageGates(), asyncHandler(async (request, response) => renderModerationPage(request, response, 'moderator-settings', await loadModerationSettingsPage(request))));
@@ -16,7 +17,7 @@ router.get('/moderation/settings/export.csv', ...moderationPageGates(), limiter,
   await assertModerationReadAccess(request, original);
   await writeAudit(request, 'moderation.settings_exported', { targetType: 'moderation_report', country: flow.country || flow.context.countries[0].code });
   await assertModerationReadAccess(request, original);
-  const cell = value => { let text = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text; return '"' + text.replaceAll('"', '""') + '"'; };
+  const cell = csvCell;
   response.type('text/csv').set('Content-Disposition', 'attachment; filename="classic-mart-moderation-settings.csv"')
     .send([flow.columns, ...flow.rows.map(row => row.cells)].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n');
 }));

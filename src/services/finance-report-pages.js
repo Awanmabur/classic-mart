@@ -7,6 +7,7 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { formatMinorUnits } from './catalogue.js';
 import { writeAudit } from './audit.js';
 import { financeProviderEventSource, financeChargebackSource, financeCodSource } from './finance-record-sources.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const REPORTS = ['summary', 'payments', 'refunds', 'payouts', 'ledger', 'reconciliation', 'exceptions'];
@@ -166,7 +167,7 @@ function reportSource(report, context, window, query) {
 }
 
 const iso = value => value ? new Date(value).toISOString() : '';
-export function financeCsvCell(value) { let text = String(value ?? ''); if (/^[\s\uFEFF]*[=+\-@]/u.test(text)) text = "'" + text; return '"' + text.replaceAll('"', '""') + '"'; }
+export const financeCsvCell = csvCell;
 function summaryCells(row) { return [row.country, row.currency, money(row.capturedMinor, row.currency), money(row.refundedMinor, row.currency), money(row.payoutMinor, row.currency), money(row.ledgerDebitMinor, row.currency), money(row.ledgerCreditMinor, row.currency), row.exceptions]; }
 const summaryColumns = ['Country', 'Currency', 'Verified captured', 'Completed refunds', 'Paid payouts', 'Ledger debits', 'Ledger credits', 'Exceptions'];
 

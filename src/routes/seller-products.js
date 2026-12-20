@@ -18,6 +18,7 @@ import { sellerProductList, sellerProductOptions, sellerProductDetail, createSel
 import { reviewProduct } from '../services/product-moderation.js';
 import { loadModerationCataloguePage, streamModerationCatalogueCsv } from '../services/moderation-catalogue-pages.js';
 import { moderationPageGates, renderModerationPage } from '../dashboard/moderation-page-view.js';
+import { csvCell } from '../core/csv.js';
 
 const router = Router();
 const privatePage = (_request, response, next) => { response.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); next(); };
@@ -84,7 +85,7 @@ router.get('/seller/products/new', ...seller, asyncHandler((request, response) =
 router.get('/seller/products/export.csv', ...seller, uploadLimit, asyncHandler(async (request, response) => {
   const filters = { status: String(request.query.status || '').slice(0, 30), q: String(request.query.search || '').slice(0, 100) };
   let result = await sellerProductList(request, filters);
-  const csvCell = value => { let text = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/u.test(text)) text = "'" + text; return '"' + text.replaceAll('"', '""') + '"'; };
+
   response.type('text/csv').set('Content-Disposition', 'attachment; filename="classic-mart-products.csv"');
   response.write('Product,Store,PriceMinor,Currency,AvailableStock,Status\r\n');
   while (!response.destroyed) {

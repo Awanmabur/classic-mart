@@ -10,6 +10,7 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { assertSupportReadAccess, fenceSupportAccess, supportAccess, supportPublicContext } from './support-workspace-access.js';
 import { env } from '../config/env.js';
 import { Notification, Order, PaymentIntent, PlatformGrant, Refund, ReturnRequest, Review, Shipment, SupportTicket, TrustCase, User } from '../models/index.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const ACTIVE_CASES = ['open', 'in_progress', 'waiting_customer', 'escalated'];
@@ -349,11 +350,7 @@ async function queueReviewModerationAlert(country, session) {
     href: '/moderation', importance: 'high' })), { session });
 }
 
-export function supportContextCsvCell(value) {
-  let text = String(value ?? '');
-  if (/^[\s\uFEFF]*[=+\-@]/u.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
+export const supportContextCsvCell = csvCell;
 export async function streamSupportContextCsv(request, response, pageId) {
   if (!PAGE_PATHS[pageId]) throw new AppError('Support export not found.', 404, 'SUPPORT_PAGE_NOT_FOUND');
   const context = await supportAccess(request), query = filters(request, pageId), source = sourceFor(pageId, context, { ...query, record: undefined });

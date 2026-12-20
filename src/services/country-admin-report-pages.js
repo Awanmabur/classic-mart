@@ -7,6 +7,7 @@ import { sellerOverviewWindow } from './seller-overview.js';
 import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.js';
 import { writeAudit } from './audit.js';
 import { moderationReviewPipeline } from './moderation-trust-pages.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const REPORTS = ['summary', 'operational', 'audit'];
@@ -281,7 +282,7 @@ export async function loadCountryAdminReportPage(request, pageId, { now = new Da
   await assertCountryAdminReadAccess(request, context); return flow;
 }
 
-export function countryAdminCsvCell(value) { const text = String(value ?? ''); return '"' + (/^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"'; }
+export const countryAdminCsvCell = csvCell;
 const closed = () => new AppError('Export connection closed.', 499, 'EXPORT_CLOSED');
 function waitForDrain(response) { return new Promise((resolve, reject) => { const clean = () => { response.off('drain', drain); response.off('close', close); response.off('error', error); }; const drain = () => { clean(); resolve(); }, close = () => { clean(); reject(closed()); }, error = cause => { clean(); reject(cause); }; response.once('drain', drain); response.once('close', close); response.once('error', error); if (response.destroyed) close(); }); }
 

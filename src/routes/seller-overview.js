@@ -7,6 +7,7 @@ import { canAccessWorkspace, allowedWorkspacesFor } from '../dashboard/access.js
 import { liveSellerAccountHeader as liveAccountHeader } from '../dashboard/live-account-header.js';
 import { sellerNavigation, SELLER_LIVE_ROUTES } from '../dashboard/seller-navigation.js';
 import { loadSellerOverview } from '../services/seller-overview.js';
+import { csvCell } from '../core/csv.js';
 
 const router = Router();
 const access = [noStore, (_request, response, next) => { response.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); next(); },
@@ -37,11 +38,6 @@ router.get('/seller/overview', ...access, asyncHandler(async (request, response)
 for (const path of ['/seller', '/dashboard/seller-overview']) router.get(path, ...access.slice(0, 6), (request, response) =>
   response.redirect(308, '/seller/overview' + new URL(request.originalUrl, 'http://localhost').search));
 
-const csvCell = value => {
-  let text = String(value ?? '');
-  if (/^[\s\u0000-\u001f]*[=+@-]/u.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-};
 router.get('/seller/overview/summary.csv', ...access, asyncHandler(async (request, response) => {
   const data = await loadSellerOverview(request, { period: reportingPeriod(request), export: true });
   const rows = [['Store', 'Country', 'Currency', 'Time zone', 'Period start', 'Period end'],

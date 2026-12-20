@@ -7,6 +7,7 @@ import { setFlash } from '../middleware/view.js';
 import { loadSupportSettingsPage, saveSupportSettings, saveSupportProfile, saveSupportCommunication } from '../services/support-settings-pages.js';
 import { writeAudit } from '../services/audit.js';
 import { supportAccess, assertSupportReadAccess } from '../services/support-workspace-access.js';
+import { csvCell } from '../core/csv.js';
 const router = Router();
 const limiter = rateLimit({ scope: 'support-settings-pages:1', windowMs: 15 * 60_000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false });
 router.get('/support/settings', ...supportPageGates(), asyncHandler(async (request, response) => renderSupportPage(request, response, 'support-settings', await loadSupportSettingsPage(request))));
@@ -15,7 +16,7 @@ router.get('/support/settings/export.csv', ...supportPageGates(), limiter, async
   const flow = await loadSupportSettingsPage(request);
   await assertSupportReadAccess(request, original);
   await writeAudit(request, 'support.settings_exported', { targetType: 'support_report', country: flow.country || flow.context.countries[0].code });
-  const cell = value => { let text = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text; return '"' + text.replaceAll('"', '""') + '"'; };
+  const cell = csvCell;
   response.type('text/csv').set('Content-Disposition', 'attachment; filename="classic-mart-support-settings.csv"')
     .send([flow.columns, ...flow.rows.map(row => row.cells)].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n');
 }));

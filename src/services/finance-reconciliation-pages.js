@@ -10,6 +10,7 @@ import { reconcilePayments, requeueProviderEvent } from './payments.js';
 import { reconcileCod } from './logistics.js';
 import { writeAudit } from './audit.js';
 import { financeProviderEventSource as providerEventSource, financeChargebackSource, financeCodSource } from './finance-record-sources.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE=25, EXPORT_MAX=10000;
 const states={runs:['running','completed','failed'],events:['received','processing','processed','ignored','failed','dead'],cod:['ready','blocked','reconciled'],disputes:['open','reviewing','won','lost']};
@@ -104,7 +105,7 @@ export async function streamFinanceReconciliationCsv(request,response,pageId){
   const total=(await config.Model.aggregate([...recordSource(input.view,config.scope,config.searchScope),{$count:'count'}]))[0]?.count||0;if(total>EXPORT_MAX)throw new AppError('Narrow this report to at most 10,000 records before exporting.',422,'FINANCE_EXPORT_TOO_LARGE');
   const session=await mongoose.startSession();try{await session.withTransaction(async()=>{const fresh=await financeAccess(request,{session,write:true,country:context.country});await writeAudit(request,'finance.'+(pageId==='finance-disputes'?'disputes':'reconciliation')+'_exported',{actor:fresh.actor,targetType:'finance_report',targetPublicId:pageId,country:context.country||undefined,metadata:{view:input.view,status:input.status},session});});}finally{await session.endSession();}
   await assertFinanceExportAccess(request,context);
-  const cell=value=>'"'+(/^[\s\u0000-\u001f]*[=+\-@]/.test(String(value??''))?"'":'')+String(value??'').replaceAll('"','""')+'"';
+  const cell = csvCell;
   response.type('text/csv').set('Content-Disposition','attachment; filename="'+pageId+'-'+input.view+'.csv"');response.write(config.columns.map(cell).join(',')+'\r\n');
   const cursor=config.Model.aggregate([...recordSource(input.view,config.scope,config.searchScope),{$project:recordProjection(config)},{$sort:cursorSort()}]).cursor({batchSize:100});
   try{for await(const row of cursor){if(response.destroyed)break;await assertFinanceExportAccess(request,context);if(!response.write(cells(input.view,config.map(row)).map(cell).join(',')+'\r\n'))await new Promise(resolve=>{const finish=()=>{response.removeListener('drain',finish);response.removeListener('close',finish);resolve();};response.once('drain',finish);response.once('close',finish);});}}finally{await cursor.close();}if(!response.destroyed)response.end();

@@ -11,6 +11,7 @@ import { liveSellerAccountHeader as liveAccountHeader } from '../dashboard/live-
 import { sellerNavigation, SELLER_LIVE_ROUTES } from '../dashboard/seller-navigation.js';
 import { sellerOrderList, sellerOrderDetail, transitionSellerOrder } from '../services/seller-orders.js';
 import { writeAudit } from '../services/audit.js';
+import { csvCell } from '../core/csv.js';
 
 const router = Router();
 const privatePage = (_request, response, next) => { response.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); next(); };
@@ -51,12 +52,6 @@ for (const [page, path] of [['seller-orders', '/seller/orders'], ['seller-shippi
   router.get('/dashboard/' + page, ...access, (request, response) => response.redirect(308, path + new URL(request.originalUrl, 'http://localhost').search));
 }
 
-function csvCell(value) {
-  let text = String(value ?? '');
-  // Neutralize formulas even when spreadsheet applications strip leading whitespace.
-  if (/^[\s\u0000-\u001f]*[=+@-]/u.test(text) || /^[\t\r\n]/u.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
 router.get('/seller/orders/export.csv', ...seller, exportLimit, asyncHandler(async (request, response) => {
   const filters = filtersFor(request);
   const orders = [];
