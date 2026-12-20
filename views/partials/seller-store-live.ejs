@@ -8,7 +8,7 @@
       <div class="profile-avatar-wrap role-profile-avatar-wrap"><span class="role-profile-avatar"><%= sellerStore.name.slice(0,2).toUpperCase() %></span></div>
       <h2><%= sellerStore.name %></h2><p><%= ops.supportEmail || user.email %></p>
       <span class="member-pill"><svg><use href="#i-bag"></use></svg>Seller</span>
-      <div class="profile-completion"><div><span>Profile completion</span><strong><%= liveSeller.completion %>%</strong></div><div><span style="width:<%= liveSeller.completion %>%"></span></div></div>
+      <div class="profile-completion"><div><span>Profile completion</span><strong><%= liveSeller.completion %>%</strong></div><div><span class="<%= percentClass('w', liveSeller.completion) %>"></span></div></div>
       <nav class="settings-nav role-settings-nav" aria-label="Store settings sections">
         <button type="button" class="<%= activeSection === 'identity' ? 'active' : '' %>" data-seller-settings-tab="identity" aria-pressed="<%= activeSection === 'identity' %>" aria-controls="sellerIdentity">Store profile</button>
         <button type="button" class="<%= activeSection === 'operations' ? 'active' : '' %>" data-seller-settings-tab="operations" aria-pressed="<%= activeSection === 'operations' %>" aria-controls="sellerOperations">Business details</button>

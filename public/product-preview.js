@@ -313,7 +313,7 @@
     const ratingRows = [5, 4, 3, 2, 1].map((stars) => {
       const count = Math.max(0, Number(product.ratingDistribution?.[stars] ?? product.ratingDistribution?.[String(stars)]) || 0);
       const value = ratingTotal ? Math.round((count / ratingTotal) * 100) : 0;
-      return `<div class="rating-breakdown-row"><span>${stars} ★</span><i><b style="width:${value}%"></b></i><small>${count}</small></div>`;
+      return `<div class="rating-breakdown-row"><span>${stars} ★</span><i><b class="u-w-${value}"></b></i><small>${count}</small></div>`;
     }).join('');
 
     const tagMarkup = (product.tags || [product.category, 'quality checked', 'buyer protected']).slice(0, 4)

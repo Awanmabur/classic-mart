@@ -53,9 +53,3 @@ test('CSP report summaries drop query strings and ignore unrelated payloads', ()
   assert.deepEqual(summarizeCspReports([{ type: 'deprecation', body: {} }, null, 'text']), []);
   assert.equal(summarizeCspReports(Array.from({ length: 50 }, () => ({ 'csp-report': {} }))).length, 10);
 });
-
-test('inline-style reporting is off unless explicitly enabled', async () => {
-  const response = await request(app).get('/health/live').expect(200);
-  assert.equal(response.headers['content-security-policy-report-only'], undefined);
-  assert.match(response.headers['content-security-policy'], /style-src 'self' 'unsafe-inline'/);
-});

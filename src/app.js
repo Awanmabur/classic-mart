@@ -88,6 +88,7 @@ import aiRoutes from './routes/ai.js';
 import stage11Routes from './routes/stage11.js';
 import { featureContext } from './middleware/feature-context.js';
 import { originGuard, securityShield } from './services/security.js';
+import { percentClass } from './core/percent-class.js';
 import securityReportingRoutes, { CSP_REPORT_GROUP, CSP_REPORT_PATH } from './routes/security-reporting.js';
 
 // Grant only the browser capabilities the storefront uses: voice search
@@ -108,6 +109,7 @@ export function createApp(redisClient) {
   app.set('view engine', 'ejs');
   app.set('views', path.join(root, 'views'));
   app.set('view cache', env.isProduction);
+  app.locals.percentClass = percentClass;
 
   app.use(requestContext);
   app.use(httpLogging);
@@ -128,7 +130,12 @@ export function createApp(redisClient) {
             "'self'",
             (_request, response) => `'nonce-${response.locals.cspNonce}'`,
           ],
-          styleSrc: ["'self'", "'unsafe-inline'"],
+          // Nonce-only styles (SEC-130): templates use classes, printable
+          // documents' <style> blocks carry the request nonce.
+          styleSrc: [
+            "'self'",
+            (_request, response) => `'nonce-${response.locals.cspNonce}'`,
+          ],
           fontSrc: ["'self'", 'data:'],
           // Local object URLs let members preview raster uploads before saving.
           imgSrc: ["'self'", 'data:', 'blob:'],
@@ -143,12 +150,6 @@ export function createApp(redisClient) {
   app.use((_request, response, next) => {
     response.setHeader('Reporting-Endpoints', `${CSP_REPORT_GROUP}="${CSP_REPORT_PATH}"`);
     response.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
-    // Staged removal of 'unsafe-inline' styles (SEC-130): when enabled, report
-    // inline styles that a nonce-only style policy would block, without
-    // blocking anything.
-    if (env.security.cspStyleReportOnly) {
-      response.setHeader('Content-Security-Policy-Report-Only', `style-src 'self' 'nonce-${response.locals.cspNonce}'; report-uri ${CSP_REPORT_PATH}; report-to ${CSP_REPORT_GROUP}`);
-    }
     next();
   });
   app.use(originGuard);
