@@ -110,11 +110,10 @@
     }
     if (button?.disabled) return false;
     const previous = button?.innerHTML || '';
-    if (button) { button.disabled = true; button.textContent = 'Adding…'; }
+    if (button) { button.disabled = true; button.textContent = 'Added ✓'; }
     try {
-      await window.ClassicMartCart.add(product, 1);
+      await window.ClassicMartCart.add(product, 1, { source: button });
       showToast(`${product.name} added to cart`);
-      if (button) button.textContent = 'Added ✓';
       return true;
     } catch (error) {
       showToast(error.message || 'Product could not be added.', { type: 'error' });

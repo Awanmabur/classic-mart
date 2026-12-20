@@ -7,6 +7,10 @@
   let serverCart = null;
   let csrfToken = '';
   let initialized = false;
+  // Units the shopper has added that the server has not confirmed yet. The
+  // badge shows them at once; the server's cart replaces them when it answers.
+  let pendingUnits = 0;
+  let addQueue = Promise.resolve();
   let readyResolve;
   const ready = new Promise((resolve) => { readyResolve = resolve; });
 
@@ -109,15 +113,137 @@
     }
   }
 
-  async function add(product, quantity = 1) {
+  // Adds run one after another so each answer reflects every earlier click,
+  // and a later click never renders an older cart over a newer one.
+  function add(product, quantity = 1, options = {}) {
     const productId = String(product?.id || '');
     const variantId = String(product?.variantId || product?.variants?.[0]?.id || '');
-    if (!productId) throw new Error('Product is unavailable.');
-    const payload = await request('/api/v1/cart/items', {
-      method: 'POST',
-      body: JSON.stringify({ productId, ...(variantId ? { variantId } : {}), quantity: Math.max(1, Number(quantity) || 1) }),
+    if (!productId) return Promise.reject(new Error('Product is unavailable.'));
+    const units = Math.max(1, Number(quantity) || 1);
+    pendingUnits += units;
+    // With an animation, the count changes as the item lands in the cart.
+    if (!options.source || !flyToCart(options.source, updateBadges)) updateBadges();
+    const run = addQueue.then(async () => {
+      try {
+        const payload = await request('/api/v1/cart/items', {
+          method: 'POST',
+          body: JSON.stringify({ productId, ...(variantId ? { variantId } : {}), quantity: units }),
+        });
+        pendingUnits -= units;
+        return setProjection(payload.cart);
+      } catch (error) {
+        pendingUnits -= units;
+        updateBadges();
+        throw error;
+      }
     });
-    return setProjection(payload.cart);
+    addQueue = run.catch(() => {});
+    return run;
+  }
+
+  const reducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+  function visibleRect(element) {
+    if (!element || typeof element.getBoundingClientRect !== 'function') return null;
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height || rect.bottom < 0 || rect.top > window.innerHeight
+      || rect.right < 0 || rect.left > window.innerWidth) return null;
+    return rect;
+  }
+
+  function cartTarget() {
+    const selectors = ['#cartTrigger .header-action-icon', '#cartTrigger', '[data-cart-link]', 'a[href="/cart"]'];
+    for (const selector of selectors) {
+      for (const element of document.querySelectorAll(selector)) {
+        if (visibleRect(element)) return element;
+      }
+    }
+    return null;
+  }
+
+  function productImageFor(source) {
+    const scope = source.closest?.('[data-product-id], .product-card, article, [role="dialog"], dialog, .modal, #productModal');
+    if (!scope) return null;
+    for (const image of scope.querySelectorAll('img')) {
+      if (image.complete !== false && (image.currentSrc || image.src) && visibleRect(image)) return image;
+    }
+    return null;
+  }
+
+  function bump(target) {
+    if (reducedMotion() || typeof target?.animate !== 'function') return;
+    target.animate([
+      { transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(0.96)' }, { transform: 'scale(1)' },
+    ], { duration: 420, easing: 'ease-out' });
+    const badge = document.querySelector('#cartCount');
+    badge?.animate?.([
+      { transform: 'scale(1)' }, { transform: 'scale(1.45)' }, { transform: 'scale(1)' },
+    ], { duration: 360, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+  }
+
+  // The product picture (or a small dot when the card has none) flies along an
+  // arc into the header cart, then the cart icon and its count pop once.
+  // Returns true when a flight started; onLand runs when it reaches the cart.
+  function flyToCart(source, onLand) {
+    try {
+      const target = cartTarget();
+      const from = source && visibleRect(source);
+      if (!target || !from || !document.body || typeof document.body.animate !== 'function' || reducedMotion()) {
+        bump(target);
+        return false;
+      }
+      const image = productImageFor(source);
+      const start = visibleRect(image) || from;
+      const end = target.getBoundingClientRect();
+      const size = image ? Math.max(48, Math.min(96, start.width, start.height)) : 18;
+      const startX = start.left + start.width / 2 - size / 2;
+      const startY = start.top + start.height / 2 - size / 2;
+      const dx = end.left + end.width / 2 - size / 2 - startX;
+      const dy = end.top + end.height / 2 - size / 2 - startY;
+
+      const track = document.createElement('div');
+      Object.assign(track.style, {
+        position: 'fixed', left: `${startX}px`, top: `${startY}px`, width: `${size}px`, height: `${size}px`,
+        zIndex: '2147483000', pointerEvents: 'none', willChange: 'transform',
+      });
+      const ghost = document.createElement(image ? 'img' : 'span');
+      if (image) {
+        ghost.src = image.currentSrc || image.src;
+        ghost.alt = '';
+        ghost.decoding = 'async';
+      }
+      ghost.setAttribute('aria-hidden', 'true');
+      Object.assign(ghost.style, {
+        display: 'block', width: '100%', height: '100%', objectFit: 'cover', borderRadius: image ? '14px' : '50%',
+        background: image ? '#fff' : '#f97316', boxShadow: '0 10px 28px rgba(15, 23, 42, .28)', willChange: 'transform, opacity',
+      });
+      track.appendChild(ghost);
+      document.body.appendChild(track);
+
+      const duration = Math.round(Math.min(900, Math.max(560, Math.hypot(dx, dy) * 0.75)));
+      // Sideways motion eases out while the vertical motion eases in, which
+      // traces a natural curve instead of a straight line.
+      track.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${dx}px)` }],
+        { duration, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' });
+      const flight = ghost.animate([
+        { transform: 'translateY(0) scale(1)', opacity: 1, borderRadius: image ? '14px' : '50%' },
+        { transform: `translateY(${dy * 0.25}px) scale(.85)`, opacity: 1, offset: 0.35 },
+        { transform: `translateY(${dy}px) scale(.16)`, opacity: 0.55, borderRadius: '50%' },
+      ], { duration, easing: 'cubic-bezier(.55,0,.8,.45)', fill: 'forwards' });
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        track.remove();
+        onLand?.();
+        bump(target);
+      };
+      flight.finished.then(finish, finish);
+      setTimeout(finish, duration + 400);
+      return true;
+    } catch {
+      return false; // the cart still updates when an animation cannot run
+    }
   }
 
   async function setQuantity(idValue, quantity) {
@@ -146,7 +272,7 @@
   }
 
   function updateBadges() {
-    const total = count();
+    const total = count() + Math.max(0, pendingUnits);
     document.querySelectorAll('#cartCount, [data-cart-count]').forEach((element) => { element.textContent = total; });
   }
 
@@ -172,7 +298,7 @@
   window.ClassicMartCart = {
     getItems, replace, add, setQuantity, remove, clear, count,
     asLegacyCart, cartUrl, getCsrfToken, navigate, decorateLinks, updateBadges,
-    refresh, ready, getServerTotals, getPromotions, getVersion,
+    refresh, ready, getServerTotals, getPromotions, getVersion, flyToCart,
   };
 
   initialize();
