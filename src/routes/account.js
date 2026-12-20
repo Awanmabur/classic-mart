@@ -7,6 +7,7 @@ import { PUBLIC_ACCOUNT_TYPES, publicAccountType, assertPublicRegistrationOpen }
 import { z } from 'zod';
 import rateLimit from '../middleware/rate-limit.js';
 import { asyncHandler, AppError, userMessage } from '../core/errors.js';
+import { sameOriginReturn } from '../services/shopping-country.js';
 import { normalizePhone } from '../core/crypto.js';
 import { Device, PrivacyRequest, PromoterContactRequest, SellerContactRequest, User } from '../models/index.js';
 import { requireAuth, requireVerified } from '../middleware/auth.js';
@@ -309,7 +310,7 @@ router.post(
       metadata: { enabled: request.user.preferences.lowData },
     });
     setFlash(request, 'success', request.user.preferences.lowData ? 'Low-data mode enabled.' : 'Low-data mode disabled.');
-    response.redirect(request.get('referer')?.startsWith(`${request.protocol}://${request.get('host')}`) ? request.get('referer') : '/account/profile');
+    response.redirect(sameOriginReturn(request.get('referer'), '/account/profile'));
   }),
 );
 

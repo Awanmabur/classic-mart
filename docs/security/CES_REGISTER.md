@@ -24,7 +24,7 @@ not had a dedicated check. The table records where each section stands and what 
 | 11 | Backend engineering | Partial | Transactions, idempotency keys, rate limits, health/readiness endpoints. |
 | 12 | Database integrity | Partial | Integer minor units for money, indexes (`src/core/indexes.js`), migration plan script. |
 | 13 | API engineering | Partial | Zod schemas and structured errors. No OpenAPI contract. |
-| 14 | Application security | Partial | See SEC register; CSP styles still allow inline (SEC-130). |
+| 14 | Application security | Partial | See SEC register (145 Pass, 149 Partial, 7 Fail); CSP styles still allow inline (SEC-130). |
 | 15 | Authentication | Partial | Argon2id, MFA/passkeys, session rotation; password policy now length + blocklist (SEC-064..066). |
 | 16 | Authorization | Partial | Server-side role/scope checks and live tests; no independent test evidence. |
 | 17 | Multi-tenancy | Partial | Store/country scoping with live tests; no independent cross-tenant test evidence. |
@@ -56,7 +56,7 @@ not had a dedicated check. The table records where each section stands and what 
 | 47 | Documentation | Partial | README, setup, architecture, threat model, route map. No ADR set. |
 | 48-54 | Governance guidance | Not applicable | Reference material, not controls. |
 | 55 | Threat modelling | Partial | `docs/THREAT_MODEL.md`; no abuse-case inventory review date. |
-| 56 | Supply chain | Verified (repo) | Lockfile, Actions pinned to SHAs, base image digest, SBOM, provenance, `npm audit` 0 known. |
+| 56 | Supply chain | Verified (repo) | Lockfile, Actions pinned to SHAs, base image digest, SBOM, provenance, `npm audit` 0 known, full-history secret scan, Dependabot. |
 | 57 | Domain, DNS, TLS, email identity | Owner | |
 | 58 | Cache correctness | Partial | Private responses `no-store` by default; guest pages opt into short caching. |
 | 59 | Data governance | Owner | No data dictionary or classification table yet. |
@@ -66,7 +66,7 @@ not had a dedicated check. The table records where each section stands and what 
 | 63 | Search operations | Partial | Eligibility-based sitemaps; Search Console evidence owner-held. |
 | 64 | Assurance profile | Partial | Marketplace profile: inventory, seller isolation, checkout, refunds covered by tests; feeds not set up. |
 | 65 | AI agent safety | Verified (process) | Agent work on feature branches through PRs; no production actions. |
-| 66 | Vulnerability management and disclosure | Partial | security.txt published; no independent penetration test recorded. |
+| 66 | Vulnerability management and disclosure | Partial | security.txt published; no DAST or independent penetration test recorded (SEC-524, SEC-529 Fail). |
 | 67 | Evidence scoring | Partial | This register and `SEC_CONTROL_REGISTER.csv` (new). |
 | 68 | Lifecycle and decommissioning | Owner | |
 | 69 | Ownership and cadence | Owner | Owner column in the registers is TBD. |

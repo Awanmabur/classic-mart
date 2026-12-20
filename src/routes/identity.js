@@ -122,6 +122,7 @@ async function establishSession(request, user, remember, { deferSave = false } =
   await regenerate(request);
   request.session.userId = user._id.toString();
   request.session.tokenVersion = user.security.tokenVersion;
+  request.session.authenticatedAt = Date.now();
   if (continuity.cartKey) request.session.cartKey = continuity.cartKey;
   if (continuity.catalogueKey) request.session.catalogueKey = continuity.catalogueKey;
   if (continuity.promoterTouchId) request.session.promoterTouchId = continuity.promoterTouchId;

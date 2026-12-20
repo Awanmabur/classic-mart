@@ -12,6 +12,9 @@ import { hydrateBusinessAuthorization } from '../services/business-authorization
 import { hydrateSellerAuthorization } from '../services/seller-authorization.js';
 import { requiresPrivilegedMfaForRequest } from './privileged-mfa-paths.js';
 
+export const SESSION_ABSOLUTE_MS = Object.freeze({ standard: 30 * 24 * 60 * 60_000, privileged: 12 * 60 * 60_000 });
+export const absoluteSessionLifetime = actor => (mfaRequiredForUser(actor, true) ? SESSION_ABSOLUTE_MS.privileged : SESSION_ABSOLUTE_MS.standard);
+
 export async function loadUser(request, response, next) {
   try {
     if (!request.session?.userId) {
@@ -42,6 +45,19 @@ export async function loadUser(request, response, next) {
     }
 
     if (!device) {
+      request.session.destroy(() => {});
+      response.locals.user = null;
+      return next();
+    }
+
+    // Absolute session lifetime (SEC-110): rolling activity cannot keep a
+    // session alive past its limit. Sessions created before this rule start
+    // their clock now instead of ending at once.
+    if (!Number.isFinite(request.session.authenticatedAt)) request.session.authenticatedAt = Date.now();
+    if (Date.now() - request.session.authenticatedAt > absoluteSessionLifetime(actor)) {
+      device.revokedAt = new Date();
+      device.revokedReason = 'session_expired';
+      await device.save();
       request.session.destroy(() => {});
       response.locals.user = null;
       return next();
