@@ -3973,3 +3973,26 @@ body { font-size: 15px; line-height: 1.55; }
     display: none !important;
   }
 }
+
+/* Product preview opens in its final layout with the card photo and a quiet
+   placeholder while the current price and stock are checked. */
+.product-preview-loading .gallery-thumb { display: grid; place-items: center; }
+.product-preview-loading-note { margin: 0 0 18px; color: var(--muted, #6b7280); }
+.product-preview-loading-lines { display: grid; gap: 12px; }
+.product-preview-skeleton {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #eef1f5 0%, #f7f9fb 50%, #eef1f5 100%);
+  background-size: 200% 100%;
+  animation: previewLoadingShimmer 1.2s linear infinite;
+}
+.product-preview-skeleton-badge { width: 120px; height: 27px; border-radius: 14px; }
+.product-preview-loading-lines span:nth-child(1) { width: 42%; height: 30px; }
+.product-preview-loading-lines span:nth-child(2) { width: 88%; }
+.product-preview-loading-lines span:nth-child(3) { width: 74%; }
+.product-preview-loading-lines span:nth-child(4) { width: 56%; height: 44px; border-radius: 12px; }
+@keyframes previewLoadingShimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .product-preview-skeleton { animation: none; }
+}
