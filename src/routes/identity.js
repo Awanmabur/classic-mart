@@ -7,7 +7,7 @@ import { hydratePlatformAuthorization } from '../services/platform-grants.js';
 import { hydrateBusinessAuthorization } from '../services/business-authorization.js';
 import { env } from '../config/env.js';
 import rateLimit from '../middleware/rate-limit.js';
-import { asyncHandler, AppError } from '../core/errors.js';
+import { asyncHandler, AppError, userMessage } from '../core/errors.js';
 import { hashToken, hashValue, normalizePhone, randomToken } from '../core/crypto.js';
 import { canonicalPhone } from '../core/phone.js';
 import { Device, Order, User } from '../models/index.js';
@@ -358,7 +358,7 @@ router.post(
         metadata: { code: error.code || 'SIGNUP_FAILED' },
       });
       return response.status(error.status || 422).render('signup', {
-        pageError: error.message,
+        pageError: userMessage(error),
         values: {
           name: request.body.name || '',
           email: request.body.email || '',
@@ -516,7 +516,7 @@ router.post(
       return response.redirect('/login');
     } catch (error) {
       return response.status(error.status || 422).render('reset-password', {
-        pageError: error.message,
+        pageError: userMessage(error),
       });
     }
   }),

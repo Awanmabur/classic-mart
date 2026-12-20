@@ -27,7 +27,7 @@ control register (phase 6).
 |---|---|---|---|
 | 1 | No `Permissions-Policy`; no CSP violation reporting; no `security.txt` disclosure contact | SEC-134, SEC-538, CES 18, CES 66 | Done in this PR |
 | 2 | Actions pinned by tag not SHA; Docker base image not pinned by digest; one moderate npm advisory | SEC-402, SEC-443, CES 56 | Done |
-| 3 | Password rules force character classes; no common/breached password blocklist | SEC-065, SEC-066 | Planned |
+| 3 | Password rules force character classes; no common/breached password blocklist | SEC-065, SEC-066 | Done |
 | 4 | About 25 copies of CSV formula-neutralising helpers with slightly different rules | SEC-296, CES 35 | Planned |
 | 5 | CSP allows `'unsafe-inline'` styles (55 inline `style=""` attributes) | SEC-130 | Planned, no visual change |
 | 6 | No control register with per-control status and evidence | CES 67, SEC-581..610 | Planned |
@@ -55,3 +55,17 @@ control register (phase 6).
   Trivy scan and container checks run. The runtime stage still runs `apt-get upgrade`.
 - `semver` (via `sharp`) moved from 7.8.5 to 7.8.6 for GHSA-rfgr-cjwv-66j6. `npm audit`
   now reports 0 vulnerabilities.
+
+## Phase 3 details
+
+- `src/core/password-policy.js` replaces the upper/lower/digit rules for signup, reset and
+  password change with NIST SP 800-63B-4 style checks: 12 to 128 characters, spaces and
+  passphrases allowed, and refusal of passwords that are mostly a common breached base word
+  (also after `@`→a, `0`→o style substitutions and trailing digits), repeated or sequential
+  characters, or the person's own email name or display name. The check runs locally; no
+  password or hash leaves the server.
+- Validation failures on signup, reset and password change now show one readable sentence
+  instead of the raw JSON list of validation issues they showed before.
+- The reset-password page listed rules the server did not enforce (8 characters, uppercase,
+  number). It now states the real rules, with the same layout.
+- Operator recovery scripts keep their own stricter checks.

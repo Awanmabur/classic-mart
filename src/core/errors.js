@@ -14,3 +14,10 @@ export function asyncHandler(handler) {
     Promise.resolve(handler(request, response, next)).catch(next);
   };
 }
+
+// Validation failures carry a JSON list of issues as their message. Show a
+// person the first issue's sentence instead.
+export function userMessage(error) {
+  if (error?.name === 'ZodError' && Array.isArray(error.issues)) return error.issues[0]?.message || 'Check the information and try again.';
+  return error?.message || 'Something went wrong. Try again.';
+}
