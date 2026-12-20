@@ -178,7 +178,7 @@ jobs:
           if-no-files-found: error
   secret-scan:
     # Full-history secret scan (SEC-243). Reviewed false positives are listed
-    # by fingerprint in .gitleaksignore.
+    # in .gitleaks.toml.
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:

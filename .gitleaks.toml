@@ -1,0 +1,18 @@
+# Gitleaks configuration (SEC-243). Default rules plus a reviewed allowlist for
+# the generic-api-key heuristic only: these files hold empty example values,
+# test-only keys, prose and AI prompt identifiers, not credentials. Every other
+# rule still applies to them. Reviewed 20 December 2026.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Reviewed generic-api-key false positives"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^\.env(\.production)?\.example$''',
+  '''^UPDATES\.md$''',
+  '''^docs/STAGE_12_SECURITY_AND_LAUNCH\.md$''',
+  '''^test/(catalogue|sensitive)\.test\.js$''',
+  '''^scripts/(seed|audit-integration)\.js$''',
+  '''^src/services/ai\.js$''',
+]

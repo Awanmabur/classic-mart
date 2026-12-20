@@ -111,7 +111,7 @@ Code gaps fixed in this phase:
 | SEC-110 | Rolling sessions never expired while used ("remember me" rolled for ever) | Absolute lifetime: 30 days, 12 hours for privileged roles; mobile refresh rotation capped at 90 days |
 | SEC-136 | Low-data toggle redirected to any Referer that started with the site origin, so `https://site.example.evil.test` passed | Parsed same-origin check (`sameOriginReturn`) |
 | SEC-233/264/274 | Production accepted plaintext MongoDB/Redis URIs | Launch gate refuses non-TLS URIs unless `DATA_PLAINTEXT_PRIVATE_NETWORK=true` is set deliberately |
-| SEC-243/526 | No history secret scan | Gitleaks over all 381 commits: 16 findings, all reviewed false positives (`.gitleaksignore`); CI `secret-scan` job gates promotion |
+| SEC-243/526 | No history secret scan | Gitleaks over all 381 commits: 16 findings, all reviewed false positives (path allowlist for the generic rule in `.gitleaks.toml`); CI `secret-scan` job gates promotion |
 | SEC-445/522 | No automated dependency update monitoring | `.github/dependabot.yml` for npm, Actions and the base image |
 
 Remaining Fail rows need work outside the code: an adaptive bot challenge (SEC-178,
