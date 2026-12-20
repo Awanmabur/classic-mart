@@ -26,7 +26,7 @@ control register (phase 6).
 | Phase | Gap | Controls | Status |
 |---|---|---|---|
 | 1 | No `Permissions-Policy`; no CSP violation reporting; no `security.txt` disclosure contact | SEC-134, SEC-538, CES 18, CES 66 | Done in this PR |
-| 2 | Actions pinned by tag not SHA; Docker base image not pinned by digest; one moderate npm advisory | SEC-402, SEC-443, CES 56 | Planned |
+| 2 | Actions pinned by tag not SHA; Docker base image not pinned by digest; one moderate npm advisory | SEC-402, SEC-443, CES 56 | Done |
 | 3 | Password rules force character classes; no common/breached password blocklist | SEC-065, SEC-066 | Planned |
 | 4 | About 25 copies of CSV formula-neutralising helpers with slightly different rules | SEC-296, CES 35 | Planned |
 | 5 | CSP allows `'unsafe-inline'` styles (55 inline `style=""` attributes) | SEC-130 | Planned, no visual change |
@@ -45,3 +45,13 @@ control register (phase 6).
   (default: the public contact address already in `llms.txt`), an expiry 180 days ahead,
   English, and its canonical URL. `/security.txt` redirects to it.
   Owner action: set `SECURITY_CONTACT` to a monitored security inbox if one exists.
+
+## Phase 2 details
+
+- Every third-party GitHub Action is pinned to a full commit SHA, with the tag kept as a
+  comment for update tooling. A contract test fails if any remote `uses:` is not a SHA.
+- Both Dockerfile stages use `node:24-bookworm-slim` pinned by its multi-arch index digest.
+  To update: resolve the new digest for the same tag, change both `FROM` lines, and let CI's
+  Trivy scan and container checks run. The runtime stage still runs `apt-get upgrade`.
+- `semver` (via `sharp`) moved from 7.8.5 to 7.8.6 for GHSA-rfgr-cjwv-66j6. `npm audit`
+  now reports 0 vulnerabilities.
