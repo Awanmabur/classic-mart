@@ -44,10 +44,10 @@
       <label class="sr-only" for="searchInput">Search products</label>
       <input autocomplete="off" id="searchInput" placeholder="Search for products, brands and more..." type="search"/>
       <div class="search-tool-actions" aria-label="Alternative search options">
-        <button aria-label="Search by image" class="search-tool-button" data-image-search type="button" title="Search by image"><img alt="" aria-hidden="true" src="/assets/icons/camera.svg"/></button>
+        <button aria-label="Search by image or scan a barcode" class="search-tool-button" data-image-search type="button" title="Search by image or scan a barcode"><img alt="" aria-hidden="true" src="/assets/icons/camera.svg"/></button>
         <button aria-label="Search by voice" class="search-tool-button" data-voice-search type="button" title="Search by voice"><img alt="" aria-hidden="true" src="/assets/icons/microphone.svg"/></button>
-        <label class="sr-only" for="imageSearchInput">Choose an image to search for similar products</label>
-        <input accept="image/jpeg,image/png,image/webp,image/avif" class="sr-only" data-image-search-input id="imageSearchInput" tabindex="-1" type="file"/>
+        <label class="sr-only" for="imageSearchInput">Take or choose a photo to find similar products or scan a barcode</label>
+        <input accept="image/*" class="sr-only" data-image-search-input id="imageSearchInput" tabindex="-1" type="file"/>
       </div>
       <button aria-label="Search products" class="search-button" type="submit">
         <img alt="" aria-hidden="true" src="/assets/icons/magnifying-glass.svg"/><span>Search</span>
