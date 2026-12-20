@@ -240,7 +240,7 @@ async function resolveSellable(productPublicId, variantPublicId, countryCode) {
   // stock while the context is checked. matchesSellableVariant still requires
   // the variant's currency to match the country before it can be sold.
   const namedVariant = variantPublicId
-    ? ProductVariant.findOne({ publicId: variantPublicId, productId: product._id, storeId: product.storeId, active: true }).lean()
+    ? ProductVariant.findOne({ publicId: variantPublicId, productId: product._id, storeId: product.storeId, active: true }).lean().exec()
     : null;
   const namedStock = namedVariant?.then((row) => row ? fulfillableStockAvailability([row], countryCode) : []);
   namedStock?.catch(() => {});
