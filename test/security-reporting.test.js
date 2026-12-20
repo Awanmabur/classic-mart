@@ -21,6 +21,8 @@ test('every response restricts browser capabilities and names a CSP report endpo
   const csp = response.headers['content-security-policy'];
   assert.match(csp, /report-uri \/csp-report/);
   assert.match(csp, /report-to csp-endpoint/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /script-src 'self' 'nonce-[^']+'/);
 });
 
 test('security.txt publishes an RFC 9116 contact with a future expiry', async () => {
@@ -50,4 +52,10 @@ test('CSP report summaries drop query strings and ignore unrelated payloads', ()
   assert.equal(modern.document, '/p');
   assert.deepEqual(summarizeCspReports([{ type: 'deprecation', body: {} }, null, 'text']), []);
   assert.equal(summarizeCspReports(Array.from({ length: 50 }, () => ({ 'csp-report': {} }))).length, 10);
+});
+
+test('inline-style reporting is off unless explicitly enabled', async () => {
+  const response = await request(app).get('/health/live').expect(200);
+  assert.equal(response.headers['content-security-policy-report-only'], undefined);
+  assert.match(response.headers['content-security-policy'], /style-src 'self' 'unsafe-inline'/);
 });

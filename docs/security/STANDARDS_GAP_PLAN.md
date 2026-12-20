@@ -29,8 +29,8 @@ control register (phase 6).
 | 2 | Actions pinned by tag not SHA; Docker base image not pinned by digest; one moderate npm advisory | SEC-402, SEC-443, CES 56 | Done |
 | 3 | Password rules force character classes; no common/breached password blocklist | SEC-065, SEC-066 | Done |
 | 4 | About 25 copies of CSV formula-neutralising helpers with slightly different rules | SEC-296, CES 35 | Done |
-| 5 | CSP allows `'unsafe-inline'` styles (55 inline `style=""` attributes) | SEC-130 | Planned, no visual change |
-| 6 | No control register with per-control status and evidence | CES 67, SEC-581..610 | Planned |
+| 5 | CSP allows `'unsafe-inline'` styles (55 inline `style=""` attributes) | SEC-130 | Staged: report-only policy added; enforcement after UI threads land |
+| 6 | No control register with per-control status and evidence | CES 67, SEC-581..610 | Done (first pass) |
 
 ## Phase 1 details
 
@@ -79,3 +79,23 @@ control register (phase 6).
   (`stage9.js`) ignored formulas behind leading spaces or tabs and left cells unquoted; the
   wallet statement, payout export and finance report ignored leading control characters.
 - `test/csv-cell.test.js` covers the rule and fails if a local formula check reappears.
+
+## Phase 5 status (staged)
+
+Removing `'unsafe-inline'` from `style-src` needs about 20 dashboard partials that draw bars
+with `style="width:<%= n %>%"`, static inline styles in policy pages, four printable
+documents with `<style>` blocks, and HTML built in browser scripts. Those files are being
+changed by the dashboard-speed and product-preview work, so enforcement waits until that
+work merges. This PR adds the measuring step the standard asks for (CES 18 staged
+rollout): set `CSP_STYLE_REPORT_ONLY=true` to send a report-only nonce style policy that
+blocks nothing and reports every inline style through `/csp-report`. It is off by default
+so normal visitors send no extra report requests.
+
+## Phase 6: registers
+
+- `SEC_CONTROL_REGISTER.csv`: all 610 SEC controls with domain, priority, release-blocker
+  flag, status, evidence and owner. First pass: 18 Pass, 10 Partial, 124 owner evidence
+  needed, 20 N/A (no native mobile app), 438 not yet assessed. Of the 18 Critical controls:
+  4 Pass, 7 Partial, 5 owner evidence, 2 need independent testing.
+- `CES_REGISTER.md`: the 70 CES sections with status and evidence or gap.
+- Statuses come from source inspection and local tests, not production evidence.

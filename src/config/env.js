@@ -300,6 +300,7 @@ export const env = Object.freeze({
     workerBatch: integer(process.env.AI_WORKER_BATCH, 5),
   }),
   security: Object.freeze({
+    cspStyleReportOnly: boolean(process.env.CSP_STYLE_REPORT_ONLY, false),
     idsEnabled: boolean(process.env.IDS_ENABLED, true),
     ipsEnabled: boolean(process.env.IPS_ENABLED, true),
     privilegedMfaRequired: simpleLoginMode ? false : boolean(process.env.PRIVILEGED_MFA_REQUIRED, nodeEnv === 'production'),

@@ -143,6 +143,12 @@ export function createApp(redisClient) {
   app.use((_request, response, next) => {
     response.setHeader('Reporting-Endpoints', `${CSP_REPORT_GROUP}="${CSP_REPORT_PATH}"`);
     response.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+    // Staged removal of 'unsafe-inline' styles (SEC-130): when enabled, report
+    // inline styles that a nonce-only style policy would block, without
+    // blocking anything.
+    if (env.security.cspStyleReportOnly) {
+      response.setHeader('Content-Security-Policy-Report-Only', `style-src 'self' 'nonce-${response.locals.cspNonce}'; report-uri ${CSP_REPORT_PATH}; report-to ${CSP_REPORT_GROUP}`);
+    }
     next();
   });
   app.use(originGuard);
