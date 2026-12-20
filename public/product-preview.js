@@ -582,10 +582,10 @@
     const previous = button?.innerHTML || '';
     if (button) {
       button.disabled = true;
-      button.textContent = buyNow ? 'Preparing checkout…' : 'Adding…';
+      button.textContent = buyNow ? 'Preparing checkout…' : 'Added ✓';
     }
     try {
-      await window.ClassicMartCart.add(product, state.quantity);
+      await window.ClassicMartCart.add(product, state.quantity, buyNow ? {} : { source: button });
       if (buyNow) window.location.assign('/cart');
       else {
         showToast(`${state.quantity} × ${product.name} added to cart`);
@@ -604,11 +604,10 @@
     if (!product || !window.ClassicMartCart) return;
     const previous = button.innerHTML;
     button.disabled = true;
-    button.textContent = 'Adding…';
+    button.textContent = 'Added ✓';
     try {
-      await window.ClassicMartCart.add(product, 1);
+      await window.ClassicMartCart.add(product, 1, { source: button });
       showToast(`${product.name} added to cart`);
-      button.textContent = 'Added ✓';
     } catch (error) {
       showToast(error.message || 'Product could not be added.', { type: 'error' });
       button.innerHTML = previous;

@@ -19,7 +19,7 @@ test('product preview recalculates price, stock and SKU for quantity and variant
 test('preview cart actions persist the selected variant before navigation', () => {
   const source = read('public/script.js');
   assert.match(source, /const added = await addToCart\(buyNow\.dataset\.buyNow, previewState\.quantity, previewState\.variantId\)/);
-  assert.match(source, /const added = await addToCart\(modalAdd\.dataset\.modalAddCart, previewState\.quantity, previewState\.variantId\)/);
+  assert.match(source, /const added = await addToCart\(modalAdd\.dataset\.modalAddCart, previewState\.quantity, previewState\.variantId, modalAdd\)/);
   assert.doesNotMatch(source, /addToCart\(buyNow[^\n]+\);\s*window\.location\.assign/s);
   assert.doesNotMatch(source, /addToCart\(modalAdd[^\n]+\);\s*window\.location\.assign/s);
 });
