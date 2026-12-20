@@ -1,0 +1,47 @@
+# Classic Engineering Standard and Security Master Standard: gap plan
+
+Scope: Classic Engineering Standard (CES v1.1) and Security Master Standard (610 SEC controls),
+checked against the Classic Mart source on the combined release line (PR 23).
+This is an engineering gap list from source inspection and local test runs. It is not an
+audit result or certification. Organisational controls (policy, training, cloud-account MFA,
+restore drills, vendor reviews) need evidence from their owners and are tracked in the
+control register (phase 6).
+
+## Baseline already in place (source and test evidence)
+
+| Area | Evidence |
+|---|---|
+| Password hashing (SEC-062/063) | Argon2id via `argon2` |
+| Session rotation, cookie flags (SEC-102..107) | `docs/ASVS_SELF_REVIEW.md`, auth/session tests |
+| CSRF (SEC-139) | `src/middleware/csrf.js`, `test/app.test.js` |
+| Nonce-based script CSP, frame-ancestors (SEC-130/131) | `src/app.js` helmet config |
+| JSON-in-HTML escaping (XSS) | `jsonForHtml` in `src/services/seo.js` |
+| Payment success only after provider verification (SEC-301) | `verifyAndApplyPayment`, Pesapal IPN processing |
+| Upload malware scanning (SEC-290) | `src/services/malware.js` (ClamAV) |
+| Non-root container, SBOM, Trivy, provenance (SEC-349/453/456) | `Dockerfile`, `.github/workflows/ci.yml` |
+| Static security gate | `npm run security:check` |
+
+## Gaps and phases
+
+| Phase | Gap | Controls | Status |
+|---|---|---|---|
+| 1 | No `Permissions-Policy`; no CSP violation reporting; no `security.txt` disclosure contact | SEC-134, SEC-538, CES 18, CES 66 | Done in this PR |
+| 2 | Actions pinned by tag not SHA; Docker base image not pinned by digest; one moderate npm advisory | SEC-402, SEC-443, CES 56 | Planned |
+| 3 | Password rules force character classes; no common/breached password blocklist | SEC-065, SEC-066 | Planned |
+| 4 | About 25 copies of CSV formula-neutralising helpers with slightly different rules | SEC-296, CES 35 | Planned |
+| 5 | CSP allows `'unsafe-inline'` styles (55 inline `style=""` attributes) | SEC-130 | Planned, no visual change |
+| 6 | No control register with per-control status and evidence | CES 67, SEC-581..610 | Planned |
+
+## Phase 1 details
+
+- `Permissions-Policy` grants only what the storefront uses: microphone (voice search),
+  camera (photo search), passkeys, Web Share and clipboard write, each to this origin only.
+  Everything else (geolocation, payment, USB, topics, sensors) is denied.
+- CSP now carries `report-uri /csp-report` and `report-to csp-endpoint`, with a
+  `Reporting-Endpoints` header. `/csp-report` accepts at most 16 KB, is rate limited,
+  stores nothing, and logs only the directive and URL paths (query strings dropped,
+  because they can carry reset or payment tokens).
+- `/.well-known/security.txt` (RFC 9116) lists `SECURITY_CONTACT`
+  (default: the public contact address already in `llms.txt`), an expiry 180 days ahead,
+  English, and its canonical URL. `/security.txt` redirects to it.
+  Owner action: set `SECURITY_CONTACT` to a monitored security inbox if one exists.

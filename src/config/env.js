@@ -203,6 +203,8 @@ export const env = Object.freeze({
   port: integer(process.env.PORT, 3000),
   baseUrl: process.env.BASE_URL || 'http://localhost:3000',
   buildSha: String(process.env.BUILD_SHA || process.env.SOURCE_COMMIT || '').trim(),
+  // RFC 9116 contact URIs published in /.well-known/security.txt.
+  securityContacts: Object.freeze(csv(process.env.SECURITY_CONTACT || 'mailto:info@classictechgroup.com')),
   mongoUri: projectMongoUri(),
   redisUrl: process.env.REDIS_URL || '',
   sessionSecret: secret(
