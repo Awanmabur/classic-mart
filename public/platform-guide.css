@@ -13,8 +13,8 @@
   border: 1px solid var(--orange, #ff6500);
   border-radius: 999px;
   background: var(--orange, #ff6500);
-  /* Keep the dark microphone against the approved orange. */
-  color: #111a34;
+  /* White microphone on the approved orange launcher. */
+  color: #fff;
   box-shadow: 0 8px 24px rgb(17 24 39 / 18%);
   cursor: grab;
   touch-action: none;
@@ -34,7 +34,7 @@
   z-index: 4101;
   box-sizing: border-box;
   width: min(284px, calc(100vw - 16px));
-  max-height: min(320px, calc(100dvh - 16px));
+  max-height: min(460px, calc(100dvh - 16px));
   overflow: auto;
   padding: 14px 16px 12px;
   border: 1px solid #e5e7eb;
@@ -106,6 +106,26 @@
   font-weight: 650;
   line-height: 1.45;
 }
+.classic-voice-answer {
+  margin: 0 0 8px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: #f7f8fa;
+  color: var(--text, #172033);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.classic-voice-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 0 8px; }
+.classic-voice-links a {
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--orange, #ff6500);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.classic-voice-links a:focus-visible { outline: 3px solid var(--navy, #14253d); outline-offset: 2px; }
 .classic-voice-notice { margin: 0; color: #56606d; font-size: 10px; line-height: 1.45; text-align: center; }
 .classic-voice-fallback {
   display: block;

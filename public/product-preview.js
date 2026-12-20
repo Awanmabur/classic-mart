@@ -535,7 +535,7 @@
       state.variantId = '';
       window.ClassicMartSharing.closeFallback();
       for (const button of [qs('#productModalShare'), qs('#productModalWishlist')]) if (button) button.disabled = true;
-      window.ClassicMartProductPreviewData.showPending(content, name || productById(id)?.name);
+      window.ClassicMartProductPreviewData.showPending(content, name || productById(id)?.name, { productId: id, image: productById(id)?.image });
       openModal(returnFocus);
       // Request only the selected product before fetching optional personal
       // catalogue state. A guest no longer downloads the entire catalogue.

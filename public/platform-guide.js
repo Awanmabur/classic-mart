@@ -19,11 +19,13 @@
   hud.hidden = true;
   hud.setAttribute('role', 'region');
   hud.setAttribute('aria-label', 'Classic Mart voice assistant status');
-  hud.innerHTML = '<div class="classic-voice-hud-head"><span class="classic-voice-indicator" aria-hidden="true"></span><strong>Classic AI Voice</strong><button class="classic-voice-stop" type="button" aria-label="Stop Classic AI voice assistant">' + stopIcon + '</button></div><div class="classic-voice-waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p class="classic-voice-status" role="status" aria-live="polite" aria-atomic="true">Tap to speak</p><p class="classic-voice-notice">Microphone starts on tap. Recognized words are sent to Classic Mart for an answer. Your browser may use a speech service.</p><a class="classic-voice-fallback" href="/ask-classic" hidden>Open Classic AI without voice</a>';
+  hud.innerHTML = '<div class="classic-voice-hud-head"><span class="classic-voice-indicator" aria-hidden="true"></span><strong>Classic AI Voice</strong><button class="classic-voice-stop" type="button" aria-label="Stop Classic AI voice assistant">' + stopIcon + '</button></div><div class="classic-voice-waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p class="classic-voice-status" role="status" aria-live="polite" aria-atomic="true">Tap to speak</p><p class="classic-voice-answer" hidden></p><nav class="classic-voice-links" aria-label="Voice answer links" hidden></nav><p class="classic-voice-notice">Microphone starts on tap. Recognized words are sent to Classic Mart for an answer. Your browser may use a speech service.</p><a class="classic-voice-fallback" href="/ask-classic" hidden>Open Classic AI without voice</a>';
   document.body.append(trigger, hud);
   const status = hud.querySelector('.classic-voice-status');
   const fallback = hud.querySelector('.classic-voice-fallback');
   const stop = hud.querySelector('.classic-voice-stop');
+  const answerText = hud.querySelector('.classic-voice-answer');
+  const answerLinks = hud.querySelector('.classic-voice-links');
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const SynthUtterance = window.SpeechSynthesisUtterance;
@@ -168,8 +170,23 @@
     if (synth) { try { synth.cancel(); } catch {} }
     speech = null;
   }
+  function showAnswer(answer = '', links = []) {
+    answerText.textContent = answer;
+    answerText.hidden = !answer;
+    answerLinks.replaceChildren(...links
+      .filter(link => link && typeof link.href === 'string' && link.href.startsWith('/') && !link.href.startsWith('//'))
+      .slice(0, 2)
+      .map(link => {
+        const anchor = document.createElement('a');
+        anchor.href = link.href;
+        anchor.textContent = String(link.label || 'Open');
+        return anchor;
+      }));
+    answerLinks.hidden = !answerLinks.childElementCount;
+  }
   function close() {
     version++;
+    showAnswer();
     request?.abort(); request = null;
     sessionController?.abort(); sessionController = null;
     sessionTask = null;
@@ -202,31 +219,55 @@
     try { return await task; } finally { if (sessionTask === task) sessionTask = null; }
   }
 
-  function speakAnswer(answer, generation) {
-    if (!synth || !SynthUtterance) {
-      if (generation === version) setState('error', 'Audio playback is unavailable. Open Classic AI for the full answer.');
-      return;
+  function speechChunks(answer) {
+    // Chrome stops long utterances after about 15 seconds; speak sentences.
+    const sentences = String(answer).slice(0, 1600).match(/[^.!?]+[.!?]*\s*/g) || [];
+    const chunks = [];
+    for (const sentence of sentences) {
+      const text = sentence.trim();
+      if (!text) continue;
+      if (chunks.length && (chunks.at(-1) + ' ' + text).length <= 180) chunks[chunks.length - 1] += ' ' + text;
+      else chunks.push(text);
     }
+    return chunks;
+  }
+  function speakAnswer(answer, generation) {
+    const done = () => { if (generation === version) setState('ready', 'Answer ready. Tap the microphone to ask again.'); };
+    if (!synth || !SynthUtterance) { done(); return; }
     try {
-      synth.cancel();
-      const utterance = new SynthUtterance(answer.slice(0, 1600));
-      utterance.lang = session?.locale || document.documentElement.lang || 'en';
-      speech = utterance;
-      utterance.onstart = () => {
-        if (generation === version) setState('speaking', 'Speaking your answer. Tap Stop to end.');
-      };
-      utterance.onend = () => {
-        if (generation === version) setState('ready', 'Answer complete. Tap the microphone to ask again.');
-        if (speech === utterance) speech = null;
-      };
-      utterance.onerror = () => {
-        if (generation === version) setState('error', 'Could not play the answer. Open Classic AI to read it.');
-        if (speech === utterance) speech = null;
-      };
-      synth.speak(utterance);
+      if (synth.speaking || synth.pending) synth.cancel();
+      const chunks = speechChunks(answer);
+      if (!chunks.length) { done(); return; }
+      let started = false;
+      // Some browsers never start speech without an installed voice. Keep the
+      // written answer on screen instead of waiting on "Speaking" forever.
+      const watchdog = setTimeout(() => { if (!started && generation === version) { try { synth.cancel(); } catch {} done(); } }, 4000);
+      const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+      const language = speechLanguage();
+      const voice = voices.find(item => item.lang === language) || voices.find(item => item.lang?.startsWith(language.split('-')[0]));
+      chunks.forEach((text, index) => {
+        const utterance = new SynthUtterance(text);
+        utterance.lang = voice?.lang || language;
+        if (voice) utterance.voice = voice;
+        utterance.onstart = () => {
+          started = true; clearTimeout(watchdog);
+          if (generation === version && state !== 'speaking') setState('speaking', 'Speaking your answer. Tap Stop to end.');
+        };
+        utterance.onend = () => {
+          if (index === chunks.length - 1) { clearTimeout(watchdog); if (speech === utterance) speech = null; done(); }
+        };
+        utterance.onerror = (event) => {
+          clearTimeout(watchdog);
+          if (speech === utterance) speech = null;
+          if (event?.error === 'interrupted' || event?.error === 'canceled') return;
+          done();
+        };
+        if (index === chunks.length - 1) speech = utterance;
+        synth.speak(utterance);
+      });
       if (generation === version) setState('speaking', 'Speaking your answer. Tap Stop to end.');
     } catch {
-      if (generation === version) setState('error', 'Speech playback failed. Open Classic AI for a text answer.');
+      done();
     }
   }
 
@@ -258,6 +299,7 @@
         throw new Error(data.error?.message || 'I could not retrieve an answer. Try again.');
       }
       lastAnswer = data.answer;
+      showAnswer(lastAnswer, Array.isArray(data.links) ? data.links : []);
       speakAnswer(lastAnswer, generation);
     } catch (error) {
       if (generation !== version) return;
@@ -266,7 +308,11 @@
     }
   }
 
-  function start() {
+  function speechLanguage() {
+    const tag = String(document.documentElement.lang || navigator.language || 'en').trim();
+    return /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(tag) ? tag : 'en';
+  }
+  function start(language = speechLanguage(), retried = false) {
     // Starting recognition in this direct click handler preserves user gesture
     // and does not request permission in background or during page load.
     if (!Recognition) {
@@ -275,11 +321,15 @@
     }
     close();
     const generation = version;
+    if (!window.isSecureContext) {
+      setState('unsupported', 'Voice needs a secure (https) connection.');
+      return;
+    }
     setState('connecting', 'Requesting microphone access…');
     try {
       const current = new Recognition();
       recognition = current;
-      current.lang = session?.locale || document.documentElement.lang || 'en';
+      current.lang = language;
       current.continuous = false;
       current.interimResults = false;
       current.maxAlternatives = 1;
@@ -294,11 +344,22 @@
         void ask(transcript, generation);
       };
       current.onerror = event => {
-        if (version !== generation) return;
+        if (version !== generation || recognition !== current) return;
         recognition = null;
-        setState('error', event.error === 'not-allowed' || event.error === 'service-not-allowed'
-          ? 'Microphone access denied. Check browser permission.'
-          : 'Voice recognition failed. Tap to try again.');
+        if (event.error === 'language-not-supported' && !retried && language !== 'en-US') {
+          start('en-US', true);
+          return;
+        }
+        if (event.error === 'aborted') return;
+        const messages = {
+          'not-allowed': 'Microphone access denied. Allow the microphone for this site and try again.',
+          'service-not-allowed': 'Voice recognition is turned off in this browser. Open Classic AI to type instead.',
+          'audio-capture': 'No microphone was found. Connect one and try again.',
+          'no-speech': 'No speech detected. Tap the microphone and speak clearly.',
+          network: 'Voice recognition needs an internet connection. Check your connection and try again.',
+        };
+        const message = messages[event.error] || 'Voice recognition failed. Tap to try again.';
+        setState(event.error === 'no-speech' ? 'ready' : 'error', message);
       };
       current.onend = () => {
         if (recognition !== current || version !== generation) return;

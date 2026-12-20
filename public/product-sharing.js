@@ -143,27 +143,76 @@
   if (window.ClassicMartProductPreviewData) return;
 
   const pending = new Map();
+  // A product warmed by hover, focus or touch is used once by the next open,
+  // within a short window. Every later open checks price and stock again.
+  const warmed = new Map();
+  const WARM_TTL_MS = 20_000;
+  const SAFE_ID = /^[A-Za-z0-9_-]{1,180}$/;
 
-  function showPending(container, name) {
+  function thumbnailUrl(url) {
+    const value = String(url || '');
+    return /^\/media\/catalogue\/[^?#]+$/.test(value) ? `${value}?size=thumb` : value;
+  }
+
+  function cardImage(productId) {
+    const id = String(productId || '');
+    if (!SAFE_ID.test(id)) return '';
+    const escaped = window.CSS?.escape ? CSS.escape(id) : id;
+    const holder = document.querySelector(`[data-product-id="${escaped}"], [data-product-preview="${escaped}"]`);
+    const image = holder?.closest('article, .product-card, li')?.querySelector('img:not([aria-hidden="true"])')
+      || holder?.querySelector('img');
+    const src = image?.currentSrc || image?.getAttribute('src') || '';
+    return src && !/\/assets\/icons\//.test(src) ? src : '';
+  }
+
+  function preloadImage(url, priority = 'low') {
+    if (!url) return;
+    const image = new Image();
+    image.decoding = 'async';
+    try { image.fetchPriority = priority; } catch { /* Optional browser hint. */ }
+    image.src = url;
+  }
+
+  function showPending(container, name, { productId = '', image = '' } = {}) {
     const status = document.createElement('div');
     status.className = 'product-preview-loading';
     status.setAttribute('role', 'status');
 
+    // Show the card photo the visitor already downloaded while the current
+    // price, stock and publication are checked. No price is shown here.
+    const media = document.createElement('div');
+    media.className = 'product-preview-loading-media';
+    const source = image || cardImage(productId);
+    if (source) {
+      const picture = document.createElement('img');
+      picture.src = source;
+      picture.alt = '';
+      picture.decoding = 'async';
+      picture.setAttribute('fetchpriority', 'high');
+      media.append(picture);
+    }
+
+    const copy = document.createElement('div');
+    copy.className = 'product-preview-loading-copy';
     const title = document.createElement('h2');
     title.id = 'productModalTitle';
     title.textContent = name || 'Product details';
     const description = document.createElement('p');
     description.id = 'productModalDescription';
     description.textContent = 'Checking current price and availability.';
-    status.append(title, description);
+    const lines = document.createElement('div');
+    lines.className = 'product-preview-loading-lines';
+    lines.setAttribute('aria-hidden', 'true');
+    lines.append(...[0, 1, 2, 3].map(() => document.createElement('span')));
+    copy.append(title, description, lines);
+    status.append(media, copy);
     container.replaceChildren(status);
     container.scrollTop = 0;
   }
 
-  function load(productId) {
-    const id = String(productId);
+  function request(id) {
     if (pending.has(id)) return pending.get(id);
-    const request = (async () => {
+    const task = (async () => {
       const response = await fetch(`/api/v1/storefront/products/${encodeURIComponent(id)}`, {
         credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store',
       });
@@ -173,11 +222,104 @@
       }
       return payload.product;
     })().finally(() => pending.delete(id));
-    pending.set(id, request);
-    return request;
+    pending.set(id, task);
+    return task;
+  }
+
+  let lastOpened = { id: '', at: 0 };
+  function load(productId) {
+    const id = String(productId);
+    lastOpened = { id, at: Date.now() };
+    const warm = warmed.get(id);
+    warmed.delete(id);
+    const age = warm ? Date.now() - warm.at : Infinity;
+    if (warm?.error && age <= 3_000) return Promise.reject(warm.error);
+    if (warm && !warm.error && age <= WARM_TTL_MS) return Promise.resolve(warm.product);
+    return request(id);
+  }
+
+  function prefetch(productId) {
+    const id = String(productId || '');
+    if (!SAFE_ID.test(id) || pending.has(id)) return;
+    // Focus returns to the opener when a preview closes; that is not intent.
+    if (lastOpened.id === id && Date.now() - lastOpened.at < 5_000) return;
+    const warm = warmed.get(id);
+    if (warm && !warm.error && Date.now() - warm.at <= WARM_TTL_MS / 2) return;
+    request(id).then((product) => {
+      warmed.set(id, { product, at: Date.now() });
+      if (warmed.size > 24) warmed.delete(warmed.keys().next().value);
+      const images = Array.isArray(product.images) && product.images.length ? product.images : [product.image];
+      preloadImage(images[0]);
+    }).catch((error) => {
+      // A press that follows shows this answer instead of asking again.
+      warmed.set(id, { error, at: Date.now() });
+    });
+  }
+
+  // Open the preview's largest image at a small size first, then swap in the
+  // full photograph once it has downloaded. Thumbnails use small renditions.
+  function enhanceGallery(root) {
+    const main = root?.querySelector('#previewMainImage');
+    root?.querySelectorAll('.gallery-thumb img').forEach((image) => {
+      const small = thumbnailUrl(image.getAttribute('src'));
+      if (small !== image.getAttribute('src')) image.setAttribute('src', small);
+      image.decoding = 'async';
+    });
+    if (!main) return;
+    main.setAttribute('fetchpriority', 'high');
+    main.decoding = 'async';
+    const full = main.getAttribute('src') || '';
+    const small = thumbnailUrl(full);
+    if (small === full) return;
+    main.setAttribute('src', small);
+    const loader = new Image();
+    loader.decoding = 'async';
+    try { loader.fetchPriority = 'high'; } catch { /* Optional browser hint. */ }
+    loader.onload = () => {
+      if (main.isConnected && main.getAttribute('src') === small) main.setAttribute('src', full);
+    };
+    loader.src = full;
+  }
+
+  function productIdFrom(target) {
+    const element = target instanceof Element ? target : null;
+    const preview = element?.closest('[data-product-preview]');
+    if (preview) return preview.dataset.productPreview;
+    const link = element?.closest('a[href^="/products/"]');
+    if (!link) return '';
+    const match = new URL(link.href, window.location.origin).pathname.match(/^\/products\/([^/]+)$/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }
+
+  const saveData = () => navigator.connection?.saveData === true || document.documentElement.dataset.lowData === 'true';
+  let hoverTimer = 0;
+  let hoverId = '';
+  document.addEventListener('pointerover', (event) => {
+    if (event.pointerType !== 'mouse' || saveData()) return;
+    const id = productIdFrom(event.target);
+    if (!id || id === hoverId) return;
+    hoverId = id;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => prefetch(id), 90);
+  }, { passive: true });
+  document.addEventListener('pointerout', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    if (productIdFrom(event.relatedTarget) === hoverId) return;
+    clearTimeout(hoverTimer);
+    hoverId = '';
+  }, { passive: true });
+  // A press opens the preview itself; it must not trigger a second request.
+  document.addEventListener('pointerdown', () => { clearTimeout(hoverTimer); }, { passive: true, capture: true });
+  for (const type of ['touchstart', 'focusin']) {
+    document.addEventListener(type, (event) => {
+      if (type === 'focusin' && (saveData() || !event.target.matches?.(':focus-visible'))) return;
+      const id = productIdFrom(event.target);
+      if (id) prefetch(id);
+    }, { passive: true });
   }
 
   function focusReady(modal) {
+    enhanceGallery(modal);
     const share = modal.querySelector('#productModalShare');
     const active = document.activeElement;
     if (share && (active === document.body || active === modal.querySelector('[data-close-product-preview]'))) {
@@ -185,5 +327,5 @@
     }
   }
 
-  window.ClassicMartProductPreviewData = Object.freeze({ showPending, load, focusReady });
+  window.ClassicMartProductPreviewData = Object.freeze({ showPending, load, prefetch, focusReady, enhanceGallery, thumbnailUrl });
 })();
