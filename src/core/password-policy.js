@@ -17,25 +17,14 @@ const COMMON_WORDS = [
   'classic', 'mart', 'marketplace', 'shopping', 'customer', 'seller', 'mypassword', 'newpassword',
   'pass', 'test', 'guest', 'user', 'root', 'access', 'secure', 'security', 'private', 'money', 'lovely',
 ];
-const COMMON = new Set(COMMON_WORDS);
 const SEQUENCES = ['abcdefghijklmnopqrstuvwxyz', '0123456789', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', '1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik9ol0p'];
 const LEET = { '@': 'a', '4': 'a', '8': 'b', '3': 'e', '6': 'g', '1': 'i', '!': 'i', '0': 'o', '$': 's', '5': 's', '7': 't', '+': 't', '2': 'z' };
 
 const lettersOnly = value => value.replace(/[^a-z]/g, '');
-const deLeet = value => value.replace(/[@483610!$57+2]/g, char => LEET[char]);
-
-// True when the letters are made of known or contextual words with at most
-// three other letters ("password" + "x", "deng" + "akol").
-function dominatedBy(core, words) {
-  if (!core) return false;
-  if (COMMON.has(core)) return true;
-  let rest = core;
-  let removed = false;
-  for (const word of [...new Set(words)].filter(word => word.length >= 4).sort((a, b) => b.length - a.length)) {
-    if (rest.includes(word)) { rest = rest.split(word).join(''); removed = true; }
-  }
-  return removed && rest.length <= 3;
-}
+// Undo substitutions inside words only ("p@ssw0rd"), so digits that follow a
+// word ("password1234") stay digits.
+const LEET_IN_WORD = /(?<=[a-z@483610!$57+2])[@483610!$57+2](?=[a-z@483610!$57+2]*[a-z])/g;
+const deLeet = value => value.replace(LEET_IN_WORD, char => LEET[char]);
 
 function sequential(value) {
   const compact = value.replace(/[^a-z0-9]/g, '');
@@ -45,6 +34,20 @@ function sequential(value) {
     const reversed = [...looped].reverse().join('');
     return looped.includes(compact) || reversed.includes(compact);
   });
+}
+
+// True when the password is a known or contextual word plus little else:
+// at most six other letters or digits, or only a repeated/sequential run
+// ("password" + "2026", "deng" + "akol" + "99", "welcome" + "123456789").
+function dominatedBy(value, words) {
+  let rest = value;
+  let removed = false;
+  for (const word of [...new Set(words)].filter(word => word.length >= 4).sort((x, y) => y.length - x.length)) {
+    if (rest.includes(word)) { rest = rest.split(word).join(' '); removed = true; }
+  }
+  if (!removed) return false;
+  const remainder = rest.replace(/[^a-z0-9]/g, '');
+  return remainder.length <= 6 || sequential(remainder);
 }
 
 // Words a guesser would try for this account: email local part and name parts.
@@ -61,8 +64,7 @@ export function passwordProblem(password, context = {}) {
   const lower = value.toLowerCase();
   if (sequential(lower)) return 'Avoid repeated or sequential characters such as 111111 or abcdef.';
   const words = [...COMMON_WORDS, ...contextWords(context)];
-  const trimmed = lower.replace(/^[^a-z@$!]+|[^a-z]+$/g, '');
-  if (dominatedBy(lettersOnly(lower), words) || dominatedBy(lettersOnly(deLeet(trimmed)), words)) {
+  if (dominatedBy(lower, words) || dominatedBy(deLeet(lower), words)) {
     return 'This password is too common or easy to guess. Try a longer phrase of unrelated words.';
   }
   return '';
