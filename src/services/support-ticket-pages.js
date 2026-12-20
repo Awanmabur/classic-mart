@@ -75,7 +75,10 @@ function assertMacroBody(body){for(const match of body.matchAll(/\{\{\s*([^{}]+)
 async function macroText(ticket,macro,session=null){
   assertMacroBody(macro.body);const customer=ticket.userId?await User.findById(ticket.userId).select('name').session(session).lean():null;
   const order=ticket.orderId?await Order.findOne({_id:ticket.orderId,publicId:ticket.orderPublicId,country:ticket.country,...(ticket.userId?{userId:ticket.userId}:{})}).select('publicId').session(session).lean():null;
-  const values={customer_name:customer?.name||ticket.requesterName||'Customer',ticket_id:ticket.publicId,order_id:order?.publicId||'No linked order',subject:ticket.subject,status:label(ticket.status)};
+  // Guest tickets carry a name, subject and email address that nobody verified. Replies are
+  // emailed to that address, so never echo the guest's own text back in an official message.
+  const guest=!ticket.userId;
+  const values={customer_name:customer?.name||(guest?'Customer':ticket.requesterName)||'Customer',ticket_id:ticket.publicId,order_id:order?.publicId||'No linked order',subject:guest?'your support request':ticket.subject,status:label(ticket.status)};
   const message=macro.body.replace(/\{\{\s*([^{}]+)\s*\}\}/g,(_,key)=>values[key.trim()]);if(message.length>2000)throw new AppError('The expanded reply exceeds 2,000 characters. Shorten this macro.',422,'SUPPORT_MACRO_TOO_LONG');return message;
 }
 export async function loadSupportTicketPage(request){
@@ -156,7 +159,7 @@ export async function prepareSupportTicketDelivery(event){
   const sender=await User.findById(payload.senderUserId).select('+operationalCountries');try{await supportAccess({user:sender,session:{tokenVersion:payload.senderTokenVersion},query:{}},{workspace:false,country:ticket.country});}catch(error){if(error.status>=500)throw error;event.payload={...payload,deliveryStatus:'cancelled'};return null;}
   let email='',name=ticket.requesterName||'Customer';if(ticket.userId){const user=await User.findById(ticket.userId).select('name email status emailVerifiedAt').lean();if(user?.status!=='active'||!user.emailVerifiedAt){event.payload={...payload,deliveryStatus:'cancelled'};return null;}email=user.email;name=user.name;}else{try{email=decryptSensitive(ticket.requesterEmailEncrypted);}catch{event.payload={...payload,deliveryStatus:'cancelled'};return null;}}
   if(!z.string().email().safeParse(email).success){event.payload={...payload,deliveryStatus:'cancelled'};return null;}
-  return{email,subject:'Classic Mart support update — '+ticket.publicId,text:'Hello '+name+',\n\n'+note.message+'\n\nTicket: '+ticket.publicId+'\nStatus: '+label(ticket.status)+'\n\n'+(ticket.userId?'Sign in to your Classic Mart account and open Support to reply.':'For further help, submit a support request with this ticket reference.')};
+  return{email,subject:'Classic Mart support update — '+ticket.publicId,text:(ticket.userId?'Hello '+name+',':'Hello,')+'\n\n'+note.message+'\n\nTicket: '+ticket.publicId+'\nStatus: '+label(ticket.status)+'\n\n'+(ticket.userId?'Sign in to your Classic Mart account and open Support to reply.':'For further help, submit a support request with this ticket reference.')};
 }
 export async function finishSupportTicketDelivery(event,result){if(!result?.developmentSink&&result?.delivered!==true)throw new AppError('Requester email delivery was not confirmed.',503,'SUPPORT_DELIVERY_UNCONFIRMED');event.payload={...event.payload,deliveryStatus:result.developmentSink?'development_sink':'sent',deliveryProcessedAt:new Date().toISOString(),...(result.delivered===true?{sentAt:new Date().toISOString()}:{})};event.markModified?.('payload');}
 export const supportCsvCell = csvCell;

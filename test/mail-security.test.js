@@ -20,8 +20,8 @@ nodemailer.createTransport = value => {
 };
 const {sendVerificationCode,verifyMailConfiguration} = await import('../src/services/mail.js');
 
-test('Gmail transport requires verified TLS, uses app passwords and escapes user HTML',async()=>{
-  await sendVerificationCode({email:'verification@example.com',name:'<a href="https://attacker.invalid">Name</a>',code:'123456',purpose:'verify_email'});
+test('Gmail transport requires verified TLS, uses app passwords and never echoes the sign-up name',async()=>{
+  await sendVerificationCode({email:'verification@example.com',name:'<a href="https://attacker.invalid">Name</a> WIN A PRIZE',code:'123456',purpose:'verify_email'});
   assert.equal(options.requireTLS,true);
   assert.equal(options.ignoreTLS,false);
   assert.equal(options.tls.rejectUnauthorized,true);
@@ -29,9 +29,11 @@ test('Gmail transport requires verified TLS, uses app passwords and escapes user
   assert.equal(options.disableFileAccess,true);
   assert.equal(options.disableUrlAccess,true);
   assert.equal(options.auth.pass,'aaaabbbbccccdddd');
-  assert.doesNotMatch(submitted.html,/<a href="https:\/\/attacker/);
-  assert.match(submitted.html,/&lt;a href=&quot;/);
+  for(const body of [submitted.html,submitted.text]){assert.doesNotMatch(body,/attacker|WIN A PRIZE|&lt;a href/);}
+  assert.match(submitted.text,/Hello,\n/);
   assert.match(submitted.text,/123456/);
+  await sendVerificationCode({email:'verification@example.com',name:'Visit attacker.invalid now',code:'654321',purpose:'password_reset'});
+  for(const body of [submitted.html,submitted.text]){assert.doesNotMatch(body,/attacker/);assert.match(body,/654321/);}
   assert.deepEqual(await verifyMailConfiguration(),{authenticated:true,encrypted:true});
 });
 
