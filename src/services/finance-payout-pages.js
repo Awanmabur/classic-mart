@@ -6,6 +6,7 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { approvePayout, confirmPayoutSubmission, markPayoutUnknown, publicPayoutAccount, reconcilePayout, rejectPayout, revealPayoutDestination, reviewPayoutAccount, submitPayout } from './payments.js';
 import { reviewCommissionAppeal } from './promoters.js';
 import { writeAudit } from './audit.js';
+import { csvCell } from '../core/csv.js';
 
 const payoutStatuses=['requested','approved','submitting','submitted','unknown','paid','failed','rejected'];
 const accountStatuses=['pending','verified','disabled'];
@@ -97,7 +98,7 @@ export async function actOnFinancePayout(request,id,action,input={}) {
 export async function reviewFinanceDestination(request,id,input={}) {await financeAccess(request);if(!recordId(id)||!Number.isSafeInteger(Number(input.version))||input.version===undefined||input.version==='')throw new AppError('Refresh the payout destination before reviewing it.',422,'PAYOUT_VERSION_INVALID');return reviewPayoutAccount(request,id,input);}
 export async function reviewFinanceAppeal(request,id,input={}) {await financeAccess(request);if(!recordId(id)||!Number.isSafeInteger(Number(input.version))||input.version===undefined||input.version==='')throw new AppError('Refresh the commission appeal before reviewing it.',422,'COMMISSION_APPEAL_STATE_CHANGED');const row=await reviewCommissionAppeal(request,id,input);return {publicId:row.publicId,status:row.status,appeal:{status:row.appeal.status,decision:row.appeal.decision,reviewedAt:row.appeal.reviewedAt}};}
 export { revealPayoutDestination };
-function csv(value) {let text=String(value??'');if(/^[\s]*[=+@-]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"';}
+const csv = csvCell;
 export async function streamFinancePayoutCsv(request,response) {
   const filters=filtersFor(request),session=await mongoose.startSession();let context;
   try {await session.withTransaction(async()=>{context=await financeAccess(request,{session,write:true});await writeAudit(request,'finance.payouts_exported',{actor:context.actor,targetType:'finance_export',country:context.country||undefined,metadata:{tab:filters.tab},session});});}finally{await session.endSession();}

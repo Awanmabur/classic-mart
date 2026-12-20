@@ -25,6 +25,7 @@ import { scanMaintenanceBatch } from './maintenance-scan.js';
 import { hasCurrentStrongMfa } from './mfa-assurance.js';
 import { clearCountryCache } from './country.js';
 import { clearStorefrontCache } from './storefront.js';
+import { csvCell } from '../core/csv.js';
 
 const exportDir=env.exportDir;
 
@@ -409,12 +410,6 @@ export async function queueDueCampaigns(now=new Date()){
   return queued;
 }
 
-function csvCell(value){
-  let text=String(value??'');
-  // Prevent spreadsheet-formula execution when an operator opens exports in Excel/Sheets.
-  if(/^[=+@-]/.test(text)) text=`'${text}`;
-  return /[",\n]/.test(text)?`"${text.replaceAll('"','""')}"`:text;
-}
 const exportSpecs={
   orders:{Model:Order,headers:['orderId','country','status','currency','subtotalMinor','shippingMinor','taxMinor','totalMinor','createdAt'],row:x=>[x.publicId,x.country,x.status,x.totals?.currency,x.totals?.subtotalMinor,x.totals?.shippingMinor,x.totals?.taxMinor,x.totals?.totalMinor,x.createdAt?.toISOString()]},
   sellers:{Model:Store,headers:['storeId','name','country','status','createdAt'],row:x=>[x.publicId,x.name,x.country,x.status,x.createdAt?.toISOString()]},

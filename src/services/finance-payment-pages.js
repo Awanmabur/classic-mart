@@ -8,6 +8,7 @@ import { cursorScope, cursorSort, pageResult, decodeCursor } from './pagination.
 import { formatMinorUnits } from './catalogue.js';
 import { createRefund, completeManualRefund, recordRefundNonDisbursementReview, verifyAndApplyPayment } from './payments.js';
 import { writeAudit } from './audit.js';
+import { csvCell } from '../core/csv.js';
 
 const PAYMENT_STATUSES = ['created','requires_action','pending','succeeded','failed','cancelled','pending_collection','refunded','partially_refunded','reversed'];
 const REFUND_STATUSES = ['pending','processing','completed','failed','cancelled'];
@@ -194,7 +195,7 @@ export async function reviewFinanceRefundNonDisbursement(request,id,body={}) {
   }).parse(body);
   const refund=await recordRefundNonDisbursementReview(request,id,parsed),order=await Order.findById(refund.orderId).select('publicId country').lean();return refundDto(refund,order,context.actor);
 }
-export function financeCsvCell(value) {let text=String(value??'');if(/^[\s\u0000-\u001f]*[=+@-]/u.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"';}
+export const financeCsvCell = csvCell;
 async function csvWrite(response,cells) {if(response.destroyed)return false;if(response.write(cells.map(financeCsvCell).join(',')+'\r\n'))return true;return new Promise(resolve=>{const drained=()=>{cleanup();resolve(true);},closed=()=>{cleanup();resolve(false);},cleanup=()=>{response.off('drain',drained);response.off('close',closed);};response.once('drain',drained);response.once('close',closed);});}
 export async function streamFinancePaymentCsv(request,response,pageId) {
   const filters=input(request.query,pageId),context=await financeAccess(request,{country:filters.country}),payment=pageId==='finance-payments';

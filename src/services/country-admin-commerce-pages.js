@@ -13,6 +13,7 @@ import { verifyAndApplyPayment, createRefund, completeManualRefund, requeueProvi
 import { sanitizeAndStoreEvidenceImage } from './media.js';
 import { writeAudit } from './audit.js';
 import { queueFinanceAlert } from './finance-notifications.js';
+import { csvCell } from '../core/csv.js';
 
 const identifier = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/);
 const version = z.union([z.number(), z.string().regex(/^\d+$/)]).pipe(z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER));
@@ -190,7 +191,7 @@ export async function loadCountryAdminCommercePage(request,pageId) {
       {title:'Confirm inspected resolution',text:'Review the actual receipt, warehouse inspection and independently confirmed refund.',href:'/admin/returns',label:'Review returns'}]};
 }
 
-export function countryAdminCommerceCsvCell(value) {let result=String(value??'');if(/^[\s\u0000-\u001f]*[=+@-]/u.test(result))result="'"+result;return '"'+result.replaceAll('"','""')+'"';}
+export const countryAdminCommerceCsvCell = csvCell;
 async function csvWrite(response,cells) {
   if(response.destroyed)return false;if(response.write(cells.map(countryAdminCommerceCsvCell).join(',')+'\r\n'))return true;
   return new Promise((resolve,reject)=>{const cleanup=()=>{response.off('drain',drain);response.off('close',close);response.off('error',error);};const drain=()=>{cleanup();resolve(true);},close=()=>{cleanup();resolve(false);},error=err=>{cleanup();reject(err);};response.once('drain',drain);response.once('close',close);response.once('error',error);});

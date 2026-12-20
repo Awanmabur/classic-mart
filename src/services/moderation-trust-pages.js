@@ -11,6 +11,7 @@ import { queueModerationAlert } from './moderation-notifications.js';
 import { queueCountryAdminAlert } from './country-admin-notifications.js';
 import { sellerOperationsAccess } from './seller-operations-access.js';
 import { clearStorefrontCache } from './storefront.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const idValue = z.string().trim().min(4).max(100).regex(/^[A-Za-z0-9_-]+$/);
@@ -612,7 +613,7 @@ export async function authorizeModerationTrustEvidence(request, evidenceId, { se
   return evidence;
 }
 export const recordModerationTrustEvidenceAccess = (request, evidenceId, expectedStorageKey) => transaction(session => authorizeModerationTrustEvidence(request, evidenceId, { session, write: true, expectedStorageKey }));
-const csvCell = value => { let cell = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/.test(cell)) cell = "'" + cell; return '"' + cell.replaceAll('"', '""') + '"'; };
+
 async function streamChunk(response, content) {
   if (response.destroyed || response.writableEnded) return false;
   if (!content || response.write(content)) return true;

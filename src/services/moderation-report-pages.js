@@ -9,6 +9,7 @@ import { sellerOverviewWindow } from './seller-overview.js';
 import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.js';
 import { writeAudit } from './audit.js';
 import { queueModerationAlert } from './moderation-notifications.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const REPORTS = ['summary', 'decisions', 'qa'];
@@ -282,7 +283,7 @@ export async function loadModerationReportPage(request, pageId, { now = new Date
   await assertModerationReadAccess(request, context); return flow;
 }
 
-export function moderationCsvCell(value) { const text = String(value ?? ''); return '"' + (/^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"'; }
+export const moderationCsvCell = csvCell;
 function waitForDrain(response) { return new Promise((resolve, reject) => { const clean = () => { response.off('drain', drain); response.off('close', close); response.off('error', error); }; const drain = () => { clean(); resolve(); }, close = () => { clean(); reject(new AppError('Export connection closed.', 499, 'EXPORT_CLOSED')); }, error = cause => { clean(); reject(cause); }; response.once('drain', drain); response.once('close', close); response.once('error', error); if (response.destroyed) close(); }); }
 
 export async function streamModerationReportCsv(request, response, pageId, { now = new Date() } = {}) {

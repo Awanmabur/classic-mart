@@ -28,7 +28,7 @@ control register (phase 6).
 | 1 | No `Permissions-Policy`; no CSP violation reporting; no `security.txt` disclosure contact | SEC-134, SEC-538, CES 18, CES 66 | Done in this PR |
 | 2 | Actions pinned by tag not SHA; Docker base image not pinned by digest; one moderate npm advisory | SEC-402, SEC-443, CES 56 | Done |
 | 3 | Password rules force character classes; no common/breached password blocklist | SEC-065, SEC-066 | Done |
-| 4 | About 25 copies of CSV formula-neutralising helpers with slightly different rules | SEC-296, CES 35 | Planned |
+| 4 | About 25 copies of CSV formula-neutralising helpers with slightly different rules | SEC-296, CES 35 | Done |
 | 5 | CSP allows `'unsafe-inline'` styles (55 inline `style=""` attributes) | SEC-130 | Planned, no visual change |
 | 6 | No control register with per-control status and evidence | CES 67, SEC-581..610 | Planned |
 
@@ -69,3 +69,13 @@ control register (phase 6).
 - The reset-password page listed rules the server did not enforce (8 characters, uppercase,
   number). It now states the real rules, with the same layout.
 - Operator recovery scripts keep their own stricter checks.
+
+## Phase 4 details
+
+- `src/core/csv.js` holds the single CSV cell rule. The 32 local copies in services and
+  routes now use it; exported names (`financeCsvCell`, `supportCsvCell`, ...) are kept as
+  aliases so callers and tests are unchanged.
+- Four copies were weaker than the rest and are now covered: the platform data export
+  (`stage9.js`) ignored formulas behind leading spaces or tabs and left cells unquoted; the
+  wallet statement, payout export and finance report ignored leading control characters.
+- `test/csv-cell.test.js` covers the rule and fails if a local formula check reappears.

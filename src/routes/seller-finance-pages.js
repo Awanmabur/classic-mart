@@ -7,6 +7,7 @@ import { setFlash } from '../middleware/view.js';
 import { writeAudit } from '../services/audit.js';
 import { streamSellerLedgerCsv } from '../services/seller-finance.js';
 import { createSellerPayoutDestination, loadSellerAnalyticsPage, loadSellerFinancePage, requestSellerPayout, sellerFinanceAccess } from '../services/seller-finance-pages.js';
+import { csvCell } from '../core/csv.js';
 
 const router = Router();
 const mutateLimiter = rateLimit({ scope: 'seller-finance-pages:1', windowMs: 15 * 60_000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false });
@@ -59,11 +60,7 @@ router.get('/seller/earnings/ledger.csv', ...sellerPageGates('finance'), asyncHa
   await streamSellerLedgerCsv({ store, response });
   return response.end();
 }));
-const csvCell = value => {
-  let text = String(value ?? '');
-  if (/^[\s\u0000-\u001f]*[=+@-]/u.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-};
+
 router.get('/seller/earnings/contribution.csv', ...sellerPageGates('finance'), asyncHandler(async (request, response) => {
   const page = await loadSellerFinancePage(request, 'seller-earnings');
   const report = page.finance.profitability;

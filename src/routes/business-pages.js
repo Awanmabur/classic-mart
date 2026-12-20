@@ -14,6 +14,7 @@ import { createBusinessOrganization,saveBusinessProfile,inviteBusinessMember,acc
 import { renderBusinessDocumentPdf } from '../services/business-documents.js';
 import { startBusinessInvoicePayment } from '../services/business-payments.js';
 import { writeAudit } from '../services/audit.js';
+import { csvCell } from '../core/csv.js';
 
 const router=Router();
 const mutateLimiter=rateLimit({scope:'business-actions:1',windowMs:15*60_000,limit:90,standardHeaders:'draft-8',legacyHeaders:false});
@@ -53,7 +54,7 @@ router.post('/business/requests/import',mutateLimiter,csvUpload,asyncHandler(asy
 router.get('/business/documents/:id',asyncHandler(async(request,response)=>{const document=await businessDocumentAccess(request,request.params.id);return response.render('business-document',{document});}));
 router.get('/business/documents/:id/pdf',asyncHandler(async(request,response)=>{const document=await businessDocumentAccess(request,request.params.id);response.attachment(`${document.documentNumber.replace(/[^A-Za-z0-9_-]/g,'-')}.pdf`);return response.type('application/pdf').send(renderBusinessDocumentPdf(document));}));
 router.get('/business/financial-documents/:id',asyncHandler(async(request,response)=>{const document=await businessFinancialDocument(request,request.params.id);if(request.accepts(['html','json'])==='json')return response.json(document);return response.render('financial-document',{document});}));
-const csvCell=value=>{let text=String(value??'');if(/^[\s\u0000-\u001f]*[=+@-]/u.test(text))text="'"+text;return'"'+text.replaceAll('"','""')+'"';};
+
 router.get('/business/statement.csv',asyncHandler(async(request,response)=>{
   const context=await businessAccess(request);await businessTransaction(request,null,async(access,session)=>writeAudit(request,'business.statement.exported',{actor:access.actor,targetType:'business_organization',targetPublicId:access.org.publicId,country:access.org.country,session}));
   response.attachment('classic-mart-business-statement.csv');response.type('text/csv; charset=utf-8');

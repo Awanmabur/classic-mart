@@ -19,6 +19,7 @@ import { code39Geometry } from '../dashboard/parcel-barcode.js';
 import { uploadVerificationImage } from '../services/media.js';
 import { loadWarehouseReturnIntakes, uploadWarehouseReturnIntakeEvidence, recordWarehouseReturnIntake } from '../services/support-case-pages.js';
 import { prepareWarehouseMeasuredExport, warehouseMeasuredExportRows } from '../services/warehouse-measured-reports.js';
+import { csvCell } from '../core/csv.js';
 
 const router = Router();
 const privatePage = (_request, response, next) => { response.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); next(); };
@@ -125,11 +126,6 @@ for (const [action, operation, message] of [
     }));
 }
 
-function csvCell(value) {
-  let text = String(value ?? '');
-  if (/^[\s\u0000-\u001f]*[=+@-]/u.test(text) || /^[\t\r\n]/u.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
 router.get('/warehouse/reports/export.csv', ...access, exportLimit, asyncHandler(async (request, response) => {
   const report = await warehouseReportRows(request);
   const rows = [['Movement', 'Created at', 'Country', 'Warehouse', 'Stock', 'SKU', 'Type', 'Quantity', 'On hand before', 'On hand after', 'Reserved before', 'Reserved after', 'Damaged before', 'Damaged after', 'Quarantined before', 'Quarantined after', 'Bin before', 'Bin after', 'Reference', 'Reason'],

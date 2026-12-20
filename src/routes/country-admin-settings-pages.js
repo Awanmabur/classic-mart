@@ -8,6 +8,7 @@ import { setFlash } from '../middleware/view.js';
 import { loadCountryAdminSettingsPage, saveCountryAdminSettings, saveCountryAdminProfile, saveCountryAdminCommunication } from '../services/country-admin-settings-pages.js';
 import { writeAudit } from '../services/audit.js';
 import { countryAdminAccess, assertCountryAdminReadAccess, fenceCountryAdminAccess } from '../services/country-admin-workspace-access.js';
+import { csvCell } from '../core/csv.js';
 const router = Router();
 const limiter = rateLimit({ scope: 'country-admin-settings-pages:1', windowMs: 15 * 60_000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false });
 const currentScopeQuery = request => typeof request.query?.country === 'string' ? { country: request.query.country } : {};
@@ -19,7 +20,7 @@ router.get('/admin/settings/export.csv', ...countryAdminPageGates(), limiter, as
   const session=await mongoose.startSession();
   try { await session.withTransaction(async()=>{const current=await countryAdminAccess(request,{session,country:original.country});await fenceCountryAdminAccess(current,session);await writeAudit(request, 'country_admin.settings_exported', { session,actor:current.actor,targetType: 'country_admin_export', country: flow.country || flow.context.countries[0].code,metadata:{pageId:'admin-settings'} });}); }finally{await session.endSession();}
   await assertCountryAdminReadAccess(request, original);
-  const cell = value => { let text = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text; return '"' + text.replaceAll('"', '""') + '"'; };
+  const cell = csvCell;
   response.type('text/csv').set('Content-Disposition', 'attachment; filename="classic-mart-country-admin-settings.csv"')
     .send([flow.columns, ...flow.rows.map(row => row.cells)].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n');
 }));

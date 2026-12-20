@@ -14,6 +14,7 @@ import {
 } from '../models/index.js';
 import { SubscriptionCharge } from '../models/SubscriptionCharge.js';
 import { countryPolicyDigest } from './super-admin-operations.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE=30;
 const label=value=>String(value??'').replaceAll('_',' ');
@@ -188,7 +189,7 @@ export async function loadSuperAdminPage(request,pageId,{ deferTotals = false, l
     ...(deferred ? { totalsHref: path+'/summary'+(parameters.size?'?'+parameters:'') } : {}),
     ...(header ? { header } : {}),...extra};
 }
-const csv=value=>'"'+(/^[\s\u0000-\u001f\u007f\uFEFF]*[=+@-]/.test(String(value??''))?"'"+String(value??''):String(value??'')).replaceAll('"','""')+'"';
+const csv = csvCell;
 async function writeLine(response,values){if(response.destroyed)throw new AppError('The export connection closed.',499,'EXPORT_CLOSED');if(!response.write(values.map(csv).join(',')+'\r\n'))await new Promise((resolve,reject)=>{const done=()=>{cleanup();resolve();},closed=()=>{cleanup();reject(new AppError('The export connection closed.',499,'EXPORT_CLOSED'));},cleanup=()=>{response.off('drain',done);response.off('close',closed);response.off('error',closed);};response.once('drain',done);response.once('close',closed);response.once('error',closed);});}
 export async function streamSuperAdminCsv(request,response,pageId){
   if(!SUPER_ADMIN_LIVE_ROUTES[pageId])throw new AppError('Super Admin page not found.',404,'SUPER_ADMIN_PAGE_NOT_FOUND');

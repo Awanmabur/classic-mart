@@ -3,6 +3,7 @@ import { AppError, asyncHandler } from '../core/errors.js';
 import { promoterPageGates, renderPromoterPage } from '../dashboard/promoter-page-view.js';
 import { loadPromoterOverview } from '../services/promoter-overview.js';
 import { writeAudit } from '../services/audit.js';
+import { csvCell } from '../core/csv.js';
 
 const router = Router();
 const queryShape = request => {
@@ -14,7 +15,7 @@ router.get('/promoter/overview', ...promoterPageGates(), asyncHandler(async (req
 }));
 router.get('/promoter/overview/summary.csv', ...promoterPageGates(), asyncHandler(async (request, response) => {
   queryShape(request); const overview = await loadPromoterOverview(request);
-  const cell = value => { let text = String(value ?? ''); if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text; return '"' + text.replaceAll('"', '""') + '"'; };
+  const cell = csvCell;
   const rows = [['Country', 'Currency', 'Time zone', 'Period'], [overview.market.country, overview.currency, overview.timeZone, overview.period],
     ['Metric', 'Value'], ...overview.metrics.map(metric => [metric.label, metric.value]), ['Recorded this month minor', overview.monthEarnedMinor],
     ['Period', 'Recorded visits', 'Net commission minor'], ...overview.analytics.trend.map(row => [row.key, row.visits, row.commissionMinor])];
