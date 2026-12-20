@@ -83,7 +83,7 @@ async function issueCode({ user, purpose, ip }) {
   try {
     const delivery = purpose === 'verify_phone'
       ? await sendPhoneVerificationCode({ phone: normalizePhone(user.phone), name: user.name, code })
-      : await sendVerificationCode({ email: user.email, name: user.name, code, purpose });
+      : await sendVerificationCode({ email: user.email, code, purpose });
     return delivery.developmentCode;
   } catch (error) {
     // A provider failure must never leave a usable code or a false send success.
