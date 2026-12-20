@@ -735,7 +735,7 @@
       product = normalizeProduct(initialProduct);
     } else {
       const currentModal = qs('#productModal');
-      window.ClassicMartProductPreviewData.showPending(qs('#productModalContent'), product.name, { productId: id, image: product.image });
+      window.ClassicMartProductPreviewData.showPending(qs('#productModalContent'), product.name, { productId: id, image: product.image, category: product.categoryName });
       for (const button of [qs('#productModalShare'), qs('#productModalWishlist')]) if (button) button.disabled = true;
       window.ClassicMartSharing.closeFallback();
       openModal('productModal', returnFocus);
