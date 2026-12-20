@@ -11,6 +11,7 @@ import { marketplacePromoterCampaignPublicId } from './seller-growth.js';
 import { writeAudit } from './audit.js';
 import { currentRequestDevice } from './moderation-workspace-access.js';
 import { countryAdminPersonalAccountEligible } from './country-admin-people-actions.js';
+import { overlappedRead } from '../core/overlapped-read.js';
 
 const recordId = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/, 'Choose a valid record.');
 const revision = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -326,8 +327,10 @@ export async function eligiblePromoterCampaigns(countrySetting, { visibility = '
     const rows = await Campaign.find(cursorScope(base, cursor)).sort(cursorSort()).limit(100).session(session).lean();
     if (!rows.length) break;
     const productIds = [...new Set(rows.flatMap(row => row.scope === 'marketplace' ? [] : row.productPublicIds || []))];
-    const products = productIds.length ? await approvedProductRows(await Product.find({ publicId: mongoose.trusted({ $in: productIds }), status: 'published', countries: access.country }).session(session).lean(), access, session) : [];
-    const stores = await Store.find({ _id: mongoose.trusted({ $in: rows.map(row => row.storeId).filter(Boolean) }), country: access.country, currency: countrySetting.currency, status: 'verified' }).session(session).select('ownerUserId').lean();
+    const readProducts = async () => productIds.length ? approvedProductRows(await Product.find({ publicId: mongoose.trusted({ $in: productIds }), status: 'published', countries: access.country }).session(session).lean(), access, session) : [];
+    const readStores = () => Store.find({ _id: mongoose.trusted({ $in: rows.map(row => row.storeId).filter(Boolean) }), country: access.country, currency: countrySetting.currency, status: 'verified' }).session(session).select('ownerUserId').lean();
+    // Reads inside a transaction stay one after another on its session.
+    const [products, stores] = session ? [await readProducts(), await readStores()] : await Promise.all([readProducts(), readStores()]);
     const storeOwners = new Map(stores.map(row => [key(row._id), key(row.ownerUserId)]));
     for (const row of rows) {
       const campaignProducts = products.filter(product => key(product.storeId) === key(row.storeId) && (row.productPublicIds || []).includes(product.publicId));
@@ -382,6 +385,7 @@ export async function promoterCampaignPage(request, mode) {
   const filters = filtersFor(request, mode === 'links' ? ['active', 'inactive'] : mode === 'content' ? ['completed'] : ['available', 'pending', 'approved', 'rejected', 'revoked']);
   const access = normalizeAccess(await promoterAccess(request));
   await ensureProgramme(access);
+  const historicalRead = overlappedRead(() => Campaign.find({ country: access.country }).select('publicId name country scope status visibility commissionBps attributionDays policyVersion startsAt endsAt createdAt __v storeId').lean());
   let campaigns = await availableCampaigns(access);
   const brand = typeof request.query.brand === 'string' ? request.query.brand.trim().slice(0, 100) : '';
   if (brand) {
@@ -390,16 +394,20 @@ export async function promoterCampaignPage(request, mode) {
     campaigns = campaigns.filter(row => key(row.storeId) === key(store._id));
   }
   const ids = campaigns.map(row => row._id);
-  const applications = ids.length ? await CampaignApplication.find({ promoterUserId: access.actor._id, country: access.country, campaignId: mongoose.trusted({ $in: ids }) }).lean() : [];
+  const historicalCampaigns = await historicalRead();
+  const historyIds = brand ? historicalCampaigns.filter(row => campaigns.some(campaign => key(campaign._id) === key(row._id))).map(row => row._id) : historicalCampaigns.map(row => row._id);
+  const base = { promoterUserId: access.actor._id, campaignId: mongoose.trusted({ $in: mode === 'links' ? historyIds : ids }) };
+  // Applications, history and the summary counts are independent reads.
+  const [applications, [linkCount, activeLinkCount, kitCount, touchCount], history] = await Promise.all([
+    ids.length ? CampaignApplication.find({ promoterUserId: access.actor._id, country: access.country, campaignId: mongoose.trusted({ $in: ids }) }).lean() : [],
+    Promise.all([PromoterLink.countDocuments(base), PromoterLink.countDocuments({ ...base, active: true }), AiJob.countDocuments({ actorUserId: access.actor._id, country: access.country, type: 'promoter_content', resultSchemaKey: 'promoter_content_kit' }), AttributionTouch.countDocuments({ promoterUserId: access.actor._id, country: access.country })]),
+    mode === 'campaigns' ? CampaignApplication.find({ promoterUserId: access.actor._id, country: access.country, campaignId: mongoose.trusted({ $in: historyIds }) }).lean() : null,
+  ]);
   const applicationById = new Map(applications.map(row => [key(row.campaignId), row])), dtos = campaigns.map(row => campaignDTO(row, applicationById.get(key(row._id))));
   const approved = dtos.filter(row => row.promoterApplication?.status === 'approved');
   if (brand) { filters.params.brand = brand; filters.brand = brand; }
   const search = filters.search ? literalRegex(filters.search) : null;
   const rowHref = (name, value) => pathFor(mode) + '?' + new URLSearchParams({ ...filters.params, ...(filters.search ? { search: filters.search } : {}), ...(filters.status ? { status: filters.status } : {}), ...(filters.after ? { after: filters.after } : {}), [name]: value });
-  const historicalCampaigns = await Campaign.find({ country: access.country }).select('publicId name country scope status visibility commissionBps attributionDays policyVersion startsAt endsAt createdAt __v storeId').lean();
-  const historyIds = brand ? historicalCampaigns.filter(row => campaigns.some(campaign => key(campaign._id) === key(row._id))).map(row => row._id) : historicalCampaigns.map(row => row._id);
-  const base = { promoterUserId: access.actor._id, campaignId: mongoose.trusted({ $in: mode === 'links' ? historyIds : ids }) };
-  const [linkCount, activeLinkCount, kitCount, touchCount] = await Promise.all([PromoterLink.countDocuments(base), PromoterLink.countDocuments({ ...base, active: true }), AiJob.countDocuments({ actorUserId: access.actor._id, country: access.country, type: 'promoter_content', resultSchemaKey: 'promoter_content_kit' }), AttributionTouch.countDocuments({ promoterUserId: access.actor._id, country: access.country })]);
   let columns, rows, page, links = [], kits = [];
   if (mode === 'links') {
     const scope = { ...base, ...(filters.status ? { active: filters.status === 'active' } : {}), ...(search ? { $or: [{ destination: search }, { channel: search }, { couponCode: search }] } : {}) };
@@ -422,7 +430,6 @@ export async function promoterCampaignPage(request, mode) {
   } else {
     let displayCampaigns = campaigns, records = dtos;
     if (mode === 'campaigns') {
-      const history = await CampaignApplication.find({ promoterUserId: access.actor._id, country: access.country, campaignId: mongoose.trusted({ $in: historyIds }) }).lean();
       const historyById = new Map(history.map(row => [key(row.campaignId), row]));
       displayCampaigns = historicalCampaigns.filter(row => historyById.has(key(row._id)));
       records = displayCampaigns.map(row => dtos.find(campaign => campaign.publicId === row.publicId) || { ...publicCampaignMetadata(row), __v: row.__v || 0, promoterApplication: applicationDTO(historyById.get(key(row._id))), facts: [], assets: [], products: [], allowedChannels: [], historical: true });

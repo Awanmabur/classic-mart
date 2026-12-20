@@ -4,7 +4,7 @@ import { noStore } from '../middleware/request.js';
 import { promoterAccess } from '../services/promoter-workspace-access.js';
 import { DASHBOARD_PAGES } from './registry.js';
 import { PROMOTER_LIVE_ROUTES } from './promoter-routes.js';
-import { liveSellerAccountHeader, prefetchPageChrome } from './live-account-header.js';
+import { liveSellerAccountHeader, pageSidebar, prefetchPageChrome } from './live-account-header.js';
 import { loadPromoterSidebar } from '../services/promoter-overview.js';
 
 export function promoterNavigation() {
@@ -15,7 +15,9 @@ const PAGE_PATHS = new Set(Object.values(PROMOTER_LIVE_ROUTES));
 const loadPromoter = async (request, _response, next) => {
   try {
     request.promoterContext = await promoterAccess(request);
-    prefetchPageChrome(request, PAGE_PATHS);
+    // Overview builds its sidebar figures from its own reads.
+    prefetchPageChrome(request, PAGE_PATHS, request.path === PROMOTER_LIVE_ROUTES['promoter-overview'] ? null
+      : () => loadPromoterSidebar(request.promoterContext));
     next();
   } catch (error) { next(error); }
 };
@@ -30,7 +32,7 @@ export async function renderPromoterPage(request, response, pageId, promoterFlow
     liveSellerAccountHeader(request),
     promoterFlow.monthEarnedMinor !== undefined && promoterFlow.activeCampaigns !== undefined
       ? { monthEarnedMinor: promoterFlow.monthEarnedMinor, activeCampaigns: promoterFlow.activeCampaigns }
-      : loadPromoterSidebar(context),
+      : pageSidebar(request, () => loadPromoterSidebar(context)),
   ]);
   return response.render('approved-dashboard', {
     ...header, workspace: 'promoter', initialPage: pageId, allowedWorkspaces: ['promoter'],
