@@ -22,8 +22,8 @@ import { SpecialistReferral } from '../models/SpecialistReferral.js';
 import { createSpecialistReferral, supportSpecialistHistory } from './specialist-order-cases.js';
 import { assertAcceptedReturnRefundSource, hasVerifiedOrderRefund, returnPickupReceipt } from './return-resolution-source.js';
 import { currentCustomerAccess } from './customer-access.js';
-import { csvCell } from '../core/csv.js';
 import { exportAccessCheck } from '../core/export-access.js';
+import { csvCell } from '../core/csv.js';
 
 const id = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/, 'Choose a valid case record.');
 const version = z.union([z.number(), z.string().regex(/^\d+$/)]).pipe(z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER));

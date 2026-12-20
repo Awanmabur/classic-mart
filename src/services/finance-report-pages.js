@@ -7,8 +7,8 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { formatMinorUnits } from './catalogue.js';
 import { writeAudit } from './audit.js';
 import { financeProviderEventSource, financeChargebackSource, financeCodSource } from './finance-record-sources.js';
-import { csvCell } from '../core/csv.js';
 import { exportAccessCheck } from '../core/export-access.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const REPORTS = ['summary', 'payments', 'refunds', 'payouts', 'ledger', 'reconciliation', 'exceptions'];

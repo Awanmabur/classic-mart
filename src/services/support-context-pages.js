@@ -10,8 +10,8 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { assertSupportReadAccess, fenceSupportAccess, supportAccess, supportPublicContext } from './support-workspace-access.js';
 import { env } from '../config/env.js';
 import { Notification, Order, PaymentIntent, PlatformGrant, Refund, ReturnRequest, Review, Shipment, SupportTicket, TrustCase, User } from '../models/index.js';
-import { csvCell } from '../core/csv.js';
 import { exportAccessCheck } from '../core/export-access.js';
+import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
 const ACTIVE_CASES = ['open', 'in_progress', 'waiting_customer', 'escalated'];

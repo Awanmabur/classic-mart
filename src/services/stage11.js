@@ -29,6 +29,8 @@ import {
 
 const ACCESS_MS = 15 * 60_000;
 const REFRESH_MS = 30 * 24 * 60 * 60_000;
+// Rotation keeps a device signed in while used, but never past this (SEC-110).
+export const MOBILE_ABSOLUTE_MS = 90 * 24 * 60 * 60_000;
 const IDEMPOTENCY_MS = 24 * 60 * 60_000;
 export const SELLER_API_SCOPES = Object.freeze([
   'catalogue:read','inventory:read','inventory:write','orders:read','orders:fulfil','webhooks:manage',
@@ -117,9 +119,9 @@ export async function refreshMobileTokens(rawRefresh, request) {
   if(!session) throw new AppError('Refresh token is invalid or expired.',401,'REFRESH_INVALID');
   const user=await User.findById(session.userId); if(!user||user.status!=='active'||user.security.tokenVersion!==session.userTokenVersion){session.revokedAt=new Date();session.revokedReason='account_changed';await session.save();throw new AppError('Mobile session is no longer valid.',401,'MOBILE_SESSION_REVOKED');}
   await MobileRefreshUse.create({tokenHash,familyId:session.familyId,userId:user._id,expiresAt:session.refreshExpiresAt});
-  const nextAccess=accessToken(),nextRefresh=refreshToken(); session.accessTokenHash=hashToken(nextAccess);session.refreshTokenHash=hashToken(nextRefresh);session.accessExpiresAt=new Date(Date.now()+ACCESS_MS);session.refreshExpiresAt=new Date(Date.now()+REFRESH_MS);session.lastUsedAt=new Date();await session.save();
+  const nextAccess=accessToken(),nextRefresh=refreshToken(); session.accessTokenHash=hashToken(nextAccess);session.refreshTokenHash=hashToken(nextRefresh);session.accessExpiresAt=new Date(Date.now()+ACCESS_MS);session.refreshExpiresAt=new Date(Math.min(Date.now()+REFRESH_MS,new Date(session.createdAt||Date.now()).getTime()+MOBILE_ABSOLUTE_MS));session.lastUsedAt=new Date();await session.save();
   await writeAudit(request,'mobile.session_refreshed',{actor:user,targetType:'mobile_session',targetPublicId:session.publicId});
-  return {accessToken:nextAccess,refreshToken:nextRefresh,tokenType:'Bearer',accessExpiresIn:Math.floor(ACCESS_MS/1000),refreshExpiresIn:Math.floor(REFRESH_MS/1000)};
+  return {accessToken:nextAccess,refreshToken:nextRefresh,tokenType:'Bearer',accessExpiresIn:Math.floor(ACCESS_MS/1000),refreshExpiresIn:Math.max(0,Math.floor((session.refreshExpiresAt.getTime()-Date.now())/1000))};
 }
 
 export async function authenticateMobile(request,_response,next){

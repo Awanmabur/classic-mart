@@ -94,8 +94,48 @@ so normal visitors send no extra report requests.
 ## Phase 6: registers
 
 - `SEC_CONTROL_REGISTER.csv`: all 610 SEC controls with domain, priority, release-blocker
-  flag, status, evidence and owner. First pass: 18 Pass, 10 Partial, 124 owner evidence
-  needed, 20 N/A (no native mobile app), 438 not yet assessed. Of the 18 Critical controls:
-  4 Pass, 7 Partial, 5 owner evidence, 2 need independent testing.
+  flag, status, evidence and owner (second pass below).
 - `CES_REGISTER.md`: the 70 CES sections with status and evidence or gap.
 - Statuses come from source inspection and local tests, not production evidence.
+
+## Phase 7: full control assessment and the gaps it found
+
+Every control now has a status. Counts: 145 Pass, 149 Partial, 7 Fail, 63 N/A,
+240 owner evidence needed (hosting, DNS, email, cloud, staff devices, policies, alerting),
+6 not assessed (they need testing or data this repository cannot provide).
+
+Code gaps fixed in this phase:
+
+| Control | Gap | Fix |
+|---|---|---|
+| SEC-110 | Rolling sessions never expired while used ("remember me" rolled for ever) | Absolute lifetime: 30 days, 12 hours for privileged roles; mobile refresh rotation capped at 90 days |
+| SEC-136 | Low-data toggle redirected to any Referer that started with the site origin, so `https://site.example.evil.test` passed | Parsed same-origin check (`sameOriginReturn`) |
+| SEC-233/264/274 | Production accepted plaintext MongoDB/Redis URIs | Launch gate refuses non-TLS URIs unless `DATA_PLAINTEXT_PRIVATE_NETWORK=true` is set deliberately |
+| SEC-243/526 | No history secret scan | Gitleaks over all 381 commits: 16 findings, all reviewed false positives (path allowlist for the generic rule in `.gitleaks.toml`); CI `secret-scan` job gates promotion |
+| SEC-445/522 | No automated dependency update monitoring | `.github/dependabot.yml` for npm, Actions and the base image |
+
+Remaining Fail rows need work outside the code: an adaptive bot challenge (SEC-178,
+a product decision), DAST (SEC-524) and an independent penetration test
+(SEC-529/530/532/603/604).
+
+## Phase 5b plan: remove `'unsafe-inline'` from `style-src`
+
+Inventory on top of PR 25: 55 `style=""` attributes in 26 views (18 of them dynamic bar
+widths/heights), 4 printable documents with `<style>` blocks, and 2 bar widths built in
+browser scripts (`public/product-preview.js`, `public/script.js`). Email HTML in
+`src/services/mail.js` is outside the page CSP and stays.
+
+1. Add `public/utilities.css` with 1% steps: `.u-w-0`..`.u-w-100` and `.u-h-0`..`.u-h-100`.
+   Replace each dynamic `style="width:<%= n %>%"` with the matching class, rounding the same
+   way the template already does. No JavaScript, identical rendering.
+2. Move the 37 static inline styles (policy pages, mobile-app, offline, rewards) into
+   named classes in the existing page stylesheets.
+3. Give the four printable `<style>` blocks the request nonce (`nonce="<%= cspNonce %>"`).
+4. Switch the two script-built bars to the same utility classes.
+5. Turn on `CSP_STYLE_REPORT_ONLY` in staging and browse every workspace until
+   `/csp-report` logs nothing, then drop `'unsafe-inline'` from `style-src` and add a
+   test that fails on any new `style="` in `views/`.
+
+Steps 1-4 touch dashboard partials and the product preview. They are ordered after
+PR 25 and the preview fixes merge so the branches do not conflict, and the visual
+regression workflow (`ui-regression.yml`) is the check that nothing moved.
