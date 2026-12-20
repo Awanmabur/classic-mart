@@ -6,6 +6,7 @@ import { sellerOverviewWindow } from './seller-overview.js';
 import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.js';
 import { writeAudit } from './audit.js';
 import { csvCell } from '../core/csv.js';
+import { exportAccessCheck } from '../core/export-access.js';
 
 const SIZE = 25;
 const ACTIVE = ['open', 'in_progress', 'waiting_customer', 'escalated'];
@@ -177,10 +178,11 @@ export async function streamSupportReportCsv(request, response, pageId, { now = 
     const isTickets = query.report === 'tickets', Model = isTickets ? SupportTicket : SatisfactionSurvey;
     const pipeline = isTickets ? ticketPipeline(context, window, query, now) : [...surveyPipeline(context.countryScope, window, query.search), { $project: surveyProjection }];
     const cursor = Model.aggregate([...pipeline, { $sort: cursorSort() }]).cursor({ batchSize: 100 });
+    const exportAccess = exportAccessCheck(response, () => assertSupportReadAccess(request, context));
     try {
       await assertSupportReadAccess(request, context); await line(isTickets ? ['Ticket', 'Country', 'Category', 'Queue', 'Priority', 'Status', 'Assignment', 'SLA', 'Created', 'First response', 'Resolved', 'First response minutes', 'Resolution minutes'] : ['Survey', 'Ticket', 'Country', 'Rating', 'Submitted']);
-      for await (const raw of cursor) { await assertSupportReadAccess(request, context); const row = isTickets ? ticketDTO(raw, now) : raw; await line(isTickets ? [row.publicId, row.country, row.category, row.queue, row.priority, row.status, row.assignment, row.slaStatus, iso(row.createdAt), iso(row.firstResponseAt), iso(row.resolvedAt), row.responseMinutes, row.resolutionMinutes] : [row.publicId, row.ticketPublicId, row.country, row.rating, iso(row.createdAt)]); }
-    } finally { await cursor.close(); }
+      for await (const raw of cursor) { await exportAccess(); const row = isTickets ? ticketDTO(raw, now) : raw; await line(isTickets ? [row.publicId, row.country, row.category, row.queue, row.priority, row.status, row.assignment, row.slaStatus, iso(row.createdAt), iso(row.firstResponseAt), iso(row.resolvedAt), row.responseMinutes, row.resolutionMinutes] : [row.publicId, row.ticketPublicId, row.country, row.rating, iso(row.createdAt)]); }
+    } finally { exportAccess.release(); await cursor.close(); }
   }
   response.end();
 }

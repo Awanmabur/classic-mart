@@ -6,7 +6,8 @@ import { env } from '../config/env.js';
 import { mfaRequiredForUser } from '../services/mfa.js';
 import { smsMfaAllowed } from '../services/mfa-policy.js';
 import { hasCurrentStrongSessionMfa } from '../services/mfa-assurance.js';
-import { hydratePlatformAuthorization } from '../services/platform-grants.js';
+import { hydratePlatformAuthorization, readActivePlatformGrants } from '../services/platform-grants.js';
+import { overlappedRead } from '../core/overlapped-read.js';
 import { hydrateBusinessAuthorization } from '../services/business-authorization.js';
 import { hydrateSellerAuthorization } from '../services/seller-authorization.js';
 import { requiresPrivilegedMfaForRequest } from './privileged-mfa-paths.js';
@@ -19,11 +20,17 @@ export async function loadUser(request, response, next) {
     }
 
     const sessionHash = hashToken(request.sessionID);
+    // Staff sessions remember that their platform access is grant-managed, so
+    // the grant read can run with the account read instead of after it. The
+    // account record still decides whether those grants are used.
+    const now = new Date();
+    const grantsRead = request.session.platformAccessManaged
+      ? overlappedRead(() => readActivePlatformGrants(request.session.userId, now)) : null;
     const [actor, device] = await Promise.all([
       User.findById(request.session.userId).select('+operationalCountries'),
       Device.findOne({ userId: request.session.userId, sessionHash, revokedAt: null }),
     ]);
-    if (actor) await hydratePlatformAuthorization(actor);
+    if (actor) await hydratePlatformAuthorization(actor, now, grantsRead);
     if (
       !actor ||
       actor.status !== 'active' ||
@@ -48,6 +55,9 @@ export async function loadUser(request, response, next) {
       await device.save();
       request.session.deviceTouchedAt = Date.now();
     }
+
+    const managed = Boolean(actor.platformAccessManagedAt);
+    if (managed !== Boolean(request.session.platformAccessManaged)) request.session.platformAccessManaged = managed || undefined;
 
     request.authActor = actor;
     const user = actor;
@@ -111,8 +121,7 @@ export async function enforcePrivilegedMfaEnrollment(request, response, next) {
   try {
   if (env.auth.simpleLogin) return next();
   const actor = request.authActor || request.user;
-  const enrolled = smsMfaAllowed(actor) ? actor?.security?.mfaEnabled : await hasCurrentStrongSessionMfa(request, actor);
-  if (!actor || !env.security.privilegedMfaRequired || !mfaRequiredForUser(actor, true) || enrolled) return next();
+  if (!actor || !env.security.privilegedMfaRequired || !mfaRequiredForUser(actor, true)) return next();
 
   // MFA is a step-up boundary for privileged operational surfaces, not a global
   // browsing lock. Privileged users may still use the marketplace and their
@@ -120,6 +129,9 @@ export async function enforcePrivilegedMfaEnrollment(request, response, next) {
   // closed until MFA is configured.
   const gateRequest = { path: request.path, query: request.query, user: actor };
   if (!requiresPrivilegedMfaForRequest(gateRequest)) return next();
+  // Read the current factors only for a request that needs them.
+  const enrolled = smsMfaAllowed(actor) ? actor.security?.mfaEnabled : await hasCurrentStrongSessionMfa(request, actor);
+  if (enrolled) return next();
 
   if (request.path.startsWith('/api/') || request.accepts(['html','json']) === 'json') {
     return next(new AppError('Multi-factor authentication enrollment is required for this privileged operation.', 403, 'MFA_ENROLLMENT_REQUIRED'));

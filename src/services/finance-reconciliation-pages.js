@@ -11,6 +11,7 @@ import { reconcileCod } from './logistics.js';
 import { writeAudit } from './audit.js';
 import { financeProviderEventSource as providerEventSource, financeChargebackSource, financeCodSource } from './finance-record-sources.js';
 import { csvCell } from '../core/csv.js';
+import { exportAccessCheck } from '../core/export-access.js';
 
 const SIZE=25, EXPORT_MAX=10000;
 const states={runs:['running','completed','failed'],events:['received','processing','processed','ignored','failed','dead'],cod:['ready','blocked','reconciled'],disputes:['open','reviewing','won','lost']};
@@ -108,5 +109,6 @@ export async function streamFinanceReconciliationCsv(request,response,pageId){
   const cell = csvCell;
   response.type('text/csv').set('Content-Disposition','attachment; filename="'+pageId+'-'+input.view+'.csv"');response.write(config.columns.map(cell).join(',')+'\r\n');
   const cursor=config.Model.aggregate([...recordSource(input.view,config.scope,config.searchScope),{$project:recordProjection(config)},{$sort:cursorSort()}]).cursor({batchSize:100});
-  try{for await(const row of cursor){if(response.destroyed)break;await assertFinanceExportAccess(request,context);if(!response.write(cells(input.view,config.map(row)).map(cell).join(',')+'\r\n'))await new Promise(resolve=>{const finish=()=>{response.removeListener('drain',finish);response.removeListener('close',finish);resolve();};response.once('drain',finish);response.once('close',finish);});}}finally{await cursor.close();}if(!response.destroyed)response.end();
+  const exportAccess=exportAccessCheck(response,()=>assertFinanceExportAccess(request,context));
+  try{for await(const row of cursor){if(response.destroyed)break;await exportAccess();if(!response.write(cells(input.view,config.map(row)).map(cell).join(',')+'\r\n'))await new Promise(resolve=>{const finish=()=>{response.removeListener('drain',finish);response.removeListener('close',finish);resolve();};response.once('drain',finish);response.once('close',finish);});}}finally{exportAccess.release();await cursor.close();}if(!response.destroyed)response.end();
 }

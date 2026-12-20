@@ -9,6 +9,7 @@ const envSource=read('src/config/env.js');
 const storageSource=read('src/services/object-storage.js');
 const sigv4Source=read('src/core/aws-sigv4.js');
 const mediaSource=read('src/services/media.js');
+const verificationSource=read('src/services/seller-verification.js');
 const mediaRoutes=read('src/routes/media.js');
 const productAccess=read('src/services/seller-products.js');
 const trustRoutes=read('src/routes/trust.js');
@@ -45,7 +46,10 @@ test('all uploaded image classes use object storage rather than filesystem write
   assert.match(mediaSource,/deleteMediaObject/);
   assert.doesNotMatch(mediaSource,/fs\.writeFile|resolveUploadPath/);
   assert.match(mediaSource,/ProductMedia\.create/);
-  assert.match(mediaSource,/VerificationDocument\.create/);
+  // Verification documents are encrypted into object storage by media.js and recorded by the Seller verification flow.
+  assert.match(mediaSource,/export async function prepareVerificationDocument[\s\S]*?putMediaObject/);
+  assert.match(verificationSource,/prepareVerificationDocument\(/);
+  assert.match(verificationSource,/VerificationDocument\.create/);
   assert.match(mediaSource,/EvidenceDocument\.create/);
 });
 

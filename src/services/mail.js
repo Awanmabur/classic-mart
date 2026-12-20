@@ -63,17 +63,6 @@ export async function sendVerificationCode({ email, name, code, purpose }) {
 }
 
 
-export async function sendSupportTicketEmail({ email, name = 'Classic Mart customer', ticketId, subject, message }) {
-  if (!email) return { delivered: false };
-  if (env.mailMode === 'log') return { delivered: false };
-  await submitMail({
-    from: env.smtp.from,
-    to: email,
-    subject: `${subject} — ${ticketId}`,
-    text: `Hello ${name || 'there'},\n\n${message}\n\nTicket: ${ticketId}\n\nClassic Mart Support`,
-  });
-  return { delivered: true };
-}
 
 export async function sendNotificationEmail({ email, subject, text }) {
   if (!email) throw new AppError('Notification email address is missing.', 422, 'MAIL_RECIPIENT_MISSING');

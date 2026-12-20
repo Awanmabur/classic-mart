@@ -8,6 +8,7 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { writeAudit } from './audit.js';
 import { moderationReviewPipeline } from './moderation-trust-pages.js';
 import { csvCell } from '../core/csv.js';
+import { exportAccessCheck } from '../core/export-access.js';
 
 const SIZE = 25;
 const REPORTS = ['summary', 'operational', 'audit'];
@@ -321,9 +322,12 @@ export async function streamCountryAdminReportCsv(request, response, pageId, { n
       }
     } else {
       await line(source.headers);
-      const emit = async record => { await assertCountryAdminReadAccess(request, context); const current = await source.verify(record); await assertCountryAdminReadAccess(request, context); if (current) await line(source.csv(source.map(current))); };
-      if (first) await emit(first);
-      for await (const record of cursor) await emit(record);
+      const exportAccess = exportAccessCheck(response, () => assertCountryAdminReadAccess(request, context));
+      const emit = async record => { await exportAccess(); const current = await source.verify(record); if (current) await line(source.csv(source.map(current))); };
+      try {
+        if (first) await emit(first);
+        for await (const record of cursor) await emit(record);
+      } finally { exportAccess.release(); }
     }
     await assertCountryAdminReadAccess(request, context); if (response.destroyed) throw closed(); response.end();
   } finally { if (cursor) await cursor.close(); }

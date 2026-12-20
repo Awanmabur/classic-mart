@@ -163,12 +163,6 @@ async function verifyPasswordAndMfa(userId,password,token){
   return user;
 }
 
-export async function regenerateRecoveryCodes(userId,password,token){
-  await verifyPasswordAndMfa(userId,password,token);
-  const codes=recoveryCodes();
-  await User.updateOne({_id:userId,'security.mfaEnabled':true},{$set:{'security.mfaRecoveryCodeHashes':codes.map(recoveryHash),'security.mfaRecoveryGeneratedAt':new Date()}});
-  return codes;
-}
 
 export async function disableMfa(userId,password,token,reason='user_disabled',currentDevicePublicId=''){
   const user=await verifyPasswordAndMfa(userId,password,token);

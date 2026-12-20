@@ -14,6 +14,7 @@ import { sanitizeAndStoreEvidenceImage } from './media.js';
 import { writeAudit } from './audit.js';
 import { queueFinanceAlert } from './finance-notifications.js';
 import { csvCell } from '../core/csv.js';
+import { exportAccessCheck } from '../core/export-access.js';
 
 const identifier = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/);
 const version = z.union([z.number(), z.string().regex(/^\d+$/)]).pipe(z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER));
@@ -204,7 +205,8 @@ export async function streamCountryAdminCommerceCsv(request,response,pageId) {
   response.set({'Cache-Control':'private, no-store','Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="${pageId}-${filter.kind}.csv"`});
   if(!await csvWrite(response,['Record','Order','Country','Currency','Amount minor','Status','Created at']))return;
   const cursor=models[filter.kind].aggregate([...pipeline(context,filter.kind,filter),{$sort:cursorSort()}]).cursor({batchSize:100});
-  try{for await(const row of cursor){await assertCountryAdminReadAccess(request,context);const item=dto(row,filter.kind,context);if(!await csvWrite(response,[item.publicId,item.orderPublicId||item.publicId,item.country,item.currency,item.amountMinor??'',item.status,new Date(item.createdAt).toISOString()]))break;}await assertCountryAdminReadAccess(request,context);if(!response.destroyed)response.end();}finally{await cursor.close();}
+  const exportAccess=exportAccessCheck(response,()=>assertCountryAdminReadAccess(request,context));
+  try{for await(const row of cursor){await exportAccess();const item=dto(row,filter.kind,context);if(!await csvWrite(response,[item.publicId,item.orderPublicId||item.publicId,item.country,item.currency,item.amountMinor??'',item.status,new Date(item.createdAt).toISOString()]))break;}await assertCountryAdminReadAccess(request,context);if(!response.destroyed)response.end();}finally{exportAccess.release();await cursor.close();}
 }
 /** This property is created only by this server module and is rechecked inside domain transactions. */
 function adminRequest(request,extra={}) {return Object.assign(Object.create(request),{requiredOperationalWorkspace:'admin',...extra});}

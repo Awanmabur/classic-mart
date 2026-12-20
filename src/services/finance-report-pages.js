@@ -8,6 +8,7 @@ import { formatMinorUnits } from './catalogue.js';
 import { writeAudit } from './audit.js';
 import { financeProviderEventSource, financeChargebackSource, financeCodSource } from './finance-record-sources.js';
 import { csvCell } from '../core/csv.js';
+import { exportAccessCheck } from '../core/export-access.js';
 
 const SIZE = 25;
 const REPORTS = ['summary', 'payments', 'refunds', 'payouts', 'ledger', 'reconciliation', 'exceptions'];
@@ -247,7 +248,8 @@ export async function streamFinanceReportCsv(request, response, pageId, { now = 
   } else {
     const source = report === 'audit' ? { Model: AuditLog, pipeline: auditPipeline(context.countryScope, window, query), projection: AUDIT_FIELDS, headers: ['Recorded', 'Country', 'Action', 'Target type', 'Target', 'Actor', 'Result', 'Request'], csv: row => [iso(row.createdAt), row.country || '', row.action, row.targetType || '', row.targetPublicId || '', row.actorPublicId || '', row.result, row.requestId] } : reportSource(report, context, window, query);
     const cursor = source.Model.aggregate([...source.pipeline, { $project: source.projection }, { $sort: cursorSort() }]).cursor({ batchSize: 100 });
-    try { await assertFinanceExportAccess(request, context); await line(source.headers); for await (const row of cursor) { await assertFinanceExportAccess(request, context); await line(source.csv(row)); } } finally { await cursor.close(); }
+    const exportAccess = exportAccessCheck(response, () => assertFinanceExportAccess(request, context));
+    try { await assertFinanceExportAccess(request, context); await line(source.headers); for await (const row of cursor) { await exportAccess(); await line(source.csv(row)); } } finally { exportAccess.release(); await cursor.close(); }
   }
   response.end();
 }

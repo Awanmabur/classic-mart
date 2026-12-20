@@ -49,7 +49,7 @@ router.get('/staff/invitations/:token',requireAuth,asyncHandler(async(request,re
   return response.render('approved-dashboard',{...await accountWorkspaceView(request,'invitation'),invitation,token:request.params.token});
 }));
 router.post('/staff/invitations/:token/accept',requireAuth,asyncHandler(async(request,response)=>{
-  const result=await acceptPlatformStaffInvitation(request,request.params.token);
+  await acceptPlatformStaffInvitation(request,request.params.token);
   setFlash(request,'success','Staff invitation accepted. Privileged access remains inactive until a different administrator approves it.');
   return response.redirect('/');
 }));

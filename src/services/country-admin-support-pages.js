@@ -9,6 +9,7 @@ import { supportAccess } from './support-workspace-access.js';
 import { mutateSupportTicket, SUPPORT_QUEUES, SUPPORT_TICKET_STATUSES, supportCsvCell } from './support-ticket-pages.js';
 import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.js';
 import { writeAudit } from './audit.js';
+import { exportAccessCheck } from '../core/export-access.js';
 
 const SIZE = 25, BASE = '/admin/support';
 const ACTIVE = ['open', 'in_progress', 'waiting_customer', 'escalated'];
@@ -207,12 +208,13 @@ export async function streamCountryAdminSupportCsv(request, response) {
   response.type('text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="country-admin-support.csv"');
   if (!await csvWrite(response, ['Ticket', 'Country', 'Subject', 'Category', 'Priority', 'Queue', 'Status', 'Created at', 'SLA due'])) return;
   const cursor = SupportTicket.find(scopeFor(context, filter)).select('publicId country subject category priority queue status createdAt slaDueAt').sort(cursorSort()).lean().cursor({ batchSize: 100 });
+  const exportAccess = exportAccessCheck(response, () => assertCountryAdminReadAccess(request, context));
   try {
     for await (const row of cursor) {
-      await assertCountryAdminReadAccess(request, context);
+      await exportAccess();
       if (!await csvWrite(response, [row.publicId, row.country, row.subject, row.category, row.priority, row.queue, row.status,
         row.createdAt?.toISOString(), row.slaDueAt?.toISOString()])) break;
     }
-  } finally { await cursor.close(); }
+  } finally { exportAccess.release(); await cursor.close(); }
   if (!response.destroyed && !response.writableEnded) response.end();
 }

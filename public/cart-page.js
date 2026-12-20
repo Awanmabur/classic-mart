@@ -28,12 +28,6 @@
     return result;
   }, {});
 
-  function syncCartStore() {
-    // Rendering projection only. Mutations always go through ClassicMartCart's API calls.
-    cart = window.ClassicMartCart?.asLegacyCart() || {};
-  }
-
-  let currentStep = 1;
   let highestStep = 1;
   let checkoutReview = null;
   let orderIdempotencyKey = '';
@@ -282,7 +276,6 @@
   function setStep(step) {
     const nextStep = Math.max(1, Math.min(3, Number(step)));
     if (nextStep > highestStep) highestStep = nextStep;
-    currentStep = nextStep;
 
     $$('[data-checkout-screen]').forEach(screen => {
       const active = Number(screen.dataset.checkoutScreen) === nextStep;

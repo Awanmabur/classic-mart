@@ -10,6 +10,7 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { writeAudit } from './audit.js';
 import { queueModerationAlert } from './moderation-notifications.js';
 import { csvCell } from '../core/csv.js';
+import { exportAccessCheck } from '../core/export-access.js';
 
 const SIZE = 25;
 const REPORTS = ['summary', 'decisions', 'qa'];
@@ -298,7 +299,8 @@ export async function streamModerationReportCsv(request, response, pageId, { now
     for (const row of summary.groups) { if (query.search && !row.country.toLowerCase().includes(query.search.toLowerCase())) continue; await assertModerationReadAccess(request, context); await line([row.country, row.openCount, row.highRiskCount, row.appealCount, row.decisionCount, row.publishedCount, row.appealSubmissionCount, row.appealDecisionCount, row.pendingQaCount, row.completedQaCount, row.upheldQaCount, row.coachingQaCount, row.escalatedQaCount, row.decisionQuality, row.reviewerCount]); }
   } else {
     const source = reportSource(context, window, query), cursor = source.Model.aggregate([...source.pipeline, { $sort: cursorSort() }]).cursor({ batchSize: 100 });
-    try { await assertModerationReadAccess(request, context); await line(source.headers); for await (const record of cursor) { await assertModerationReadAccess(request, context); await line(source.csv(source.map(record))); } } finally { await cursor.close(); }
+    const exportAccess = exportAccessCheck(response, () => assertModerationReadAccess(request, context));
+    try { await assertModerationReadAccess(request, context); await line(source.headers); for await (const record of cursor) { await exportAccess(); await line(source.csv(source.map(record))); } } finally { exportAccess.release(); await cursor.close(); }
   }
   await assertModerationReadAccess(request, context); response.end();
 }

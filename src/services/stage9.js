@@ -7,13 +7,13 @@ import mongoose from 'mongoose';
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import { hashToken } from '../core/crypto.js';
-import { encryptSensitive, decryptSensitive } from '../core/sensitive.js';
+import { encryptSensitive } from '../core/sensitive.js';
 import {
   AiModelRegistry, ApprovalRequest, AuditLog, CmsContent, CountrySetting, DataExport, FeatureFlag,
-  BusinessOrganization, Device, GiftCard, Incident, LedgerTransaction, LoyaltyAccount, LoyaltyEntry, MarketingCampaign, MobileSession, Order,
-  PaymentIntent, Payout, PayoutAccount, PlatformGrant, PromoterVerification, Referral, ReferralInvite, Refund, SearchEvent, Store, SupportTicket, User, Warehouse,
+  BusinessOrganization, Device, GiftCard, Incident, LedgerTransaction, MarketingCampaign, MobileSession, Order,
+  PaymentIntent, Payout, PayoutAccount, PlatformGrant, PromoterVerification, Referral, ReferralInvite, Refund,
+  SearchEvent, Store, SupportTicket, User, Warehouse,
 } from '../models/index.js';
-import { addOutboxEvent } from './outbox.js';
 import { assertOperationalCountry, operationalCountriesFor, operationalCountryScope } from './authorization.js';
 import { activatePlatformGrant, revokePlatformGrant, suspendPlatformGrant } from './platform-grants.js';
 import { env } from '../config/env.js';
@@ -29,9 +29,6 @@ import { csvCell } from '../core/csv.js';
 
 const exportDir=env.exportDir;
 
-export function adminCountryScope(user, field='country'){
-  return operationalCountryScope(user,field);
-}
 export function ensureAdminScope(user,country){
   assertOperationalCountry(user,country,'This operation is outside your country scope.');
 }
@@ -432,7 +429,6 @@ export async function generateExport(exp){
     exp.status='ready';exp.storageKey=key;exp.rowCount=rowCount;exp.readyAt=new Date();exp.expiresAt=new Date(Date.now()+24*60*60*1000);await exp.save();return exp;
   }catch(error){if(handle)await handle.close().catch(()=>{});exp.status='failed';exp.failureMessage=String(error.message||error).slice(0,500);await exp.save();throw error;}
 }
-export async function exportPath(exp){if(exp.status!=='ready'||!exp.storageKey||!exp.expiresAt||exp.expiresAt<=new Date())throw new AppError('Export is not available.',404,'EXPORT_NOT_READY');return path.join(exportDir,exp.storageKey);}
 export async function expireExports(now=new Date()){
   const docs=await DataExport.find({status:'ready',expiresAt:{$lte:now}}).select('+storageKey');for(const exp of docs){if(exp.storageKey)await fs.rm(path.join(exportDir,exp.storageKey),{force:true}).catch(()=>{});exp.status='expired';exp.storageKey='';await exp.save();}return docs.length;
 }
@@ -488,7 +484,6 @@ export async function platformReport(user,{country:requestedCountry=''}={}){
   };
 }
 export async function stage9Maintenance(){return {cmsActivated:await publishScheduledCms(),campaignsQueued:await queueDueCampaigns(),exportsExpired:await expireExports()};}
-export async function revealGiftCard(publicId,user){const card=await GiftCard.findOne({publicId,...adminCountryScope(user)}).select('+codeEncrypted').lean();if(!card)throw new AppError('Gift card not found.',404,'GIFT_CARD_NOT_FOUND');return {...card,code:decryptSensitive(card.codeEncrypted)};}
 
 async function publishedCmsRevision(doc) {
   const revision = doc.revisions.find(row => row.version === doc.activeVersion);

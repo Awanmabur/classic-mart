@@ -5,7 +5,6 @@ import { approvedDashboardLayerFailures } from './check-approved-dashboard-layer
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
-const exists = (rel) => fs.existsSync(path.join(root, rel));
 const failures = [];
 const requireText = (rel, pattern, message) => {
   if (!pattern.test(read(rel))) failures.push(`${rel}: ${message}`);

@@ -36,7 +36,6 @@
   }
 
   function card(product, canRemove = true) {
-    const saving = Math.max(0, product.oldPrice - product.price);
     return `<article class="wishlist-card">
       <a class="wishlist-card-image" href="/products/${encodeURIComponent(product.id)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async" data-fallback-src="/assets/product-placeholder.svg"></a>
       ${canRemove ? `<button class="wishlist-remove" data-remove-wishlist="${escapeHtml(product.id)}" aria-label="Remove ${escapeHtml(product.name)}"><img src="/assets/icons/xmark.svg" alt=""></button>` : ''}

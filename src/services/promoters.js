@@ -3,26 +3,11 @@ import mongoose from 'mongoose';
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import {
-  AttributionTouch,
-  Campaign,
-  CampaignApplication,
-  CountrySetting,
-  CommissionEntry,
-  Order,
-  PromoterContactRequest,
-  PromoterLink,
-  PromoterVerification,
-  Product,
-  Payout,
-  PayoutAccount,
-  Refund,
-  Store,
-  StoreMember,
-  User,
+  AttributionTouch, Campaign, CampaignApplication, CountrySetting, CommissionEntry, Order, PromoterLink,
+  PromoterVerification, Product, Refund, Store, StoreMember, User,
 } from '../models/index.js';
 import { publishedProductsByPublicIds } from './storefront.js';
 import { ensureLedgerAccount, postLedgerTransaction } from './money.js';
-import { assertOperationalCountry } from './authorization.js';
 import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { marketplacePromoterCampaignPublicId } from './seller-growth.js';
 
@@ -380,10 +365,6 @@ export async function settlePromoterCommissions(userId, amountMinor, session = n
 }
 
 
-export async function buildCampaignContentKit(request, input) {
-  const { secureBuildCampaignContentKit } = await import('./promoter-campaign-pages.js');
-  return secureBuildCampaignContentKit(request, input);
-}
 
 export async function appealCommissionReversal(request, commissionPublicId, message) {
   const { appealPromoterCommission } = await import('./promoter-finance-pages.js');
@@ -431,169 +412,7 @@ export async function reviewCommissionAppeal(request, commissionPublicId, { deci
 }
 
 
-export async function streamPromoterCommissionCsv(response,user){
-  const { streamPromoterFinanceCsv } = await import('./promoter-finance-pages.js');
-  response.status(200).set('Cache-Control', 'private, no-store');
-  return streamPromoterFinanceCsv({ user, query: {} }, response, 'promoter-commissions');
-}
 
-export async function promoterSummary(user, paging = {}) {
-  const size = 50;
-  const verification = await PromoterVerification.findOne({ userId: user._id }).lean();
-  const country = String(verification?.country || user.shoppingCountry || user.country || '').toUpperCase();
-  await ensureMarketplacePromoterCampaign(country);
-  const page = async (Model, base, rawCursor, { field = 'createdAt', direction = -1, populate = null, select = '' } = {}) => {
-    const scope = cursorScope(base, rawCursor, { field, direction });
-    let query = Model.find(scope).sort(cursorSort(field, direction)).limit(size + 1);
-    if (select) query = query.select(select);
-    if (populate) query = query.populate(...populate);
-    const [rows, total] = await Promise.all([query.lean(), Model.countDocuments(base)]);
-    return pageResult(rows, { field, direction, limit: size, total });
-  };
-
-  const [linksPage, commissionsPage, applicationsPage, campaignsPage, contactsPage] = await Promise.all([
-    page(PromoterLink, { promoterUserId: user._id }, paging.linksAfter),
-    page(CommissionEntry, { promoterUserId: user._id }, paging.commissionsAfter),
-    page(CampaignApplication, { promoterUserId: user._id }, paging.applicationsAfter),
-    page(Campaign, { country, status: 'active' }, paging.campaignsAfter),
-    page(PromoterContactRequest, { promoterUserId: user._id }, paging.contactsAfter, { field: 'lastMessageAt', populate: ['customerUserId', 'name'] }),
-  ]);
-
-  // Campaign application state is fetched for the visible campaign page so an application
-  // cannot disappear merely because the application-history pager is on another page.
-  const visibleCampaignIds = campaignsPage.items.map((campaign) => campaign._id);
-  const visibleApplications = visibleCampaignIds.length
-    ? await CampaignApplication.find({ promoterUserId: user._id, campaignId: mongoose.trusted({ $in: visibleCampaignIds }) }).lean()
-    : [];
-  const applicationByCampaign = new Map(visibleApplications.map((row) => [String(row.campaignId), row]));
-  const campaigns = campaignsPage.items.map((campaign) => ({ ...campaign, promoterApplication: applicationByCampaign.get(String(campaign._id)) || null }));
-
-  // Analytics deliberately operate over the complete promoter history, independently of UI pagination.
-  const touchFacetRows = await AttributionTouch.aggregate([
-    { $match: { promoterUserId: user._id } },
-    { $lookup: { from: PromoterLink.collection.name, localField: 'linkId', foreignField: '_id', as: 'link' } },
-    { $set: { link: { $first: '$link' } } },
-    { $facet: {
-      totals: [
-        { $group: { _id: null, clicks: { $sum: 1 }, conversions: { $sum: { $cond: [{ $eq: ['$status', 'converted'] }, 1, 0] } } } },
-      ],
-      byChannel: [
-        { $group: { _id: { $ifNull: ['$link.channel', 'direct'] }, clicks: { $sum: 1 }, conversions: { $sum: { $cond: [{ $eq: ['$status', 'converted'] }, 1, 0] } } } },
-        { $sort: { clicks: -1, _id: 1 } },
-      ],
-      byLink: [
-        { $group: { _id: '$linkId', publicId: { $first: '$link.publicId' }, channel: { $first: '$link.channel' }, couponCode: { $first: '$link.couponCode' }, clicks: { $sum: 1 }, conversions: { $sum: { $cond: [{ $eq: ['$status', 'converted'] }, 1, 0] } } } },
-        { $sort: { clicks: -1, _id: 1 } },
-        { $limit: 250 },
-      ],
-      byCampaign: [
-        { $group: { _id: '$campaignId', clicks: { $sum: 1 }, conversions: { $sum: { $cond: [{ $eq: ['$status', 'converted'] }, 1, 0] } } } },
-        { $sort: { clicks: -1, _id: 1 } },
-      ],
-      byDate: [
-        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$landedAt', timezone: 'UTC' } }, clicks: { $sum: 1 }, conversions: { $sum: { $cond: [{ $eq: ['$status', 'converted'] }, 1, 0] } } } },
-        { $sort: { _id: -1 } },
-        { $limit: 90 },
-      ],
-    } },
-  ]);
-  const touchFacet = touchFacetRows[0] || { totals: [], byChannel: [], byLink: [], byCampaign: [], byDate: [] };
-
-  const commissionFacetRows = await CommissionEntry.aggregate([
-    { $match: { promoterUserId: user._id } },
-    { $set: {
-      netMinor: { $max: [0, { $subtract: [{ $ifNull: ['$amountMinor', 0] }, { $ifNull: ['$reversedAmountMinor', 0] }] }] },
-    } },
-    { $set: {
-      paidNetMinor: { $min: ['$netMinor', { $ifNull: ['$paidAmountMinor', 0] }] },
-      outstandingMinor: { $max: [0, { $subtract: ['$netMinor', { $ifNull: ['$paidAmountMinor', 0] }] }] },
-    } },
-    { $facet: {
-      totals: [
-        { $group: { _id: null, earned: { $sum: '$netMinor' }, paid: { $sum: '$paidNetMinor' }, outstanding: { $sum: '$outstandingMinor' }, currency: { $first: '$currency' } } },
-      ],
-      byCampaign: [
-        { $group: { _id: '$campaignId', commissionMinor: { $sum: '$netMinor' } } },
-        { $sort: { commissionMinor: -1, _id: 1 } },
-      ],
-      byProduct: [
-        { $group: { _id: '$productPublicId', commissionMinor: { $sum: '$netMinor' } } },
-        { $sort: { commissionMinor: -1, _id: 1 } },
-        { $limit: 250 },
-      ],
-      bySeller: [
-        { $group: { _id: '$storePublicId', commissionMinor: { $sum: '$netMinor' } } },
-        { $sort: { commissionMinor: -1, _id: 1 } },
-        { $limit: 250 },
-      ],
-      byDate: [
-        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' } }, commissionMinor: { $sum: '$netMinor' } } },
-        { $sort: { _id: -1 } },
-        { $limit: 90 },
-      ],
-    } },
-  ]);
-  const commissionFacet = commissionFacetRows[0] || { totals: [], byCampaign: [], byProduct: [], bySeller: [], byDate: [] };
-  const touchTotals = touchFacet.totals[0] || { clicks: 0, conversions: 0 };
-  const commissionTotals = commissionFacet.totals[0] || { earned: 0, paid: 0, outstanding: 0, currency: user.currency };
-  const [commissionStageRows,blockedTouches,pendingAppeals,payoutAccountIds]=await Promise.all([
-    CommissionEntry.aggregate([
-      {$match:{promoterUserId:user._id}},
-      {$set:{netMinor:{$max:[0,{$subtract:[{$ifNull:['$amountMinor',0]},{$ifNull:['$reversedAmountMinor',0]}]}]}}},
-      {$set:{paidNetMinor:{$min:['$netMinor',{$ifNull:['$paidAmountMinor',0]}]},outstandingMinor:{$max:[0,{$subtract:['$netMinor',{$ifNull:['$paidAmountMinor',0]}]}]}}},
-      {$group:{_id:'$status',count:{$sum:1},grossMinor:{$sum:{$ifNull:['$amountMinor',0]}},reversedMinor:{$sum:{$ifNull:['$reversedAmountMinor',0]}},netMinor:{$sum:'$netMinor'},paidMinor:{$sum:'$paidNetMinor'},outstandingMinor:{$sum:'$outstandingMinor'}}},
-    ]),
-    AttributionTouch.countDocuments({promoterUserId:user._id,status:'blocked'}),
-    CommissionEntry.countDocuments({promoterUserId:user._id,'appeal.status':'pending'}),
-    PayoutAccount.find({ownerUserId:user._id,ownerType:'promoter'}).distinct('_id'),
-  ]);
-  const payoutRows=payoutAccountIds.length?await Payout.aggregate([{$match:{payoutAccountId:{$in:payoutAccountIds}}},{$group:{_id:'$status',count:{$sum:1},amountMinor:{$sum:'$amountMinor'}}}]):[];
-  const payoutByStatus=new Map(payoutRows.map(row=>[String(row._id),row]));
-  const stageByStatus=new Map(commissionStageRows.map(row=>[String(row._id),row]));
-  const pendingStage=stageByStatus.get('pending')||{},payableStage=stageByStatus.get('payable')||{},partialStage=stageByStatus.get('partially_reversed')||{};
-  const commissionStages={estimatedMinor:Number(pendingStage.netMinor||0),estimatedCount:Number(pendingStage.count||0),payableMinor:Number(payableStage.outstandingMinor||0)+Number(partialStage.outstandingMinor||0),payableCount:Number(payableStage.count||0)+Number(partialStage.count||0),paidMinor:Number(commissionTotals.paid||0),reversedMinor:commissionStageRows.reduce((sum,row)=>sum+Number(row.reversedMinor||0),0)};
-  const promoterRisk={blockedTouches:Number(blockedTouches||0),pendingAppeals:Number(pendingAppeals||0),unknownPayouts:Number(payoutByStatus.get('unknown')?.count||0),submittedPayouts:Number(payoutByStatus.get('submitted')?.count||0)};
-
-  const campaignIds = [...new Set([
-    ...touchFacet.byCampaign.map((row) => String(row._id || '')),
-    ...commissionFacet.byCampaign.map((row) => String(row._id || '')),
-  ].filter((id) => mongoose.isValidObjectId(id)))].map((id) => new mongoose.Types.ObjectId(id));
-  const campaignNames = campaignIds.length
-    ? await Campaign.find({ _id: mongoose.trusted({ $in: campaignIds }) }).select('_id name').lean()
-    : [];
-  const campaignNameById = new Map(campaignNames.map((row) => [String(row._id), row.name]));
-  const commissionByCampaign = new Map(commissionFacet.byCampaign.map((row) => [String(row._id), Number(row.commissionMinor || 0)]));
-  const campaignKeys = new Set([...touchFacet.byCampaign.map((row) => String(row._id)), ...commissionFacet.byCampaign.map((row) => String(row._id))]);
-  const analytics = {
-    byLink: touchFacet.byLink.map((row) => ({ key: row.publicId || String(row._id), channel: row.channel || '', couponCode: row.couponCode || '', clicks: row.clicks || 0, conversions: row.conversions || 0, commissionMinor: 0 })),
-    byChannel: touchFacet.byChannel.map((row) => ({ key: row._id || 'direct', clicks: row.clicks || 0, conversions: row.conversions || 0, commissionMinor: 0 })),
-    byCampaign: [...campaignKeys].map((id) => { const touch = touchFacet.byCampaign.find((row) => String(row._id) === id); return { key: id, name: campaignNameById.get(id) || '', clicks: touch?.clicks || 0, conversions: touch?.conversions || 0, commissionMinor: commissionByCampaign.get(id) || 0 }; }),
-    byProduct: commissionFacet.byProduct.map((row) => ({ key: row._id || 'Unspecified', clicks: 0, conversions: 0, commissionMinor: row.commissionMinor || 0 })),
-    bySeller: commissionFacet.bySeller.map((row) => ({ key: row._id || 'Unspecified', clicks: 0, conversions: 0, commissionMinor: row.commissionMinor || 0 })),
-    byDate: (() => {
-      const rows = new Map();
-      for (const row of touchFacet.byDate) rows.set(row._id, { key: row._id, clicks: row.clicks || 0, conversions: row.conversions || 0, commissionMinor: 0 });
-      for (const row of commissionFacet.byDate) { const current = rows.get(row._id) || { key: row._id, clicks: 0, conversions: 0, commissionMinor: 0 }; current.commissionMinor += row.commissionMinor || 0; rows.set(row._id, current); }
-      return [...rows.values()].sort((a, b) => b.key.localeCompare(a.key)).slice(0, 90);
-    })(),
-  };
-
-  return {
-    verification,
-    links: linksPage.items,
-    commissions: commissionsPage.items,
-    applications: applicationsPage.items,
-    campaigns,
-    contacts: contactsPage.items,
-    totals: { payable: commissionTotals.outstanding, outstanding: commissionTotals.outstanding, paid: commissionTotals.paid, earned: commissionTotals.earned, currency: commissionTotals.currency || user.currency },
-    commissionStages,
-    risk:promoterRisk,
-    analytics,
-    clicks: Number(touchTotals.clicks || 0),
-    conversions: Number(touchTotals.conversions || 0),
-    queuePages: { links: linksPage.page, commissions: commissionsPage.page, applications: applicationsPage.page, campaigns: campaignsPage.page, contacts: contactsPage.page },
-  };
-}
 
 function publicPromoterName(user) {
   return user?.roleProfile?.publicName || user?.roleProfile?.businessName || user?.name || 'Classic Mart promoter';

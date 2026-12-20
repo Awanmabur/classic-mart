@@ -5,7 +5,6 @@ import { publicId } from '../core/ids.js';
 import {
   Chargeback, CommissionEntry, LedgerAccount, LedgerTransaction, Order, PaymentIntent, Refund,
 } from '../models/index.js';
-import { assertOperationalCountry } from './authorization.js';
 import { ensureLedgerAccount, postLedgerTransaction } from './money.js';
 import { issueFinancialDocument } from './financial-documents.js';
 import { syncLegacyOrderStatus } from './order-state.js';
@@ -155,9 +154,6 @@ export async function recordProviderChargeback({ order: orderLike, intent: inten
   return created;
 }
 
-function assertFinanceScope(request, chargeback) {
-  assertOperationalCountry(request.user, chargeback.country, 'Chargeback is outside your operational country scope.');
-}
 
 export async function reviewChargeback(request, chargebackPublicId, note = '') {
   const cleanNote=String(note||'').trim();

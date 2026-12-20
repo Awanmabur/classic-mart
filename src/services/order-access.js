@@ -39,10 +39,6 @@ export function grantTrackedOrder(request, orderId, ttlMs = 30 * 60_000, level =
   };
 }
 
-export function revokeTrackedOrder(request, orderId) {
-  if (!request.session?.orderGrants) return;
-  delete request.session.orderGrants[String(orderId || '')];
-}
 
 export function orderAccessQuery(request, orderId, { requiredLevel = 'read' } = {}) {
   const publicId = String(orderId || '').trim();

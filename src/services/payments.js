@@ -10,11 +10,10 @@ import {
   BusinessInvoice, Chargeback, InventoryMovement, InventoryReservation, Order, PaymentIntent, ProviderEvent, PurchaseOrder, Refund, StockItem,
   CountrySetting, Device, EvidenceDocument, FinancialDocument, LedgerAccount, LedgerTransaction, Notification, PayoutAccount, Payout, PromoterVerification, ReconciliationRun, ReturnRequest, SellerOrder, SellerReturnCase, Shipment, Store, StoreMember, User, Warehouse, WarehouseTask,
 } from '../models/index.js';
-import { ensureLedgerAccount, postLedgerTransaction, accountBalanceMinor, sellerSettlementBreakdown, proportionalSettlementSlice, refundSettlementSlice, sellerLineFinancialHash, orderFundingLedgerEntries } from './money.js';
+import { ensureLedgerAccount, postLedgerTransaction, accountBalanceMinor, sellerSettlementBreakdown, refundSettlementSlice, sellerLineFinancialHash, orderFundingLedgerEntries } from './money.js';
 import { orderAccessQuery } from './order-access.js';
 import { refreshOrderLifecycle, syncLegacyOrderStatus } from './order-state.js';
 import { getPesapalTransactionStatus, requestPesapalRefund, submitPesapalOrder } from './pesapal.js';
-import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { sellerStoreAccesses } from './store.js';
 import { hydratePlatformAuthorization } from './platform-grants.js';
 import { primaryWorkspaceFor } from '../dashboard/access.js';
@@ -41,16 +40,6 @@ function traceForOrder(order) {
   return { traceId: order?.traceId || current.traceId, traceSpanId: order?.traceSpanId || current.traceSpanId };
 }
 
-function userCountryScopes(user) {
-  if (!user) return [];
-  if (user.role === 'super_admin') return ['*'];
-  const grants = Array.isArray(user.operationalCountries) ? user.operationalCountries : [];
-  return [...new Set([...grants, user.country].filter(Boolean).map(v => String(v).toUpperCase()))];
-}
-function assertFinanceCountry(request, country) {
-  const scopes = userCountryScopes(request.user);
-  if (!scopes.includes('*') && !scopes.includes(String(country || '').toUpperCase())) throw new AppError('Resource is outside your operational country scope.',403,'COUNTRY_SCOPE');
-}
 function splitName(fullName) {
   const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
   return { firstName: parts.shift() || 'Customer', lastName: parts.join(' ') || 'Customer' };
@@ -1286,7 +1275,6 @@ export async function savePayoutAccount(request,{method,label,destination}){
   return publicPayoutAccount(account);
 }
 export async function payoutAccountsForRequest(request){const owner=await payoutOwnerContext(request),query=owner.ownerType==='store'?{ownerStoreId:owner.ownerStoreId,ownerType:'seller'}:{ownerUserId:owner.ownerUserId,ownerType:owner.ownerType,country:owner.country,currency:owner.currency};const accounts=await PayoutAccount.find(mongoose.trusted(query)).select('publicId ownerType country currency method label status verifiedAt createdAt').sort({createdAt:-1}).lean();return accounts.map(publicPayoutAccount);}
-export async function payoutsForRequest(request,{cursor='',limit=50,withPage=false}={}){const owner=await payoutOwnerContext(request);let query;if(owner.ownerType==='store')query={ownerStoreId:owner.ownerStoreId};else{const accountScope={ownerUserId:owner.ownerUserId,ownerType:owner.ownerType};if(['promoter','delivery'].includes(owner.ownerType))Object.assign(accountScope,{country:owner.country,currency:owner.currency});const accountIds=await PayoutAccount.find(accountScope).distinct('_id');query={payoutAccountId:{$in:accountIds}};if(['promoter','delivery'].includes(owner.ownerType))Object.assign(query,{ownerUserId:owner.ownerUserId,ownerStoreId:{$exists:false},currency:owner.currency});}const size=Math.min(100,Math.max(10,Number(limit)||50));const [rows,total]=await Promise.all([Payout.find(mongoose.trusted(cursorScope(query,cursor))).sort(cursorSort()).limit(size+1).lean(),Payout.countDocuments(mongoose.trusted(query))]);const page=pageResult(rows,{limit:size,total});return withPage?page:page.items;}
 export async function requestPayout(request, { payoutAccountId, amountMinor, idempotencyKey }) {
   if (!Number.isSafeInteger(amountMinor) || amountMinor < 1) throw new AppError('Payout amount must be a positive supported whole number.', 422, 'PAYOUT_AMOUNT_INVALID');
   if (typeof payoutAccountId !== 'string' || payoutAccountId.length < 4 || payoutAccountId.length > 100

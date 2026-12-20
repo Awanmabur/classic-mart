@@ -4,8 +4,10 @@ import { noStore } from '../middleware/request.js';
 import { assertFinanceExportAccess, financeAccess, financePublicContext } from '../services/finance-workspace-access.js';
 import { DASHBOARD_PAGES } from './registry.js';
 import { FINANCE_LIVE_ROUTES } from './finance-routes.js';
-import { liveSellerAccountHeader } from './live-account-header.js';
+import { liveSellerAccountHeader, pageSidebar, prefetchPageChrome } from './live-account-header.js';
 import { loadFinanceSidebar } from '../services/finance-report-pages.js';
+
+const PAGE_PATHS = new Set(Object.values(FINANCE_LIVE_ROUTES));
 
 export function financeNavigation() {
   return DASHBOARD_PAGES.finance.map(([id, label, icon, group]) => ({ id, label, icon, group, href: FINANCE_LIVE_ROUTES[id], ready: true }));
@@ -16,7 +18,9 @@ export function financePageGates() {
       try {
         const params = new URL(request.originalUrl, 'http://localhost').searchParams;
         for (const name of params.keys()) if (params.getAll(name).length > 1 || /[.\[\]]/.test(name)) throw new AppError('Provide one supported value for each Finance filter.', 422, 'FINANCE_FILTER_INVALID');
-        request.financeContext = await financeAccess(request); next();
+        request.financeContext = await financeAccess(request);
+        prefetchPageChrome(request, PAGE_PATHS, () => loadFinanceSidebar(request.financeContext));
+        next();
       } catch (error) { next(error); }
     }];
 }
@@ -28,7 +32,7 @@ export async function renderFinancePage(request, response, pageId, financeFlow) 
   if (!context) context = await financeAccess(request);
   else if (json || !['GET', 'HEAD'].includes(request.method)) context = await assertFinanceExportAccess(request, context);
   const [header, sidebar] = json ? [] : await Promise.all([
-    liveSellerAccountHeader(request), financeFlow.sidebar || loadFinanceSidebar(context),
+    liveSellerAccountHeader(request), financeFlow.sidebar || pageSidebar(request, () => loadFinanceSidebar(context)),
   ]);
   if (!json) context = await assertFinanceExportAccess(request, context);
   const snapshot = financeFlow.context || financeFlow;
