@@ -62,8 +62,8 @@ export async function loadBusinessPage(request,kind){
     const[budgets,members]=await Promise.all([page(BusinessBudget,base,text(query.budgetsAfter,512)),can('members')?page(BusinessMember,base,after,{populate:['userId','name email publicId']}):{items:[],page:flow.page}]);
     flow.members=members.items.map(row=>({...row,userId:undefined,person:row.userId?{name:row.userId.name,email:row.userId.email,publicId:row.userId.publicId}:null}));flow.page=members.page;flow.budgets=budgets.items;flow.budgetPage=budgets.page;flow.records=flow.members;flow.columns=['Member','Role','Spending limit','Status'];flow.rows=flow.members.map(row=>({id:row.publicId,cells:[row.person?.name||row.person?.email||'Member',row.role,{amountMinor:row.spendingLimitMinor},row.status],href:'#'+row.publicId}));
   }else throw new AppError('Business page not found.',404,'BUSINESS_PAGE_NOT_FOUND');
-  flow.invitations=await businessInvitations(request);
-  if(kind!=='overview')flow.metrics=await businessPageMetrics(context,kind);
+  const[invitations,metrics]=await Promise.all([businessInvitations(request),kind!=='overview'?businessPageMetrics(context,kind):null]);
+  flow.invitations=invitations;if(metrics)flow.metrics=metrics;
   await assertBusinessReadAccess(request,context);return flow;
 }
 export async function businessInvitations(request){const{actor}=await businessActor(request);const rows=await BusinessMember.find({userId:actor._id,status:'invited'}).sort({createdAt:-1}).limit(50).populate('organizationId','companyName publicId status').lean();return rows.filter(row=>row.organizationId?.status==='active').map(row=>({publicId:row.publicId,role:row.role,companyName:row.organizationId.companyName,version:row.__v||0}));}

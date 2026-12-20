@@ -1,6 +1,7 @@
 import { publicId, slugify } from '../core/ids.js';
 import { AppError } from '../core/errors.js';
 import { Store, StoreMember, User, PlatformGrant, CountrySetting } from '../models/index.js';
+import { overlappedRead } from '../core/overlapped-read.js';
 
 const capabilityMap = Object.freeze({
   owner: ['*'],
@@ -30,14 +31,22 @@ async function ensureOwnerMembership(store, user, currentMembership = undefined)
   return membership;
 }
 
+const ownedStoresQuery = userId => Store.find({ ownerUserId: userId, status: { $in: ['pending_verification', 'verified', 'suspended'] } }).sort({ createdAt: 1 }).lean();
+
 export async function sellerStoreAccesses(user) {
+  // The store, membership and market reads are keyed by the signed-in identity
+  // and start together with its fresh read. Nothing they return is used until
+  // that identity passes the checks below.
+  const ownedRead = user?.role === 'seller' ? overlappedRead(() => ownedStoresQuery(user._id)) : null;
+  const membershipsRead = overlappedRead(() => StoreMember.find({ userId: user?._id }).sort({ acceptedAt: 1 }).lean());
+  const marketsRead = overlappedRead(() => CountrySetting.find({ active: true }).select('code currency').lean());
   const [actor, actorGrant] = await Promise.all([User.findById(user?._id), PlatformGrant.exists({ userId: user?._id })]);
   if (!actor || actor.status !== 'active' || !['seller', 'customer'].includes(actor.role)
     || actor.security.tokenVersion !== user.security?.tokenVersion || actor.platformAccessManagedAt
     || actorGrant) throw new AppError('This account cannot access a seller workspace.', 403, 'SELLER_IDENTITY_FORBIDDEN');
   const [ownedStores, memberships] = await Promise.all([
-    actor.role === 'seller' ? Store.find({ ownerUserId: actor._id, status: { $in: ['pending_verification', 'verified', 'suspended'] } }).sort({ createdAt: 1 }).lean() : [],
-    StoreMember.find({ userId: actor._id }).sort({ acceptedAt: 1 }).lean(),
+    actor.role === 'seller' ? ownedRead ? ownedRead() : ownedStoresQuery(actor._id) : [],
+    membershipsRead(),
   ]);
   const ownedIds = new Set(ownedStores.map(store => String(store._id)));
   const memberStoreIds = memberships.filter(row => row.status === 'active' && row.acceptedAt instanceof Date
@@ -64,7 +73,7 @@ export async function sellerStoreAccesses(user) {
   const ownerIds = [...new Set(rows.map(row => String(row.store.ownerUserId)).filter(id => id !== String(actor._id)))];
   const [owners, markets, ownerGrants] = await Promise.all([
     ownerIds.length ? User.find({ _id: { $in: ownerIds }, role: 'seller', status: 'active', platformAccessManagedAt: null }).select('_id').lean() : [],
-    CountrySetting.find({ active: true }).select('code currency').lean(),
+    marketsRead(),
     ownerIds.length ? PlatformGrant.find({ userId: { $in: ownerIds } }).select('userId').lean() : [],
   ]);
   const validOwners = new Set(owners.map(row => String(row._id)));
@@ -76,8 +85,8 @@ export async function sellerStoreAccesses(user) {
     && (String(row.store.ownerUserId) !== String(actor._id) || row.role === 'owner'));
 }
 
-export async function getOrCreateStore(user, { preferredStorePublicId = '', strictPreferred = false } = {}) {
-  let accesses = await sellerStoreAccesses(user);
+export async function getOrCreateStore(user, { preferredStorePublicId = '', strictPreferred = false, accesses: currentAccesses } = {}) {
+  let accesses = currentAccesses || await sellerStoreAccesses(user);
   const preferred = String(preferredStorePublicId || '').trim();
   let selected = preferred ? accesses.find((row) => row.store.publicId === preferred) : null;
   if (preferred && !selected && strictPreferred) throw new AppError('Selected seller workspace is unavailable.', 403, 'SELLER_WORKSPACE_FORBIDDEN');

@@ -4,24 +4,37 @@ import { CountrySetting, DeliveryProfile, Device, User } from '../models/index.j
 import { currentRequestDevice } from './country-admin-workspace-access.js';
 import { strongMfaFence } from './mfa-policy.js';
 import { hasCurrentStrongSessionMfa } from './mfa-assurance.js';
+import { overlappedRead } from '../core/overlapped-read.js';
 
 const unavailable = () => new AppError('Your delivery account or session is unavailable.', 403, 'ACCOUNT_UNAVAILABLE');
 
 /** Read identity, device and market in the same snapshot as every custody write. */
 export async function deliveryAccess(request, { session = null, write = false, approved = false, available = false } = {}) {
   if (!request.user?._id) throw new AppError('Sign in to your delivery account.', 401, 'UNAUTHENTICATED');
-  const actor = await User.findById(request.user._id).session(session);
+  const userId = request.user._id, hint = { country: request.user.country, currency: request.user.currency };
+  const marketQuery = ({ country, currency }) => CountrySetting.findOne({ code: country, active: true, currency }).session(session).lean();
+  const profileQuery = country => DeliveryProfile.findOne({ userId, country }).session(session);
+  // Outside a transaction the device, market and profile reads for the signed-in
+  // identity start with its fresh read. Each is used only after that identity
+  // passes the checks below, and only for the market it still holds.
+  const early = session ? null : {
+    device: overlappedRead(() => currentRequestDevice(request, { userId, session })),
+    market: overlappedRead(() => marketQuery(hint)),
+    profile: overlappedRead(() => profileQuery(hint.country)),
+  };
+  const actor = await User.findById(userId).session(session);
   if (!actor || actor.status !== 'active' || actor.role !== 'delivery' || actor.platformAccessManagedAt ||
     actor.security.tokenVersion !== request.user.security?.tokenVersion ||
     (request.session?.tokenVersion !== undefined && actor.security.tokenVersion !== request.session.tokenVersion)) throw unavailable();
-  const device = await currentRequestDevice(request, { userId: actor._id, session });
+  const device = early ? await early.device() : await currentRequestDevice(request, { userId: actor._id, session });
   if (!env.auth.simpleLogin && (!actor.emailVerifiedAt || !actor.onboardingCompletedAt)) throw unavailable();
   if (!env.auth.simpleLogin && env.security.privilegedMfaRequired && !await hasCurrentStrongSessionMfa(request, actor, { session })) {
     throw new AppError('Enable a passkey or authenticator before managing delivery custody or earnings.', 403, 'MFA_ENROLLMENT_REQUIRED');
   }
-  const market = await CountrySetting.findOne({ code: actor.country, active: true, currency: actor.currency }).session(session).lean();
+  const sameMarket = early && actor.country === hint.country && actor.currency === hint.currency;
+  const market = sameMarket ? await early.market() : await marketQuery(actor);
   if (!market?.timeZone || !market?.currency) throw new AppError('Your delivery market is unavailable.', 409, 'DELIVERY_MARKET_UNAVAILABLE');
-  const profile = await DeliveryProfile.findOne({ userId: actor._id, country: market.code }).session(session);
+  const profile = sameMarket && market.code === hint.country ? await early.profile() : await profileQuery(market.code);
   if (approved && profile?.verificationStatus !== 'approved') throw new AppError('Independent delivery verification is required.', 403, 'DELIVERY_NOT_APPROVED');
   if (available && !profile?.available) throw new AppError('Set your approved delivery profile to available before accepting offers.', 409, 'DELIVERY_NOT_AVAILABLE');
   const access = { actor, device, market, profile };
