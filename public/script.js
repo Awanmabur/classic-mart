@@ -672,12 +672,6 @@
     updateCartUI();
   });
 
-  function openCart() {
-    closeAllModals();
-    if (window.ClassicMartCart) window.ClassicMartCart.navigate();
-    else window.location.href = cartTransferUrl();
-  }
-
   function closeCart() {
     const drawer = qs('#cartDrawer');
     const backdrop = qs('#drawerBackdrop');
@@ -1176,28 +1170,6 @@
 
   function scrollToSelector(selector) {
     qs(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  function filterByCategory(category) {
-    state.filteredProducts = category === 'all' ? products.slice() : products.filter(product => product.category === category);
-    renderTrending(state.filteredProducts);
-    scrollToSelector('#trending');
-    const name = categories.find(item => item.id === category)?.name || 'All products';
-    showToast(`${state.filteredProducts.length} ${name.toLowerCase()} item${state.filteredProducts.length === 1 ? '' : 's'}`);
-    qs('#categoryPanel')?.classList.remove('open');
-    qs('#menuToggle')?.setAttribute('aria-expanded', 'false');
-  }
-
-  function searchProducts(query, category = 'all') {
-    const normalized = query.trim().toLowerCase();
-    let result = products.filter(product => category === 'all' || product.category === category);
-    if (normalized) {
-      result = result.filter(product => [product.name, product.subtitle, product.category, product.brand, product.description].join(' ').toLowerCase().includes(normalized));
-    }
-    state.filteredProducts = result;
-    renderTrending(result);
-    scrollToSelector('#trending');
-    showToast(result.length ? `${result.length} matching product${result.length === 1 ? '' : 's'} found` : 'No matching products found');
   }
 
   function matchingProducts(query, category = 'all') {
