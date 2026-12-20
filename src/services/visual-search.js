@@ -11,6 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const signatureCache = new Map();
 const SIGNATURE_SIDE = 14;
 const MAX_CANDIDATES = 120;
+const SIGNATURE_CONCURRENCY = 8;
 
 async function signature(input) {
   let result;
@@ -80,19 +81,28 @@ export async function visualSearchProducts(country, imageBuffer, { limit = 16 } 
     if (!primaryMedia.has(key)) primaryMedia.set(key, media);
   }
 
+  // Read candidate images several at a time. One at a time, a cold cache
+  // waited on up to 120 storage reads in sequence before answering.
+  const candidates = productRows
+    .map((product) => ({ product, media: primaryMedia.get(String(product._id)) }))
+    .filter((item) => item.media);
   const scored = [];
-  for (const product of productRows) {
-    const media = primaryMedia.get(String(product._id));
-    if (!media) continue;
-    try {
-      const candidate = await mediaSignature(media);
-      scored.push({ id: product.publicId, score: distance(querySignature, candidate) });
-    } catch {
-      // Skip media that is missing or no longer decodable without failing the whole search.
+  let next = 0;
+  async function worker() {
+    while (next < candidates.length) {
+      const { product, media } = candidates[next++];
+      try {
+        const candidate = await mediaSignature(media);
+        scored.push({ id: product.publicId, score: distance(querySignature, candidate) });
+      } catch {
+        // Skip media that is missing or no longer decodable without failing the whole search.
+      }
     }
   }
-
-  const catalogue = await getStorefront(country);
+  const [catalogue] = await Promise.all([
+    getStorefront(country),
+    ...Array.from({ length: Math.min(SIGNATURE_CONCURRENCY, candidates.length) }, worker),
+  ]);
   const byId = new Map((catalogue.products || []).map((product) => [product.id, product]));
   const ranked = scored
     .filter((item) => Number.isFinite(item.score) && byId.has(item.id))

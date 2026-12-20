@@ -18,6 +18,7 @@ import {
   queueAiJob,recommendationsFor,rejectAiJob,runEvaluationSuite,similarProducts,submitAiFeedback,
 } from '../services/ai.js';
 import { describeImage } from '../services/ai-provider.js';
+import { visualSearchProducts } from '../services/visual-search.js';
 import { scanUpload } from '../services/malware.js';
 import { assertOptionalProcessing } from '../services/optional-processing.js';
 import { writeAudit } from '../services/audit.js';
@@ -31,6 +32,7 @@ import { env } from '../config/env.js';
 const router=Router();
 const aiLimit=rateLimit({ scope: 'ai:1',windowMs:60_000,limit:20,standardHeaders:'draft-8',legacyHeaders:false});
 const imageUpload=multer({storage:multer.memoryStorage(),limits: {fileSize:5*1024*1024,files:1,fields:4, fieldArrayIndexLimit: 16 },fileFilter(_req,file,cb){if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.mimetype))return cb(new AppError('Upload a JPEG, PNG, WebP or AVIF image.',422,'AI_IMAGE_TYPE_INVALID'));cb(null,true);}}).single('image');
+const VISION_FALLBACK_CODES=new Set(['AI_PROVIDER_UNAVAILABLE','AI_VISION_UNAVAILABLE','AI_PROVIDER_ERROR','AI_PROVIDER_TIMEOUT']);
 const supportRoles=new Set(['support','country_admin','super_admin']);
 const adminRoles=new Set(['country_admin','super_admin']);
 function supportOnly(req,_res,next){return supportRoles.has(req.user?.role)?next():next(new AppError('Support access required.',403,'FORBIDDEN'));}
@@ -74,6 +76,11 @@ router.get('/api/v1/ai/recommendations',aiLimit,async(req,res,next)=>{try{res.se
 
 router.get('/api/v1/ai/products/:id/review-summary',aiLimit,async(req,res,next)=>{try{res.json({summary:await latestReviewSummary(req.country,req.params.id)});}catch(e){next(e);}});
 
-router.post('/ask-classic/visual',noStore,aiLimit,featureContext,requireAiFeature('classic_ai.ask'),imageUpload,async(req,res,next)=>{try{verifyDeferredCsrf(req);if(req.user)await assertOptionalProcessing(req.user._id);if(!req.file?.buffer)throw new AppError('Choose a product image.',422,'AI_IMAGE_REQUIRED');await scanUpload(req.file.buffer);const normalized=await sharp(req.file.buffer,{failOn:'warning',limitInputPixels:25_000_000}).rotate().resize({width:768,height:768,fit:'inside',withoutEnlargement:true}).jpeg({quality:80}).toBuffer();const described=await describeImage({dataUrl:`data:image/jpeg;base64,${normalized.toString('base64')}`,instructions:'Describe only visible product/category/style/material/color/function details useful for shopping search.',country:req.country.code,role:req.user?.role||'customer'});const results=await hybridSearch(req.country,{query:described.text,limit:16});const recommendations=await recommendationsFor(req,{limit:8});res.render('ask-classic',{result:null,recommendations,visualResults:results.products,question:`Visual search: ${described.text}`});}catch(e){next(e);}});
+router.post('/ask-classic/visual',noStore,aiLimit,featureContext,requireAiFeature('classic_ai.ask'),imageUpload,async(req,res,next)=>{try{verifyDeferredCsrf(req);if(req.user)await assertOptionalProcessing(req.user._id);if(!req.file?.buffer)throw new AppError('Choose a product image.',422,'AI_IMAGE_REQUIRED');await scanUpload(req.file.buffer);const normalized=await sharp(req.file.buffer,{failOn:'warning',limitInputPixels:25_000_000}).rotate().resize({width:768,height:768,fit:'inside',withoutEnlargement:true}).jpeg({quality:80}).toBuffer();// Without a configured vision model, match the photo against catalogue images
+// instead of failing, so visual search always returns products.
+let visualProducts,question='Visual search: products that look like your photo';
+try{const described=await describeImage({dataUrl:`data:image/jpeg;base64,${normalized.toString('base64')}`,instructions:'Describe only visible product/category/style/material/color/function details useful for shopping search.',country:req.country.code,role:req.user?.role||'customer'});const results=await hybridSearch(req.country,{query:described.text,limit:16});visualProducts=results.products;question=`Visual search: ${described.text}`;}
+catch(error){if(!VISION_FALLBACK_CODES.has(error?.code))throw error;visualProducts=await visualSearchProducts(req.country,normalized,{limit:16});}
+const recommendations=await recommendationsFor(req,{limit:8});res.render('ask-classic',{result:null,recommendations,visualResults:visualProducts,question});}catch(e){next(e);}});
 
 export default router;

@@ -5,6 +5,7 @@ import { BusinessMember, BusinessOrganization, CountrySetting, Device, PlatformG
 import { currentRequestDevice } from './country-admin-workspace-access.js';
 import { strongMfaFence } from './mfa-policy.js';
 import { hasCurrentStrongSessionMfa } from './mfa-assurance.js';
+import { overlappedRead } from '../core/overlapped-read.js';
 
 export const businessSame = (left, right) => String(left?._id ?? left ?? '') === String(right?._id ?? right ?? '');
 export const businessCapabilities = Object.freeze({ owner: ['*'], admin: ['members','budgets','buy','quotes','po','templates'], buyer: ['buy','quotes','templates'], approver: ['quotes','po'], viewer: [] });
@@ -26,21 +27,35 @@ export function requireBusinessCapability(context, capability) {
 export async function businessActor(value, { session = null } = {}) {
   const request = asBusinessRequest(value);
   if (!request.user?._id) throw new AppError('Sign in to your business account.', 401, 'UNAUTHENTICATED');
-  const actor = await User.findById(request.user._id).session(session);
+  // Outside a transaction the grant and device reads for the signed-in identity
+  // start with its fresh read and are still checked in the order below.
+  const userId = request.user._id;
+  const early = session ? null : {
+    grant: overlappedRead(() => PlatformGrant.exists({ userId })),
+    device: overlappedRead(() => currentRequestDevice(request, { userId })),
+  };
+  const actor = await User.findById(userId).session(session);
   if (!actor || actor.status !== 'active' || !['customer','business'].includes(actor.role) || actor.platformAccessManagedAt
     || actor.security?.tokenVersion !== request.user.security?.tokenVersion
     || (request.session?.tokenVersion !== undefined && actor.security.tokenVersion !== request.session.tokenVersion)) throw unavailable();
-  if (await PlatformGrant.exists({ userId: actor._id }).session(session)) throw unavailable();
+  if (early ? await early.grant() : await PlatformGrant.exists({ userId: actor._id }).session(session)) throw unavailable();
   if (!env.auth.simpleLogin && (!actor.emailVerifiedAt || !actor.onboardingCompletedAt)) throw unavailable();
   if (!env.auth.simpleLogin && env.security.privilegedMfaRequired && !await hasCurrentStrongSessionMfa(request, actor, { session })) throw new AppError('Set up a passkey or authenticator before using Business purchasing.', 403, 'MFA_ENROLLMENT_REQUIRED');
-  const device = await currentRequestDevice(request, { userId: actor._id, session });
+  const device = early ? await early.device() : await currentRequestDevice(request, { userId: actor._id, session });
   return { request, actor, device };
 }
 export async function businessAccess(value, { session = null, capability, organizationPublicId, allowEmpty = false } = {}) {
+  const membershipsQuery = async userId => {
+    const rows = await BusinessMember.find({ userId, status: 'active', acceptedAt: mongoose.trusted({ $type: 'date' }) }).session(session);
+    return [rows, await BusinessOrganization.find({ _id: mongoose.trusted({ $in: rows.map(row => row.organizationId) }), status: 'active' }).sort({ createdAt: 1, _id: 1 }).session(session)];
+  };
+  // Membership reads for the signed-in identity overlap its checks outside a
+  // transaction; they are used only once that identity has passed them.
+  const signedIn = asBusinessRequest(value).user?._id;
+  const early = !session && signedIn ? overlappedRead(() => membershipsQuery(signedIn)) : null;
   const context = await businessActor(value, { session });
   const { request, actor } = context;
-  const members = await BusinessMember.find({ userId: actor._id, status: 'active', acceptedAt: mongoose.trusted({ $type: 'date' }) }).session(session);
-  const orgs = await BusinessOrganization.find({ _id: mongoose.trusted({ $in: members.map(row => row.organizationId) }), status: 'active' }).sort({ createdAt: 1, _id: 1 }).session(session);
+  const [members, orgs] = early && businessSame(signedIn, actor._id) ? await early() : await membershipsQuery(actor._id);
   const requested = organizationPublicId ?? request.session?.activeBusinessPublicId;
   if (requested !== undefined && (typeof requested !== 'string' || !/^[A-Za-z0-9_-]{4,100}$/.test(requested))) throw new AppError('Select a valid business.', 422, 'BUSINESS_ORGANIZATION_INVALID');
   const org = requested ? orgs.find(row => row.publicId === requested) : orgs.find(row => businessSame(row.ownerUserId, actor._id)) || orgs[0];

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { CountrySetting, PlatformGrant, Store, StoreMember, User } from '../models/index.js';
+import { overlappedRead } from '../core/overlapped-read.js';
 
 /** Navigation context only. Every operational service reloads its authority. */
 export async function hydrateSellerAuthorization(request) {
@@ -9,8 +10,9 @@ export async function hydrateSellerAuthorization(request) {
   if (!actor?._id || actor.status !== 'active' || !['customer', 'seller'].includes(actor.role)
     || actor.platformAccessManagedAt || actor.authorizationContext?.platformManaged
     || typeof selected !== 'string' || !/^[A-Za-z0-9_-]{4,120}$/.test(selected)) return null;
+  const storeRead = overlappedRead(() => Store.findOne({ publicId: selected, status: mongoose.trusted({ $in: ['verified', 'pending_verification', 'suspended'] }) }).lean());
   if (await PlatformGrant.exists({ userId: actor._id })) return null;
-  const store = await Store.findOne({ publicId: selected, status: mongoose.trusted({ $in: ['verified', 'pending_verification', 'suspended'] }) }).lean();
+  const store = await storeRead();
   if (!store) return null;
   const owns = String(store.ownerUserId) === String(actor._id);
   const [owner, ownerGrant, membership, market] = await Promise.all([

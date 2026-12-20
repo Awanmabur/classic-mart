@@ -18,6 +18,7 @@ import { queueWebhookEvent } from './stage11.js';
 import { currentRequestDevice } from './country-admin-workspace-access.js';
 import { strongMfaFence } from './mfa-policy.js';
 import { hasCurrentStrongSessionMfa } from './mfa-assurance.js';
+import { overlappedRead } from '../core/overlapped-read.js';
 
 const ROLES = ['warehouse', 'country_admin', 'super_admin'];
 const same = (left, right) => String(left || '') === String(right || '');
@@ -48,19 +49,26 @@ function version(value) {
 /** Rebuild authorization from current database records, including for replayed actions. */
 export async function assertWarehouseAccess(request, { mutation = false, session = null } = {}) {
   if (!request.user?._id) throw new AppError('Sign in to access warehouse operations.', 401, 'UNAUTHENTICATED');
-  const actor = await User.findById(request.user._id)
+  const now = new Date(), userId = request.user._id;
+  const grantsQuery = id => PlatformGrant.find({ userId: id, status: 'active', startsAt: { $lte: now }, expiresAt: { $gt: now } })
+    .sort({ createdAt: -1 }).limit(2).session(session);
+  // Outside a transaction the device and grant reads for the signed-in identity
+  // start with its fresh read; each is used only after the checks before it.
+  const early = session ? null : {
+    device: overlappedRead(() => currentRequestDevice(request, { userId, session })),
+    grants: request.user.platformAccessManagedAt ? overlappedRead(() => grantsQuery(userId)) : null,
+  };
+  const actor = await User.findById(userId)
     .select('publicId name role status country emailVerifiedAt phoneVerifiedAt onboardingCompletedAt platformAccessManagedAt security.tokenVersion security.mfaEnabled security.mfaMethods __v +operationalCountries').session(session);
   if (!actor || actor.status !== 'active' || actor.security.tokenVersion !== request.user.security?.tokenVersion ||
     (request.session?.tokenVersion !== undefined && request.session.tokenVersion !== actor.security.tokenVersion)) {
     throw new AppError('Your account or session is unavailable.', 403, 'ACCOUNT_UNAVAILABLE');
   }
   const storedRole = actor.role;
-  const device = await currentRequestDevice(request, { userId: actor._id, session });
+  const device = early ? await early.device() : await currentRequestDevice(request, { userId: actor._id, session });
   let grant = null;
-  const now = new Date();
   if (actor.platformAccessManagedAt) {
-    const grants = await PlatformGrant.find({ userId: actor._id, status: 'active', startsAt: { $lte: now }, expiresAt: { $gt: now } })
-      .sort({ createdAt: -1 }).limit(2).session(session);
+    const grants = early?.grants ? await early.grants() : await grantsQuery(actor._id);
     if (grants.length > 1) throw new AppError('Multiple active platform grants require administrator review.', 403, 'PLATFORM_GRANT_CONFLICT');
     grant = grants[0] || null;
     actor.authorizationContext = { platformManaged: true, activePlatformGrants: grants };
