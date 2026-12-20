@@ -14,6 +14,7 @@ import { createBusinessOrganization,saveBusinessProfile,inviteBusinessMember,acc
 import { renderBusinessDocumentPdf } from '../services/business-documents.js';
 import { startBusinessInvoicePayment } from '../services/business-payments.js';
 import { writeAudit } from '../services/audit.js';
+import { exportAccessCheck } from '../core/export-access.js';
 import { csvCell } from '../core/csv.js';
 
 const router=Router();
@@ -61,6 +62,7 @@ router.get('/business/statement.csv',asyncHandler(async(request,response)=>{
   const write=async row=>{if(response.destroyed)throw new AppError('Export connection closed.',499,'EXPORT_CLOSED');if(!response.write(row.map(csvCell).join(',')+'\r\n'))await Promise.race([once(response,'drain'),once(response,'close').then(()=>{throw new AppError('Export connection closed.',499,'EXPORT_CLOSED');})]);};
   await write(['Invoice','Issued','Currency','Total','Paid','Outstanding','Status','Due']);
   const cursor=BusinessInvoice.find({organizationId:context.org._id,country:context.org.country,currency:context.org.currency}).sort({createdAt:1,_id:1}).select('invoiceNumber issuedAt currency totalMinor paidMinor status dueAt').lean().cursor();
-  try{for await(const row of cursor){await assertBusinessReadAccess(request,context);await write([row.invoiceNumber,row.issuedAt?.toISOString(),row.currency,row.totalMinor,row.paidMinor,Math.max(0,row.totalMinor-row.paidMinor),row.status,row.dueAt?.toISOString()]);}await assertBusinessReadAccess(request,context);return response.end();}finally{await cursor.close();}
+  const exportAccess=exportAccessCheck(response,()=>assertBusinessReadAccess(request,context));
+  try{for await(const row of cursor){await exportAccess();await write([row.invoiceNumber,row.issuedAt?.toISOString(),row.currency,row.totalMinor,row.paidMinor,Math.max(0,row.totalMinor-row.paidMinor),row.status,row.dueAt?.toISOString()]);}await assertBusinessReadAccess(request,context);return response.end();}finally{exportAccess.release();await cursor.close();}
 }));
 export default router;

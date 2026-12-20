@@ -79,7 +79,9 @@ test('authentication loads user and device in parallel without caching revocatio
   assert.match(source, /const \[actor, device\]\s*=\s*await Promise\.all\(\[/);
   assert.match(source, /User\.findById/);
   assert.match(source, /Device\.findOne/);
-  assert.match(source, /await hydratePlatformAuthorization\(actor\)/);
+  assert.match(source, /await hydratePlatformAuthorization\(actor[,)]/);
+  // A managed staff session starts its grant read with the account read; the account still decides.
+  assert.match(source, /request\.session\.platformAccessManaged\s*\?\s*overlappedRead\(\(\) => readActivePlatformGrants/);
 });
 
 test('feature flags use a short-lived shared raw-flag cache with explicit invalidation', () => {

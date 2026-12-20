@@ -14,7 +14,6 @@ import { sanitizeAndStoreEvidenceImage } from './media.js';
 
 const idInput = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/, 'Choose a valid record.');
 const versionInput = z.union([z.number(), z.string().regex(/^\d+$/)]).pipe(z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER));
-const same = (a, b) => String(a) === String(b);
 const human = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, value => value.toUpperCase());
 const escaped = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const localDate = (value, timeZone) => value ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone }) : '—';

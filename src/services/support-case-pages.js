@@ -3,10 +3,10 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
-import { env } from '../config/env.js';
-import { hasPermission } from '../core/roles.js';
-import { ReturnRequest, Dispute, Order, SellerReturnCase, EvidenceDocument, User, Notification,
-  SupportTicket, Warehouse, WarehouseTask, StockItem, Shipment, Refund, PlatformGrant, CountrySetting , SellerOrder } from '../models/index.js';
+import {
+  ReturnRequest, Dispute, Order, SellerReturnCase, EvidenceDocument, User, Notification, SupportTicket,
+  Warehouse, WarehouseTask, StockItem, Shipment, CountrySetting, SellerOrder,
+} from '../models/index.js';
 import { supportAccess, fenceSupportAccess, assertSupportReadAccess, supportPublicContext } from './support-workspace-access.js';
 import { decideReturn, inspectReturn, markReturnReceived, createExchangeReplacement } from './trust.js';
 import { createWarehouseTask } from './logistics.js';
@@ -22,6 +22,7 @@ import { SpecialistReferral } from '../models/SpecialistReferral.js';
 import { createSpecialistReferral, supportSpecialistHistory } from './specialist-order-cases.js';
 import { assertAcceptedReturnRefundSource, hasVerifiedOrderRefund, returnPickupReceipt } from './return-resolution-source.js';
 import { currentCustomerAccess } from './customer-access.js';
+import { exportAccessCheck } from '../core/export-access.js';
 import { csvCell } from '../core/csv.js';
 
 const id = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/, 'Choose a valid case record.');
@@ -125,10 +126,11 @@ export async function streamSupportCaseCsv(request,response,pageId) {
   response.set({'Cache-Control':'private, no-store','Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="support-${returns?'returns':'escalations'}.csv"`});
   response.write(['Case','Order','Country','Type','Status','Created at'].map(csvCell).join(',')+'\r\n');
   const cursor=Model.aggregate([...pipeline(context,filter),{$sort:cursorSort()},{$project:{publicId:1,orderPublicId:1,country:1,reason:1,category:1,status:1,createdAt:1}}]).cursor({batchSize:100});
-  try{for await(const row of cursor){await assertSupportReadAccess(request,context);if(response.destroyed)break;
+  const exportAccess=exportAccessCheck(response,()=>assertSupportReadAccess(request,context));
+  try{for await(const row of cursor){await exportAccess();if(response.destroyed)break;
     const line=[row.publicId,row.orderPublicId,row.country,returns?row.reason:row.category,row.status,new Date(row.createdAt).toISOString()].map(csvCell).join(',')+'\r\n';
     if(!response.write(line))await drained(response);
-  }await assertSupportReadAccess(request,context);if(!response.destroyed)response.end();}finally{await cursor.close();}
+  }await assertSupportReadAccess(request,context);if(!response.destroyed)response.end();}finally{exportAccess.release();await cursor.close();}
 }
 
 export async function decideSupportReturn(request,returnId,body) {

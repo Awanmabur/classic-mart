@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { publicId } from '../core/ids.js';
 import { randomToken } from '../core/crypto.js';
 import { AppError } from '../core/errors.js';
-import { requireAuth, requireVerified, requirePermission } from '../middleware/auth.js';
+import { requireAuth, requireVerified } from '../middleware/auth.js';
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
 import {
   CustomerCatalogueState,

@@ -14,6 +14,7 @@ import {
 } from '../models/index.js';
 import { SubscriptionCharge } from '../models/SubscriptionCharge.js';
 import { countryPolicyDigest } from './super-admin-operations.js';
+import { exportAccessCheck } from '../core/export-access.js';
 import { csvCell } from '../core/csv.js';
 
 const SIZE=30;
@@ -197,6 +198,7 @@ export async function streamSuperAdminCsv(request,response,pageId){
   const exportQuery={$and:[query,{createdAt:{$lte:snapshot}}]},cursor=definition.join?definition.Model.aggregate([...sourcePipeline(definition,exportQuery),{$sort:cursorSort()},{$project:projection(definition)}]).cursor({batchSize:100}):definition.Model.find(exportQuery).select(listSelect(definition)).sort(cursorSort()).lean().cursor({batchSize:100});let rows=0;
   await assertSuperAdminReadAccess(request,context);
   response.set({'Cache-Control':'private, no-store','Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="${pageId}-${selected.tab||'records'}.csv"`,'X-Robots-Tag':'noindex, nofollow, noarchive'});
-  try{await writeLine(response,definition.columns);for await(const row of cursor){await assertSuperAdminReadAccess(request,context);await writeLine(response,definition.cells(row));rows++;}}finally{await cursor.close();}
+  const exportAccess=exportAccessCheck(response,()=>assertSuperAdminReadAccess(request,context));
+  try{await writeLine(response,definition.columns);for await(const row of cursor){await exportAccess();await writeLine(response,definition.cells(row));rows++;}}finally{exportAccess.release();await cursor.close();}
   await writeAudit(request,'super_admin.records_exported',{actor:context.actor,targetType:'export',targetPublicId:pageId,country:context.country,metadata:{tab:selected.tab,rows,snapshot:snapshot.toISOString()}});response.end();
 }

@@ -8,12 +8,12 @@ import { cursorScope, cursorSort, pageResult, decodeCursor } from './pagination.
 import { formatMinorUnits } from './catalogue.js';
 import { createRefund, completeManualRefund, recordRefundNonDisbursementReview, verifyAndApplyPayment } from './payments.js';
 import { writeAudit } from './audit.js';
+import { exportAccessCheck } from '../core/export-access.js';
 import { csvCell } from '../core/csv.js';
 
 const PAYMENT_STATUSES = ['created','requires_action','pending','succeeded','failed','cancelled','pending_collection','refunded','partially_refunded','reversed'];
 const REFUND_STATUSES = ['pending','processing','completed','failed','cancelled'];
 const paymentFields = 'publicId orderId orderPublicId country amountMinor currency provider method status createdAt paidAt lastVerifiedAt refundReservedMinor refundedMinor __v providerTrackingId';
-const refundFields = 'publicId orderId paymentIntentId returnRequestId returnPublicId amountMinor currency provider status reason createdAt completedAt requestedByUserId completedByUserId manualReference allocations __v providerStatus';
 const label = value => String(value || '').replaceAll('_',' ');
 const escaped = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const checked = value => { const number=Number(value||0); if(!Number.isSafeInteger(number))throw new AppError('Finance amount is outside the supported integer range.',409,'FINANCE_AMOUNT_INVALID'); return number; };
@@ -80,7 +80,6 @@ export async function loadFinancePaymentPage(request,pageId, { forPageResponse =
   const filters=input(request.query,pageId),context=pageContext || await financeAccess(request,{country:filters.country});
   const paymentPage=pageId==='finance-payments',base=paymentPage?'/finance/payments':'/finance/refunds',locale=context.actor.locale||'en';
   const money=row=>formatMinorUnits(checked(row.amountMinor),row.currency,locale);
-  const date=value=>value?new Intl.DateTimeFormat(locale,{timeZone:context.market?.timeZone||'UTC',dateStyle:'medium'}).format(new Date(value)):'—';
   let rows,total,summary;
   if(paymentPage){
     const result=await Promise.all([
@@ -205,5 +204,6 @@ export async function streamFinancePaymentCsv(request,response,pageId) {
   response.type('text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="finance-'+(payment?'payments':'refunds')+'.csv"');
   if(!await csvWrite(response,['Record','Order','Country','Amount minor','Currency','Status','Provider','Recorded at']))return;
   const cursor=payment?PaymentIntent.aggregate([...paymentPipeline(context,filters),{$sort:cursorSort()},{$project:{publicId:1,orderPublicId:1,country:1,amountMinor:1,currency:1,status:1,provider:1,createdAt:1}}]).cursor({batchSize:100}):Refund.aggregate([...(await refundPipeline(context,filters)),{$sort:cursorSort()},{$project:{publicId:1,amountMinor:1,currency:1,status:1,provider:1,createdAt:1,'scopedOrder.publicId':1,'scopedOrder.country':1}}]).cursor({batchSize:100});
-  try{for await(const row of cursor){await assertFinanceExportAccess(request,context);if(!await csvWrite(response,[row.publicId,payment?row.orderPublicId:row.scopedOrder.publicId,payment?row.country:row.scopedOrder.country,checked(row.amountMinor),row.currency,row.status,row.provider,row.createdAt?.toISOString()||'']))break;}}finally{await cursor.close();}if(!response.destroyed)response.end();
+  const exportAccess=exportAccessCheck(response,()=>assertFinanceExportAccess(request,context));
+  try{for await(const row of cursor){await exportAccess();if(!await csvWrite(response,[row.publicId,payment?row.orderPublicId:row.scopedOrder.publicId,payment?row.country:row.scopedOrder.country,checked(row.amountMinor),row.currency,row.status,row.provider,row.createdAt?.toISOString()||'']))break;}}finally{exportAccess.release();await cursor.close();}if(!response.destroyed)response.end();
 }

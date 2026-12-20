@@ -10,6 +10,7 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { assertSupportReadAccess, fenceSupportAccess, supportAccess, supportPublicContext } from './support-workspace-access.js';
 import { env } from '../config/env.js';
 import { Notification, Order, PaymentIntent, PlatformGrant, Refund, ReturnRequest, Review, Shipment, SupportTicket, TrustCase, User } from '../models/index.js';
+import { exportAccessCheck } from '../core/export-access.js';
 import { csvCell } from '../core/csv.js';
 
 const SIZE = 25;
@@ -361,8 +362,9 @@ export async function streamSupportContextCsv(request, response, pageId) {
   response.set('Cache-Control', 'private, no-store'); response.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
   const line = async cells => { if (response.destroyed) throw new AppError('Export connection closed.', 499, 'EXPORT_CLOSED'); if (!response.write(cells.map(supportContextCsvCell).join(',') + '\r\n')) await waitForDrain(response); };
   const cursor = source.Model.aggregate([...source.pipeline, { $sort: cursorSort() }]).cursor({ batchSize: 100 });
-  try { await line(source.headers); for await (const row of cursor) { await assertSupportReadAccess(request, context); await line(source.csv(row)); } }
-  finally { await cursor.close(); }
+  const exportAccess = exportAccessCheck(response, () => assertSupportReadAccess(request, context));
+  try { await line(source.headers); for await (const row of cursor) { await exportAccess(); await line(source.csv(row)); } }
+  finally { exportAccess.release(); await cursor.close(); }
   response.end();
 }
 function waitForDrain(response) {

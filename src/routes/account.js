@@ -7,8 +7,8 @@ import { PUBLIC_ACCOUNT_TYPES, publicAccountType, assertPublicRegistrationOpen }
 import { z } from 'zod';
 import rateLimit from '../middleware/rate-limit.js';
 import { asyncHandler, AppError, userMessage } from '../core/errors.js';
-import { normalizePhone, verifyPassword } from '../core/crypto.js';
-import { Device, Order, PrivacyRequest, PromoterContactRequest, SellerContactRequest, StoreMember, User } from '../models/index.js';
+import { normalizePhone } from '../core/crypto.js';
+import { Device, PrivacyRequest, PromoterContactRequest, SellerContactRequest, User } from '../models/index.js';
 import { requireAuth, requireVerified } from '../middleware/auth.js';
 import { noStore } from '../middleware/request.js';
 import { setFlash } from '../middleware/view.js';

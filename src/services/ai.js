@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
 import mongoose from 'mongoose';
 import sharp from 'sharp';
 import { z } from 'zod';
@@ -8,15 +7,14 @@ import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import { evaluationRunProvenance } from '../core/ai-evaluation.js';
 import {
-  AiCartDraft,AiEmbedding,AiEvaluationCase,AiEvaluationRun,AiFeedback,AiJob,AiPromptVersion,AiUsage,
-  Cart,Category,CmsContent,CustomerCatalogueState,Order,Product,ProductMedia,ProductVariant,Review,SearchEvent,StockItem,Store,SupportTicket,Campaign,CampaignApplication,PromoterVerification,CountrySetting,
+  AiCartDraft, AiEmbedding, AiEvaluationCase, AiEvaluationRun, AiFeedback, AiJob, AiPromptVersion, AiUsage,
+  Category, CmsContent, CustomerCatalogueState, Order, Product, ProductMedia, ProductVariant, Review,
+  SupportTicket, Campaign, CampaignApplication, PromoterVerification, CountrySetting,
 } from '../models/index.js';
 import { addCartItem } from './checkout.js';
 import { readMediaObjectBuffer } from './object-storage.js';
 import { publishedProduct,publishedProductsByPublicIds,searchStorefront } from './storefront.js';
 import { configuredModel,cosineSimilarity,createEmbedding,detectPromptInjection,generateJson,moderateInput,providerConfigured } from './ai-provider.js';
-import { sendSupportTicketEmail } from './mail.js';
-import { supportRequester } from './trust.js';
 import { assertOperationalCountry } from './authorization.js';
 import { scanMaintenanceBatch } from './maintenance-scan.js';
 import { assertOptionalProcessing, optionalProcessingUser, restrictedOptionalUserIds } from './optional-processing.js';
@@ -190,14 +188,6 @@ export async function processAiJobs({limit=env.ai.workerBatch}={}){
 export async function stage10Maintenance(){const embeddings=await queueStaleProductEmbeddings();const jobs=await processAiJobs();return{queuedEmbeddings:embeddings.queued,embeddingScan:embeddings,jobs};}
 
 export async function validateProductSuggestion(value,country){const parsed=productDraftSchema.parse(value);const category=await Category.findOne({slug:parsed.categorySlug,active:true,restricted:false,$or:[{countries:{$size:0}},{countries:country}]}).lean();if(!category)throw new AppError('AI suggested an unavailable category.',422,'AI_CATEGORY_INVALID');const allowed=new Set((category.attributes||[]).map(a=>a.key));const attributes={};for(const [k,v] of Object.entries(parsed.attributes||{}))if(allowed.has(k))attributes[k]=String(v).slice(0,500);return{...parsed,categorySlug:category.slug,attributes};}
-export async function approveSellerAiJob(request,jobPublicId){await assertOptionalProcessing(request.user?._id);const job=await AiJob.findOne({publicId:jobPublicId,storeId:request.store._id,status:'pending_approval'});if(!job)throw new AppError('AI suggestion not found.',404,'AI_JOB_NOT_FOUND');if(!job.productId){job.approval={status:'approved',reviewedByUserId:request.user._id,reviewedAt:new Date(),note:'Approved as drafting reference.'};job.status='completed';return job.save();}
-  const product=await Product.findOne({_id:job.productId,storeId:request.store._id});if(!product)throw new AppError('Product not found.',404,'PRODUCT_NOT_FOUND');if(!['draft','changes_requested'].includes(product.status))throw new AppError('AI suggestions can only be applied to editable draft products.',409,'PRODUCT_LOCKED');
-  if(['product_draft','category_attributes'].includes(job.type)){const result=await validateProductSuggestion(job.result,job.country);const category=await Category.findOne({slug:result.categorySlug});product.title=result.title;product.description=result.description;product.categoryId=category._id;product.tags=result.tags;product.attributes=result.attributes;}
-  else if(job.type==='translation'){product.title=String(job.result.title||product.title);product.description=String(job.result.description||product.description);product.tags=job.result.tags||product.tags;}
-  else if(job.type==='seller_assistant'){for(const change of job.result.suggestedChanges||[]){if(change.field==='title'&&typeof change.value==='string')product.title=change.value.slice(0,180);if(change.field==='description'&&typeof change.value==='string')product.description=change.value.slice(0,5000);if(change.field==='tags'&&Array.isArray(change.value))product.tags=change.value.map(x=>String(x).slice(0,40)).slice(0,20);if(change.field==='attributes'&&change.value&&typeof change.value==='object')product.attributes=Object.fromEntries(Object.entries(change.value).map(([k,v])=>[k,String(v).slice(0,500)]));}}
-  await product.save();job.approval={status:'approved',reviewedByUserId:request.user._id,reviewedAt:new Date(),note:'Seller confirmed and applied generated fields.'};job.status='completed';job.completedAt=new Date();await job.save();return job;}
-export async function rejectAiJob(request,jobPublicId,note=''){const query={publicId:jobPublicId,status:'pending_approval'};if(request.store)query.storeId=request.store._id;else if(request.user?.role==='support')query.actorUserId=request.user._id;const job=await AiJob.findOne(query);if(!job)throw new AppError('AI suggestion not found.',404,'AI_JOB_NOT_FOUND');job.status='rejected';job.approval={status:'rejected',reviewedByUserId:request.user._id,reviewedAt:new Date(),note:String(note||'').slice(0,1000)};job.completedAt=new Date();return job.save();}
-export async function approveSupportAiJob(request,jobPublicId){await assertOptionalProcessing(request.user?._id);const job=await AiJob.findOne({publicId:jobPublicId,type:'support_assistant',status:'pending_approval',actorUserId:request.user._id});if(!job)throw new AppError('Support AI suggestion not found.',404,'AI_JOB_NOT_FOUND');const ticket=await SupportTicket.findById(job.ticketId).select('+requesterEmailEncrypted');if(!ticket)throw new AppError('Support ticket not found.',404,'TICKET_NOT_FOUND');ticket.notes.push({message:job.result.suggestedReply,actorUserId:request.user._id,internal:false});ticket.status='in_progress';ticket.assignedUserId=request.user._id;await ticket.save();let recipient={name:'',email:''};if(ticket.userId){const user=await (await import('../models/User.js')).User.findById(ticket.userId).select('name email').lean();recipient={name:user?.name||'',email:user?.email||''};}else recipient=supportRequester(ticket);let delivery={delivered:false};if(recipient.email&&recipient.email.includes('@'))delivery=await sendSupportTicketEmail({email:recipient.email,name:recipient.name||'Customer',ticketId:ticket.publicId,subject:'Classic Mart support update',message:job.result.suggestedReply});job.status='completed';job.approval={status:'approved',reviewedByUserId:request.user._id,reviewedAt:new Date(),note:delivery.delivered?'Human support agent approved and sent the suggested reply.':'Human support agent approved the suggested reply; development mail mode did not send an external email.'};job.completedAt=new Date();await job.save();return job;}
 export async function latestReviewSummary(country,productPublicId){const product=await Product.findOne({publicId:productPublicId,status:'published',countries:country.code}).lean();if(!product)return null;const existing=await AiJob.findOne({type:'review_summary',productId:product._id,country:country.code,status:'completed'}).sort({completedAt:-1}).lean();if(existing&&Date.now()-new Date(existing.completedAt).getTime()<24*3600000)return existing.result;const queued=await AiJob.create({publicId:publicId('aij'),type:'review_summary',country:country.code,productId:product._id,input:{productPublicId},status:'queued'});await processAiJobs({limit:1});const done=await AiJob.findById(queued._id).lean();return done.status==='completed'?done.result:null;}
 export async function runEvaluationSuite({suite='stage10-core',country='UG'}={}){
   const countryConfig=await CountrySetting.findOne({code:country,available:true}).lean();

@@ -4,9 +4,11 @@ import { noStore } from '../middleware/request.js';
 import { assertSupportReadAccess, supportAccess, supportPublicContext } from '../services/support-workspace-access.js';
 import { DASHBOARD_PAGES } from './registry.js';
 import { SUPPORT_LIVE_ROUTES } from './support-routes.js';
-import { liveSellerAccountHeader } from './live-account-header.js';
+import { liveSellerAccountHeader, pageSidebar, prefetchPageChrome } from './live-account-header.js';
 import { loadSupportSidebar } from '../services/support-report-pages.js';
 import { assertSupportContactDisclosure } from '../services/support-context-pages.js';
+
+const PAGE_PATHS = new Set(Object.values(SUPPORT_LIVE_ROUTES));
 
 export function supportNavigation() {
   return DASHBOARD_PAGES.support.map(([id, label, icon, group]) => ({ id, label, icon, group, href: SUPPORT_LIVE_ROUTES[id], ready: true }));
@@ -17,7 +19,9 @@ export function supportPageGates() {
       try {
         const params = new URL(request.originalUrl, 'http://localhost').searchParams;
         for (const name of params.keys()) if (params.getAll(name).length > 1 || /[.\[\]]/.test(name)) throw new AppError('Provide one supported value for each Support filter.', 422, 'SUPPORT_FILTER_INVALID');
-        request.supportContext = await supportAccess(request); next();
+        request.supportContext = await supportAccess(request);
+        prefetchPageChrome(request, PAGE_PATHS, () => loadSupportSidebar(request.supportContext));
+        next();
       } catch (error) { next(error); }
     }];
 }
@@ -29,7 +33,7 @@ export async function renderSupportPage(request, response, pageId, supportFlow) 
   if (!context) context = await supportAccess(request);
   else if (json || !['GET', 'HEAD'].includes(request.method)) context = await assertSupportReadAccess(request, context);
   const [header, sidebar] = json ? [] : await Promise.all([
-    liveSellerAccountHeader(request), supportFlow.sidebar || loadSupportSidebar(context),
+    liveSellerAccountHeader(request), supportFlow.sidebar || pageSidebar(request, () => loadSupportSidebar(context)),
   ]);
   if (!json) context = await assertSupportReadAccess(request, context);
   const snapshot = supportFlow.context || supportFlow;

@@ -4,10 +4,8 @@ import { requestReviewedSellerSubscription, sellerSubscriptionOperationsPage } f
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
-import { env } from '../config/env.js';
-import { CountrySetting, Product, ProductVariant, SellerPromotion, Store, StoreMember, SubscriptionChangeRequest, SubscriptionEnrollment, SubscriptionPlan, User } from '../models/index.js';
+import { Product, ProductVariant, SellerPromotion, SubscriptionChangeRequest, SubscriptionEnrollment, SubscriptionPlan } from '../models/index.js';
 import { writeAudit } from './audit.js';
-import { storeCapabilities } from './store.js';
 import { clearSponsoredOfferCache } from './seller-growth.js';
 import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { assertSellerCouponCodeAvailable } from './country-coupons.js';
@@ -28,7 +26,6 @@ const promotionSchema = z.object({
   startsAt: z.string().max(40).optional().default(''), endsAt: z.string().max(40).optional().default(''),
   status: z.enum(['draft', 'active']).default('draft'),
 });
-const subscriptionSchema = z.object({ planPublicId: z.string().trim().min(3).max(100), note: z.string().trim().max(1000).optional().default('') });
 
 function scope(store) { return { storeId: store._id, country: store.country, currency: store.currency }; }
 function publicStore(store) { return { publicId: store.publicId, name: store.name, country: store.country, currency: store.currency, status: store.status }; }
