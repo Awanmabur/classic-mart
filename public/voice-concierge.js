@@ -89,7 +89,9 @@
     + '<div class="cm-assistant-waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>'
     + '<form class="cm-assistant-form"><label class="cm-assistant-sr" for="cmAssistantInput">Message Classic</label><input id="cmAssistantInput" class="cm-assistant-input" type="text" autocomplete="off" maxlength="500" enterkeyhint="send"/>'
     + '<button type="button" class="cm-assistant-mic" aria-pressed="false" aria-label="Speak to Classic">' + microphone + '</button>'
-    + '<button type="submit" class="cm-assistant-send" aria-label="Send message">' + sendIcon + '</button></form>'
+    // A plain button keeps page selectors such as button[type="submit"] pointing at the page's own form;
+    // Enter in the single text box still submits this form.
+    + '<button type="button" class="cm-assistant-send" aria-label="Send message">' + sendIcon + '</button></form>'
     + '<p class="cm-assistant-note">The microphone starts only when you tap it. What you say is sent to Classic Mart to answer you.</p>';
 
   const resume = document.createElement('button');
@@ -702,6 +704,7 @@
   });
   select.addEventListener('change', () => setLanguage(select.value, { announce: true }));
   micButton.addEventListener('click', () => { conversation = true; if (listening) stopListening(); else listen(); });
+  $('.cm-assistant-send', panel).addEventListener('click', () => { const form = $('.cm-assistant-form', panel); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); });
   $('.cm-assistant-form', panel).addEventListener('submit', event => {
     event.preventDefault();
     const text = input.value; input.value = '';
