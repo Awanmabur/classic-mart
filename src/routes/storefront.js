@@ -431,22 +431,87 @@ router.post('/api/v1/storefront/promoters/:id/contact', requireAuth, async (requ
   } catch (error) { next(error); }
 });
 
+// Shoppers without an account keep a wishlist and comparison in their
+// session. Signing in moves them into the account.
+const GUEST_LISTS = { wishlist: ['guestWishlist', 100, 'Your wishlist is full.', 'WISHLIST_LIMIT'], comparison: ['guestComparison', 4, 'You can compare up to four products.', 'COMPARISON_LIMIT'] };
+function guestList(request, kind) {
+  const [key, limit] = GUEST_LISTS[kind];
+  const value = request.session?.[key];
+  return Array.isArray(value) ? value.filter(id => typeof id === 'string' && id.length <= 100).slice(0, limit) : [];
+}
+async function guestStatePayload(request, includeProducts) {
+  const wishlistIds = guestList(request, 'wishlist'), comparisonIds = guestList(request, 'comparison');
+  const ids = [...new Set([...wishlistIds, ...comparisonIds])];
+  const products = ids.length ? await publishedProductsByPublicIds(ids, request.country) : [];
+  const byId = new Map(products.map(product => [product.id, product]));
+  const wishlist = wishlistIds.filter(id => byId.has(id)), comparison = comparisonIds.filter(id => byId.has(id));
+  const payload = { wishlist, comparison, recent: [], followedStores: [] };
+  if (!includeProducts) return payload;
+  // A guest with nothing saved needs no catalogue lookup.
+  if (!ids.length) return { ...payload, wishlistProducts: [], comparisonProducts: [], recentProducts: [] };
+  const catalogue = await getStorefront(request.country);
+  return { ...payload, wishlistProducts: wishlist.map(id => byId.get(id)), comparisonProducts: comparison.map(id => byId.get(id)), recentProducts: [],
+    recommendations: catalogue.products.filter(product => !wishlist.includes(product.id)).slice(0, 8) };
+}
+async function mergeGuestLists(request) {
+  const wishlistIds = guestList(request, 'wishlist'), comparisonIds = guestList(request, 'comparison');
+  if (!wishlistIds.length && !comparisonIds.length) return;
+  const rows = await Product.find({ publicId: { $in: [...new Set([...wishlistIds, ...comparisonIds])] }, status: 'published' }).select('_id publicId').lean();
+  const idFor = new Map(rows.map(row => [row.publicId, row._id]));
+  const state = await stateFor(request.user._id);
+  for (const id of wishlistIds) { const productId = idFor.get(id); if (productId && state.wishlistProductIds.length < 500 && !state.wishlistProductIds.some(row => row.equals(productId))) state.wishlistProductIds.push(productId); }
+  for (const id of comparisonIds) { const productId = idFor.get(id); if (productId && state.comparisonProductIds.length < 4 && !state.comparisonProductIds.some(row => row.equals(productId))) state.comparisonProductIds.push(productId); }
+  await state.save();
+  delete request.session.guestWishlist;
+  delete request.session.guestComparison;
+}
+for (const kind of Object.keys(GUEST_LISTS)) {
+  const [key, limit, fullMessage, fullCode] = GUEST_LISTS[kind];
+  const respond = (request, response, status) => response.status(status).json({ [kind]: guestList(request, kind) });
+  router.post(`/api/v1/storefront/${kind}/:productId`, async (request, response, next) => {
+    if (request.user) return next();
+    try {
+      const { product } = await resolveProduct(request);
+      const list = guestList(request, kind);
+      if (!list.includes(product.publicId)) {
+        if (list.length >= limit) throw new AppError(fullMessage, 409, fullCode);
+        request.session[key] = [...list, product.publicId];
+      }
+      respond(request, response, 201);
+    } catch (error) { next(error); }
+  });
+  router.delete(`/api/v1/storefront/${kind}/:productId`, (request, response, next) => {
+    if (request.user) return next();
+    request.session[key] = guestList(request, kind).filter(id => id !== String(request.params.productId));
+    respond(request, response, 200);
+  });
+  router.delete(`/api/v1/storefront/${kind}`, (request, response, next) => {
+    if (request.user) return next();
+    request.session[key] = [];
+    respond(request, response, 200);
+  });
+}
+
 router.get(
   '/api/v1/storefront/state',
   async (request, response, next) => {
     try {
       noStoreMarketJson(response);
       const summaryOnly = request.query.summary === '1';
+      if (request.user) await mergeGuestLists(request);
       const baseState = request.user
         ? await statePayload(request.user._id, request.country, !summaryOnly)
-        : { wishlist: [], comparison: [], recent: [], followedStores: [], wishlistProducts: [], comparisonProducts: [], recentProducts: [], recommendations: [] };
+        : { recommendations: [], ...(await guestStatePayload(request, !summaryOnly)) };
+      // Guests get a token only once they already have a session (for example a
+      // saved wishlist); a first anonymous read must not start one.
+      if (request.user && !request.session.csrfToken) request.session.csrfToken = randomToken();
       if (request.user && !summaryOnly) {
         baseState.recommendations = await recommendationsFor(request, { limit: 8 });
       }
       response.json({
         authenticated: Boolean(request.user),
         state: baseState,
-        csrfToken: request.user ? request.session.csrfToken : null,
+        csrfToken: request.session.csrfToken || null,
         features: request.features || {},
       });
     } catch (error) {

@@ -63,7 +63,6 @@
     });
     const payload = await response.json();
     if (!response.ok) return;
-    if (!payload.authenticated) { location.href = `/login?next=${encodeURIComponent('/compare')}`; return; }
     products = payload.state.comparisonProducts || [];
     csrfToken = payload.csrfToken || '';
     render();

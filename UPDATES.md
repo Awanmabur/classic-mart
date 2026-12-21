@@ -551,3 +551,11 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - Restored the full icon sprite, Customer Dashboard pill, approved header/sidebar hierarchy, overview composition and all 13 Customer page composition contracts while retaining real backend data/actions.
 - Added exact-reference regressions for structure and mobile/profile behavior; no Seller or later-role dashboard was introduced.
 
+
+### Fixes before Phase 3
+- Wishlist and Compare work without an account. Guest lists are kept in the visit and move into the account at sign-in.
+- Cart page "You may also like" uses the same product card as the home page, never suggests what is already in the cart, and has Buy now.
+- Add to cart and Buy now sit side by side on home product cards.
+- The voice assistant, Easy view (Aa) and back-to-top float above the product preview and every other dialog.
+- Back to top shows on phones (it was hidden behind the voice button) and now exists on every page.
+- Photo search always ends with results or a clear message, including when the upload scanner is busy.

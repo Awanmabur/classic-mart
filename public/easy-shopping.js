@@ -89,6 +89,8 @@
     panel.hidden = true;
     panel.setAttribute('aria-label', 'Easy view settings');
     panel.innerHTML = `<div class="cm-ease-head"><strong>Easy view</strong><button type="button" class="cm-ease-close" aria-label="Close easy view">×</button></div>${SETTINGS.map(([key, title, help]) => `<label class="cm-ease-row"><input type="checkbox" data-ease="${key}"><span><b>${title}</b><small>${help}</small></span></label>`).join('')}<p class="cm-ease-tip">You can also say "bigger text" or "high contrast" to Classic, the voice assistant.</p>`;
+    button.setAttribute('data-floating-tool', '');
+    panel.setAttribute('data-floating-tool', '');
     document.body.append(button, panel);
     const sync = () => {
       panel.querySelectorAll('[data-ease]').forEach(input => { input.checked = Boolean(prefs[input.dataset.ease]); });
@@ -211,8 +213,25 @@
   window.ClassicMartAlerts = { follow, rememberedEmail };
   window.ClassicMartEase = { set, get: () => ({ ...prefs }), speak, onChange: listener => listeners.add(listener) };
 
+  // Every page gets a back-to-top button; the home page already has its own.
+  function backToTop() {
+    if (document.getElementById('backToTop') || document.querySelector('.cm-back-to-top')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cm-back-to-top';
+    button.setAttribute('aria-label', 'Back to top');
+    button.setAttribute('data-floating-tool', '');
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+    button.addEventListener('click', () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+    const toggle = () => button.classList.toggle('show', window.scrollY > 600);
+    window.addEventListener('scroll', toggle, { passive: true });
+    document.body.append(button);
+    toggle();
+  }
+
   const start = () => {
     buildPanel();
+    backToTop();
     suggestDataSaver();
     if (navigator.onLine === false) connectionBanner(false);
   };

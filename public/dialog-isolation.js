@@ -3,6 +3,8 @@
   if (window.ClassicMartDialogIsolation) return;
 
   const flashSelector = '[data-platform-flash-toast], #toast, #catalogToast, #pageToast, .page-toast';
+  // Floating helpers (voice assistant, Easy view) stay usable over any dialog.
+  const floatingSelector = '[data-floating-tool]';
   const focusableSelector = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   let active = null;
   let suspended = null;
@@ -17,7 +19,7 @@
   function refresh() {
     if (!active) return;
     const allowed = new Set([active.dialog, ...active.backdrops,
-      ...document.querySelectorAll(flashSelector)].filter(element => element?.isConnected));
+      ...document.querySelectorAll(flashSelector), ...document.querySelectorAll(floatingSelector)].filter(element => element?.isConnected));
     const ancestors = new Set();
     for (const element of allowed) {
       for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) ancestors.add(parent);
@@ -70,7 +72,7 @@
       // no work. Observe new sibling branches or newly created shared flashes.
       const relevant = records.some(record => record.target === document.body || active.ancestors.has(record.target)
         || [...record.addedNodes].some(node => node.nodeType === 1
-          && (node.matches(flashSelector) || node.querySelector(flashSelector))));
+          && (node.matches(flashSelector) || node.querySelector(flashSelector) || node.matches(floatingSelector))));
       if (relevant) refresh();
       // Replacing preview content can remove its focused control. Browsers
       // silently move focus to body in that case, without a focusin event.
@@ -86,7 +88,7 @@
 
   document.addEventListener('focusin', event => {
     if (!active || active.dialog.contains(event.target) || event.target.closest?.(flashSelector)
-      || active.backdrops.some(element => element?.contains(event.target))) return;
+      || event.target.closest?.(floatingSelector) || active.backdrops.some(element => element?.contains(event.target))) return;
     ensureDialogFocus();
   }, true);
 

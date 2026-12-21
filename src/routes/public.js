@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import { Router } from 'express';
-import { requireAuth } from '../middleware/auth.js';
 import { parseCookies } from '../middleware/request.js';
 import { findPublishedProductSource, getStorefront, publishedCategory, publishedSeller, publishedSellers } from '../services/storefront.js';
 import { decoratePromotedProduct, publicProductDetail } from '../services/public-product-detail.js';
@@ -271,11 +270,11 @@ router.get('/products/:productId', async (request, response, next) => {
     });
   } catch (error) { return next(error); }
 });
-router.get('/wishlist', requireAuth, (_request, response) => {
+router.get('/wishlist', (_request, response) => {
   response.set('Cache-Control', 'private, no-store');
   response.render('wishlist');
 });
-router.get('/compare', requireAuth, (_request, response) => {
+router.get('/compare', (_request, response) => {
   response.set('Cache-Control', 'private, no-store');
   response.render('compare');
 });

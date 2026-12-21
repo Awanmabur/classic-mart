@@ -99,6 +99,8 @@
   resume.className = 'cm-assistant-resume';
   resume.hidden = true;
 
+  // Marked as floating tools so they stay usable over the product preview and other dialogs.
+  for (const element of [launcher, welcome, panel, resume]) element.setAttribute('data-floating-tool', '');
   document.body.append(launcher, welcome, panel, resume);
   const log = $('.cm-assistant-log', panel), status = $('.cm-assistant-status', panel), resultsBox = $('.cm-assistant-results', panel);
   const input = $('.cm-assistant-input', panel), micButton = $('.cm-assistant-mic', panel), select = $('.cm-assistant-language-select', panel);

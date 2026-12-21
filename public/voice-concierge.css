@@ -3,7 +3,7 @@
   position: fixed;
   right: max(22px, env(safe-area-inset-right));
   bottom: calc(84px + env(safe-area-inset-bottom));
-  z-index: 4100;
+  z-index: 5100;
   display: grid;
   place-items: center;
   box-sizing: border-box;
@@ -38,7 +38,7 @@
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
   bottom: calc(150px + env(safe-area-inset-bottom));
-  z-index: 4101;
+  z-index: 5101;
   box-sizing: border-box;
   border: 1px solid #e5e7eb;
   border-radius: 22px;
@@ -212,7 +212,7 @@
   position: fixed;
   left: 50%;
   bottom: calc(24px + env(safe-area-inset-bottom));
-  z-index: 4102;
+  z-index: 5102;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
   padding: 12px 18px;

@@ -197,7 +197,10 @@
     const grid = $('#cartRecommendedGrid');
     if (!section || !grid) return;
 
-    const existingIds = new Set(entries().map(({ product }) => String(product.id)));
+    const existingIds = new Set([
+      ...entries().map(({ product }) => String(product?.id || '')),
+      ...(window.ClassicMartCart?.getItems?.() || []).map(item => String(item.productId || item.product?.id || '')),
+    ]);
     const mergedCatalog = catalog.filter((product, index, items) =>
       product && product.id && items.findIndex(item => String(item.id) === String(product.id)) === index
     );
@@ -207,15 +210,21 @@
       .slice(0, 4);
 
     section.hidden = !list.length;
+    // The same product card as the home page: photo, name, price, rating,
+    // and Add to cart beside Buy now.
     grid.innerHTML = list.map(product => `
-      <article class="cart-recommend-card">
-        <a class="cart-recommend-image" href="/products/${encodeURIComponent(product.id)}">${imageMarkup(product)}</a>
-        <div class="cart-recommend-copy">
-          <span class="cart-recommend-category">${escapeHtml(product.category || 'Marketplace pick')}</span>
-          <a href="/products/${encodeURIComponent(product.id)}"><h3>${escapeHtml(product.name)}</h3></a>
-          <p>${escapeHtml(product.subtitle || product.brand || 'Recommended for your order')}</p>
-          <div class="cart-recommend-rating"><span aria-hidden="true">★</span><strong>${Number(product.rating || 0) > 0 ? Number(product.rating).toFixed(1) : 'New'}</strong><small>${Number(product.reviews || 0) ? `${Number(product.reviews)} reviews` : 'No reviews yet'}</small></div>
-          <div class="cart-recommend-price"><strong>${money(product.price)}</strong><button data-recommend-add="${product.id}" type="button" aria-label="Add ${escapeHtml(product.name)} to cart"><img src="/assets/icons/cart-plus.svg" alt=""><span>Add</span></button></div>
+      <article class="product-card cart-recommend-product" data-product-id="${escapeHtml(product.id)}">
+        <a class="product-image" href="/products/${encodeURIComponent(product.id)}" aria-label="${escapeHtml(product.name)}">${imageMarkup(product)}<span class="category-badge">${escapeHtml(product.categoryName || product.category || 'Marketplace pick')}</span></a>
+        <div class="product-info">
+          <h3><a href="/products/${encodeURIComponent(product.id)}">${escapeHtml(product.name)}</a></h3>
+          <div class="product-meta-row">
+            <div class="price"><strong>${money(product.price)}</strong></div>
+            <div class="rating"><span class="rating-star" aria-hidden="true">★</span><strong>${Number(product.reviews || 0) ? Number(product.rating || 0).toFixed(1) : 'New'}</strong><span>(${Number(product.reviews || 0)})</span></div>
+          </div>
+          <div class="card-buy-row">
+            <button class="add-cart" data-recommend-add="${escapeHtml(product.id)}" type="button" aria-label="Add ${escapeHtml(product.name)} to cart">Add to cart</button>
+            <button class="add-cart buy-now-card" data-recommend-buy="${escapeHtml(product.id)}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
+          </div>
         </div>
       </article>`).join('');
   }
@@ -315,6 +324,8 @@
       if (id) snapshots[id] = item.product || item;
     });
     renderCartItems();
+    // Never suggest something that is already in the cart.
+    renderRecommendations();
   }
 
   window.addEventListener('pageshow', refreshCartFromStore);
@@ -565,6 +576,8 @@
     }
     const add = event.target.closest('[data-recommend-add]');
     if (add) return addItem(add.dataset.recommendAdd);
+    const buy = event.target.closest('[data-recommend-buy]');
+    if (buy) { buy.disabled = true; await addItem(buy.dataset.recommendBuy); location.assign('/checkout'); return; }
 
     const previous = event.target.closest('[data-checkout-prev]');
     if (previous) return setStep(previous.dataset.checkoutPrev);

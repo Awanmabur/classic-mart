@@ -62,6 +62,11 @@
   const serverCatalogue = readInitialStorefront();
   const initialStorefront = serverCatalogue || {};
   const authenticatedStorefront = document.body.dataset.storefrontAuthenticated === 'true';
+  // A guest's wishlist and comparison live in their session; this flag only
+  // says there is something to load, so other guests skip the request.
+  const guestLists = () => { try { return localStorage.getItem('classic-mart:guest-lists') === '1'; } catch { return false; } };
+  const markGuestLists = () => { try { localStorage.setItem('classic-mart:guest-lists', '1'); } catch { /* Storage is optional. */ } };
+
   let displayLocale = initialStorefront.country?.locale || "en-UG";
   let displayCurrency = initialStorefront.country?.currency || "UGX";
   let categories = Array.isArray(initialStorefront.categories) ? initialStorefront.categories : [];
@@ -123,7 +128,7 @@
       if (serverCatalogue) {
         // The server has already read and serialized this public catalogue,
         // including a legitimately empty market. Do not download it again.
-        if (authenticatedStorefront) {
+        if (authenticatedStorefront || guestLists()) {
           const response = await fetch('/api/v1/storefront/state?summary=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
           const payload = await response.json();
           if (!response.ok) throw new Error(payload.error?.message || 'Saved shopping state could not be loaded.');
@@ -349,8 +354,10 @@
             <div class="price"><strong>${money(product.price, product.currency)}</strong></div>
             <div class="rating" aria-label="${product.reviews ? `${product.rating} out of 5 stars` : 'No reviews yet'}">${compactRatingMarkup(product)}</div>
           </div>
-          <button class="add-cart" data-add-cart="${product.id}" type="button">Add to cart</button>
-          <button class="add-cart buy-now-card" data-buy-now-card="${product.id}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
+          <div class="card-buy-row">
+            <button class="add-cart" data-add-cart="${product.id}" type="button">Add to cart</button>
+            <button class="add-cart buy-now-card" data-buy-now-card="${product.id}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
+          </div>
         </div>
       </article>`;
   }
@@ -373,8 +380,10 @@
           <div class="rating" aria-label="${product.reviews ? `${product.rating} out of 5 stars` : 'No reviews yet'}">${compactRatingMarkup(product)}</div>
         </div>
         <div class="sold">Sold: ${product.sold}</div>
-        <button class="compact-add" data-add-cart="${product.id}" type="button">Add to cart</button>
-        <button class="compact-add buy-now-card" data-buy-now-card="${product.id}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
+        <div class="card-buy-row">
+          <button class="compact-add" data-add-cart="${product.id}" type="button">Add to cart</button>
+          <button class="compact-add buy-now-card" data-buy-now-card="${product.id}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
+        </div>
       </article>`;
   }
 
@@ -686,7 +695,8 @@
   }
 
   async function toggleWishlist(id) {
-    if (!state.csrfToken) {
+    const token = state.csrfToken || window.ClassicMartCart?.getCsrfToken?.() || '';
+    if (!token) {
       location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
       return;
     }
@@ -698,7 +708,7 @@
       credentials: 'same-origin',
       headers: {
         Accept: 'application/json',
-        'x-csrf-token': state.csrfToken
+        'x-csrf-token': token
       }
     });
     if (response.status === 401) {
@@ -710,6 +720,7 @@
       showToast(payload.error?.message || 'Wishlist could not be updated.');
       return;
     }
+    if (!authenticatedStorefront) markGuestLists();
     state.wishlist = payload.wishlist || [];
     showToast(index >= 0 ? `${product?.name || 'Product'} removed from wishlist` : `${product?.name || 'Product'} saved to wishlist`);
     document.querySelectorAll('[data-wishlist-count]').forEach(badge => { badge.textContent = String(state.wishlist.length); });

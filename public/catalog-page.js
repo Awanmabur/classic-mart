@@ -82,8 +82,9 @@
 
   async function api(path, options = {}) {
     const headers = { Accept: 'application/json', ...(options.headers || {}) };
-    if (state.csrfToken && options.method && options.method !== 'GET') {
-      headers['x-csrf-token'] = state.csrfToken;
+    const token = state.csrfToken || window.ClassicMartCart?.getCsrfToken?.() || '';
+    if (token && options.method && options.method !== 'GET') {
+      headers['x-csrf-token'] = token;
     }
     const response = await fetch(path, {
       credentials: 'same-origin',
@@ -423,13 +424,20 @@
     qs('#openCatalogFilters')?.setAttribute('aria-expanded', 'false');
   }
 
+  // A guest's wishlist and comparison live in their session; this flag only
+  // says there is something to load, so other guests skip the request.
+  const guestLists = () => { try { return localStorage.getItem('classic-mart:guest-lists') === '1'; } catch { return false; } };
+  const markGuestLists = () => { try { localStorage.setItem('classic-mart:guest-lists', '1'); } catch { /* Storage is optional. */ } };
+
   async function toggleWishlist(productId) {
+
     const wished = state.wishlist.has(productId);
     const payload = await api(
       `/api/v1/storefront/wishlist/${encodeURIComponent(productId)}`,
       { method: wished ? 'DELETE' : 'POST' },
     );
     state.wishlist = new Set(payload.wishlist);
+    if (document.body.dataset.storefrontAuthenticated !== 'true') markGuestLists();
     renderProducts();
     showToast(wished ? 'Product removed from wishlist' : 'Product saved');
   }
@@ -441,6 +449,7 @@
       { method: compared ? 'DELETE' : 'POST' },
     );
     state.comparison = new Set(payload.comparison);
+    if (document.body.dataset.storefrontAuthenticated !== 'true') markGuestLists();
     renderProducts();
     showToast(
       compared ? 'Product removed from comparison' : 'Product added to comparison',
@@ -665,7 +674,7 @@
       const visualProducts = await transferredVisualResults();
       const snapshot = !shouldSearch && visualProducts === null ? initialCatalogueSnapshot() : null;
       let payload = snapshot || await api(endpoint);
-      if (snapshot && document.body.dataset.storefrontAuthenticated === 'true') {
+      if (snapshot && (document.body.dataset.storefrontAuthenticated === 'true' || guestLists())) {
         const personal = await api('/api/v1/storefront/state?summary=1');
         payload = { ...snapshot, state: personal.state, csrfToken: personal.csrfToken };
       }

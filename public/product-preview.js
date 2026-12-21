@@ -174,7 +174,13 @@
     window.ClassicMartFlash.show(message, options);
   }
 
+  // A guest's wishlist and comparison live in their session; this flag only
+  // says there is something to load, so other guests skip the request.
+  const guestLists = () => { try { return localStorage.getItem('classic-mart:guest-lists') === '1'; } catch { return false; } };
+  const markGuestLists = () => { try { localStorage.setItem('classic-mart:guest-lists', '1'); } catch { /* Storage is optional. */ } };
+
   async function ensureCatalogue() {
+
     if (state.loaded) return;
     if (state.loading) return state.loading;
     state.loading = (async () => {
@@ -623,14 +629,15 @@
   async function toggleWishlist(productId) {
     const id = String(productId || '');
     const included = state.wishlist.includes(id);
-    if (!state.csrfToken) {
+    const token = state.csrfToken || window.ClassicMartCart?.getCsrfToken?.() || '';
+    if (!token) {
       window.location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
       return;
     }
     const response = await fetch(`/api/v1/storefront/wishlist/${encodeURIComponent(id)}`, {
       method: included ? 'DELETE' : 'POST',
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', 'x-csrf-token': state.csrfToken },
+      headers: { Accept: 'application/json', 'x-csrf-token': token },
     });
     if (response.status === 401) {
       window.location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
@@ -641,6 +648,7 @@
       showToast(payload.error?.message || 'Wishlist could not be updated.');
       return;
     }
+    if (document.body.dataset.storefrontAuthenticated !== 'true') markGuestLists();
     state.wishlist = payload.wishlist || [];
     document.querySelectorAll('[data-wishlist-count]').forEach((badge) => { badge.textContent = String(state.wishlist.length); });
     configureToolbar(productById(id));

@@ -131,12 +131,7 @@ test('renders every preserved public page and restored profile asset', async () 
   await request(app).get('/promoters/verified-promoter').expect(404);
   await request(app).get('/seller-profile.html?slug=verified-store').expect(301).expect('location', '/sellers/verified-store');
   await request(app).get('/promoter-profile.html?id=verified-promoter').expect(301).expect('location', '/promoters/verified-promoter');
-  await request(app)
-    .get('/wishlist')
-    .expect(302)
-    .expect('location', '/login?next=%2Fwishlist');
-  await request(app)
-    .get('/compare')
-    .expect(302)
-    .expect('location', '/login?next=%2Fcompare');
+  // Guests keep a wishlist and comparison without an account.
+  await request(app).get('/wishlist').expect(200);
+  await request(app).get('/compare').expect(200);
 });

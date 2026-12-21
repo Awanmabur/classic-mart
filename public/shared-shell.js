@@ -92,10 +92,16 @@
   }
   loadSharedNavigation();
 
+  // A guest's wishlist and comparison live in their session; this flag only
+  // says there is something to load, so other guests skip the request.
+  const guestLists = () => { try { return localStorage.getItem('classic-mart:guest-lists') === '1'; } catch { return false; } };
+  const markGuestLists = () => { try { localStorage.setItem('classic-mart:guest-lists', '1'); } catch { /* Storage is optional. */ } };
+
   async function updateWishlistBadges() {
+
     try {
       const authenticated = document.querySelector('[data-storefront-authenticated="true"]');
-      if (!authenticated) return;
+      if (!authenticated && !guestLists()) return;
       // Catalogue controllers already resolve the current user's summary. The
       // common header consumes that request rather than loading it twice.
       const existing = window.ClassicMartCatalogueReady || window.ClassicMartSharedCataloguePromise;

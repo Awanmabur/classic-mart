@@ -93,18 +93,27 @@ function verifiedDestination(request, user = request.user) {
   return user.onboardingCompletedAt ? loginDestination(user) : '/onboarding';
 }
 
+function guestIds(value, limit) {
+  return Array.isArray(value) ? value.filter(id => typeof id === 'string' && id.length <= 100).slice(0, limit) : [];
+}
+
 async function beginMfaChallenge(request, user, remember, nextPath) {
   const continuity = {
     cartKey: typeof request.session.cartKey === 'string' ? request.session.cartKey : '',
     catalogueKey: typeof request.session.catalogueKey === 'string' ? request.session.catalogueKey : '',
     promoterTouchId: typeof request.session.promoterTouchId === 'string' ? request.session.promoterTouchId : '',
     promoterTouchSessionKey: typeof request.session.promoterTouchSessionKey === 'string' && request.session.promoterTouchSessionKey.length <= 512 ? request.session.promoterTouchSessionKey : '',
+    guestWishlist: guestIds(request.session.guestWishlist, 100),
+    guestComparison: guestIds(request.session.guestComparison, 4),
   };
   await regenerate(request);
   if (continuity.cartKey) request.session.cartKey = continuity.cartKey;
   if (continuity.catalogueKey) request.session.catalogueKey = continuity.catalogueKey;
   if (continuity.promoterTouchId) request.session.promoterTouchId = continuity.promoterTouchId;
   if (continuity.promoterTouchSessionKey) request.session.promoterTouchSessionKey = continuity.promoterTouchSessionKey;
+  // A guest's saved wishlist and comparison move into the account after sign-in.
+  if (continuity.guestWishlist.length) request.session.guestWishlist = continuity.guestWishlist;
+  if (continuity.guestComparison.length) request.session.guestComparison = continuity.guestComparison;
   request.session.mfaChallenge = { userId: user._id.toString(), tokenVersion: user.security.tokenVersion, remember: Boolean(remember), next: safeNext(nextPath), issuedAt: Date.now() };
   request.session.cookie.maxAge = 10 * 60_000;
   await saveSession(request);
@@ -118,6 +127,8 @@ async function establishSession(request, user, remember, { deferSave = false } =
     catalogueKey: typeof request.session.catalogueKey === 'string' ? request.session.catalogueKey : '',
     promoterTouchId: typeof request.session.promoterTouchId === 'string' ? request.session.promoterTouchId : '',
     promoterTouchSessionKey: typeof request.session.promoterTouchSessionKey === 'string' && request.session.promoterTouchSessionKey.length <= 512 ? request.session.promoterTouchSessionKey : '',
+    guestWishlist: guestIds(request.session.guestWishlist, 100),
+    guestComparison: guestIds(request.session.guestComparison, 4),
   };
   await regenerate(request);
   request.session.userId = user._id.toString();
@@ -127,6 +138,9 @@ async function establishSession(request, user, remember, { deferSave = false } =
   if (continuity.catalogueKey) request.session.catalogueKey = continuity.catalogueKey;
   if (continuity.promoterTouchId) request.session.promoterTouchId = continuity.promoterTouchId;
   if (continuity.promoterTouchSessionKey) request.session.promoterTouchSessionKey = continuity.promoterTouchSessionKey;
+  // A guest's saved wishlist and comparison move into the account after sign-in.
+  if (continuity.guestWishlist.length) request.session.guestWishlist = continuity.guestWishlist;
+  if (continuity.guestComparison.length) request.session.guestComparison = continuity.guestComparison;
   request.session.cookie.maxAge = remember
     ? 30 * 24 * 60 * 60_000
     : 8 * 60 * 60_000;

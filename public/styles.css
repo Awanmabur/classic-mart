@@ -4001,3 +4001,9 @@ body { font-size: 15px; line-height: 1.55; }
 .add-cart.buy-now-card, .compact-add.buy-now-card { margin-top: 6px; border-color: #172033; background: #172033; color: #fff; }
 .add-cart.buy-now-card:hover, .compact-add.buy-now-card:hover { border-color: var(--orange); background: var(--orange); color: #fff; }
 .product-card:hover .add-cart.buy-now-card { opacity: 1; transform: none; }
+
+/* Add to cart and Buy now sit side by side on one line on every card. */
+.card-buy-row { display: flex; gap: 6px; align-items: stretch; margin-top: 10px; }
+.card-buy-row > .add-cart, .card-buy-row > .compact-add { flex: 1 1 0; min-width: 0; width: auto; margin-top: 0; padding-left: 4px; padding-right: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-buy-row > .add-cart.buy-now-card, .card-buy-row > .compact-add.buy-now-card { margin-top: 0; }
+.product-card:hover .card-buy-row .add-cart { opacity: 1; transform: none; }

@@ -1586,3 +1586,9 @@ body:not(.home-page) :where(main, .onboarding-shell) textarea,
 .checkout-guest-note a { color: inherit; font-weight: 800; text-decoration: underline; }
 .checkout-remember { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: #4d5664; font-size: 12px; cursor: pointer; }
 .checkout-remember input { width: 18px; height: 18px; flex: none; }
+
+/* "You may also like" uses the same product card as the home page. */
+.cart-recommended-grid .product-card { margin: 0; }
+.cart-recommended-grid .product-card .add-cart { opacity: 1; transform: none; }
+.cart-recommended-grid .product-image { display: block; }
+.cart-recommended-grid .product-info h3 a { color: inherit; text-decoration: none; }
