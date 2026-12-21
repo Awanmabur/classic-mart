@@ -50,6 +50,9 @@
 }
 .cm-assistant-welcome[hidden], .cm-assistant-panel[hidden], .cm-assistant-panel [hidden], .cm-assistant-resume[hidden] { display: none !important; }
 .cm-assistant-welcome { width: min(320px, calc(100vw - 32px)); padding: 18px 18px 16px; animation: cmAssistantRise .35s ease both; }
+/* Only the welcome's buttons take taps; its text never blocks the page under it. */
+.cm-assistant-welcome { pointer-events: none; }
+.cm-assistant-welcome button, .cm-assistant-welcome a, .cm-assistant-welcome select { pointer-events: auto; }
 .cm-assistant-welcome-title { margin: 0 28px 6px 0; font-size: 16px; font-weight: 800; color: var(--navy, #14253d); }
 .cm-assistant-welcome-text { margin: 0 0 12px; color: #4b5563; }
 .cm-assistant-chips { display: flex; flex-wrap: wrap; gap: 7px; }

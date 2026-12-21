@@ -739,7 +739,18 @@
   } else if (!prefs.welcomed && !/^\/(checkout|login|signup|mfa|verify|reset|forgot)/.test(location.pathname)) {
     // First visit: welcome right away. Speech needs one tap, so the welcome
     // is shown as text with language buttons that start the conversation.
-    setTimeout(() => { if (panel.hidden) welcome.hidden = false; }, 900);
+    // Once the shopper starts using the page instead, the welcome steps aside
+    // for the rest of this visit; the launcher stays one tap away.
+    if (!memory.welcomeSkipped) {
+      const skip = event => {
+        if (welcome.hidden || welcome.contains(event.target) || launcher.contains(event.target)) return;
+        welcome.hidden = true;
+        remember({ welcomeSkipped: true });
+      };
+      document.addEventListener('pointerdown', skip, true);
+      document.addEventListener('keydown', event => { if (event.key !== 'Tab') skip(event); }, true);
+      setTimeout(() => { if (panel.hidden && !memory.welcomeSkipped) welcome.hidden = false; }, 900);
+    }
   }
 
   window.ClassicMartAssistant = Object.freeze({ open: () => begin({ greet: true }), close: closePanel, handle, isActivated: () => activated });
