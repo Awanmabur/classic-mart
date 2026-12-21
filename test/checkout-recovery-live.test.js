@@ -187,9 +187,52 @@ test('HTTP checkout preserves reviewed identity, real reward funding and recover
     financeRequest = await serviceRequest(await User.findById(finance._id), 'finance');
     const cartResponse = await browser.get('/api/v1/cart').expect(200); csrf = cartResponse.body.csrfToken;
 
-    await t.test('unauthenticated checkout requires sign in and CSRF protects the browser API', async () => {
-      await request(app).get('/checkout/profile').set('Accept', 'application/json').expect(401);
+    await t.test('CSRF protects the browser checkout API', async () => {
       await browser.post('/api/v1/checkout/review').set('Accept', 'application/json').send(input()).expect(403);
+    });
+    await t.test('a guest buys without an account and only that browser can see the order', async () => {
+      const guest = request.agent(app), stranger = request.agent(app);
+      const token = (await guest.get('/api/v1/cart').expect(200)).body.csrfToken;
+      const send = (path, body) => guest.post(path).set('Accept', 'application/json').set('x-csrf-token', token).send(body);
+      await guest.get('/checkout').expect(200);
+      const profile = (await guest.get('/checkout/profile').set('Accept', 'application/json').expect(200)).body;
+      assert.equal(profile.guest, true);
+      assert.deepEqual(profile.addresses, []);
+      await send('/api/v1/cart/items', { productId: product.publicId, variantId: second.publicId, quantity: 1 }).expect(200);
+      const guestContact = { fullName: 'Guest Shopper', email: id('guest') + '@example.com', phone: '+2567' + crypto.randomInt(10_000_000, 99_999_999),
+        address: '4 Guest Lane', city: 'Kampala', country: 'Uganda', note: '' };
+      const details = { deliveryMethod: 'standard', paymentMethod: 'cod', city: 'Kampala', contact: guestContact };
+      assert.equal((await send('/api/v1/checkout/review', { ...details, paymentMethod: 'wallet' }).expect(401)).body.error.code, 'WALLET_AUTH_REQUIRED');
+      assert.equal((await send('/api/v1/checkout/review', { ...details, addressPublicId: id('addr'), addressVersion: 0 }).expect(401)).body.error.code, 'ADDRESS_AUTH_REQUIRED');
+      const review = (await send('/api/v1/checkout/review', details).expect(200)).body;
+      const placed = (await send('/api/v1/orders', { ...details, checkoutId: review.checkoutId, idempotencyKey: id('guest-order') }).expect(201)).body.order;
+      assert.equal(placed.isGuest, true);
+      const order = await Order.findOne({ publicId: placed.id }).lean();
+      assert.equal(order.userId, undefined);
+      assert.equal(order.contact.email, guestContact.email.toLowerCase());
+      const reservation = await InventoryReservation.findOne({ publicId: order.items[0].reservationPublicId }).lean();
+      assert.equal(reservation.actorType, 'guest');
+      assert.equal(reservation.actorUserId, undefined);
+      assert.equal((await guest.get(`/api/v1/orders/${placed.id}`).set('Accept', 'application/json').expect(200)).body.order.id, placed.id);
+      await stranger.get(`/api/v1/orders/${placed.id}`).set('Accept', 'application/json').expect(401);
+      const cancelled = (await send(`/api/v1/orders/${placed.id}/cancel`, { reason: 'Guest changed their mind' }).expect(200)).body.order;
+      assert.equal(cancelled.cancellationState === 'none', false);
+      assert.equal(await InventoryReservation.countDocuments({ status: 'active' }), 0);
+      assert.equal((await StockItem.findOne({ variantId: second._id })).reserved, 0);
+      assert.equal((await Cart.findOne({ sessionKey: order.sessionKey })).items.length, 0);
+
+      // Cash on delivery confirms the guest order and records the sale without a user id.
+      await send('/api/v1/cart/items', { productId: product.publicId, variantId: second.publicId, quantity: 1 }).expect(200);
+      const again = (await send('/api/v1/checkout/review', details).expect(200)).body;
+      const codOrder = (await send('/api/v1/orders', { ...details, checkoutId: again.checkoutId, idempotencyKey: id('guest-cod') }).expect(201)).body.order;
+      await send(`/api/v1/orders/${codOrder.id}/payment-intents`, { idempotencyKey: id('guest-cod-payment') }).expect(201);
+      const confirmed = await Order.findOne({ publicId: codOrder.id }).lean();
+      const committed = await InventoryReservation.findOne({ publicId: confirmed.items[0].reservationPublicId }).lean();
+      assert.equal(committed.status, 'committed');
+      const sale = await models.InventoryMovement.findOne({ reference: codOrder.id, type: 'sale' }).lean();
+      assert.equal(sale.actorType, 'guest');
+      await cancelOrder({ ...buyerRequest, user: null, session: { cartKey: confirmed.sessionKey } }, codOrder.id, 'Close the guest regression order');
+      assert.equal(await InventoryReservation.countDocuments({ status: 'active' }), 0);
     });
     await t.test('changing only the selected SKU at the same price invalidates review without reserving stock', async () => {
       await cartWith(); const body = await reviewed();

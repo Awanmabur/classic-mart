@@ -318,8 +318,30 @@
     refreshCartFromStore();
   });
 
+  // Guests may opt in to keeping their contact details on this device only.
+  // Nothing is stored unless they tick the box, and unticking erases it.
+  const rememberKey = 'classic-mart:guest-checkout:v1';
+  const rememberedFields = [['Name', 'name'], ['Email', 'email'], ['Phone', 'phone'], ['Address', 'address'], ['City', 'city'], ['Note', 'note']];
+  let guestCheckout = false;
+  function readRemembered() {
+    try { const value = JSON.parse(localStorage.getItem(rememberKey) || 'null'); return value && typeof value === 'object' ? value : null; } catch { return null; }
+  }
   function prefillCheckout() {
-    // Checkout personal data is collected only by the server-authoritative checkout flow, never browser storage.
+    const saved = readRemembered();
+    if (!saved) return;
+    for (const [field, key] of rememberedFields) {
+      const input = $('#checkout' + field);
+      if (input && !input.value && typeof saved[key] === 'string') input.value = saved[key].slice(0, 500);
+    }
+    const remember = $('#checkoutRemember');
+    if (remember) remember.checked = true;
+  }
+  function rememberCheckout(data) {
+    try {
+      if (!guestCheckout) return;
+      if (!$('#checkoutRemember')?.checked) { localStorage.removeItem(rememberKey); return; }
+      localStorage.setItem(rememberKey, JSON.stringify(Object.fromEntries(rememberedFields.map(([, key]) => [key, String(data[key] || '')]))));
+    } catch { /* Storage is optional. */ }
   }
 
   function contactData(data = checkoutData()) {
@@ -345,6 +367,10 @@
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || 'Your checkout details could not be loaded.');
     savedAddresses = data.addresses || [];
+    guestCheckout = Boolean(data.guest);
+    if ($('#checkoutGuestNote')) $('#checkoutGuestNote').hidden = !guestCheckout;
+    if ($('#checkoutRememberField')) $('#checkoutRememberField').hidden = !guestCheckout;
+    if (guestCheckout) prefillCheckout();
     for (const [field, key] of [['Name', 'fullName'], ['Email', 'email'], ['Phone', 'phone']]) {
       const input = $('#checkout' + field);
       if (input && !input.value) input.value = data.contact?.[key] || '';
@@ -604,6 +630,7 @@
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error?.message || 'Order could not be created.');
+      rememberCheckout(data);
       // The order transaction consumes only its reviewed cart. A second DELETE
       // here could erase products added in another tab after that commit.
       await window.ClassicMartCart?.refresh?.().catch(() => {});
@@ -629,8 +656,11 @@
     }
   });
 
+  $('#checkoutRemember')?.addEventListener('change', event => {
+    if (!event.target.checked) { try { localStorage.removeItem(rememberKey); } catch { /* Storage is optional. */ } }
+  });
+
   try {
-    prefillCheckout();
     updateChoiceStyles();
     renderCartItems();
     renderRecommendations();

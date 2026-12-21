@@ -51,7 +51,17 @@ const orderSchema = reviewSchema.extend({
   checkoutId: z.string().trim().min(6).max(120),
   idempotencyKey: z.string().trim().min(12).max(120),
 });
-const checkoutGates = [requireAuth, requireVerified, requireOnboarding];
+// Guests buy without an account. A signed-in customer must still be verified
+// and onboarded, exactly as before.
+const accountGates = [requireAuth, requireVerified, requireOnboarding];
+function runGates(gates, request, response, next) {
+  const step = index => index >= gates.length ? next() : gates[index](request, response, error => error ? next(error) : step(index + 1));
+  step(0);
+}
+const checkoutGates = [(request, response, next) => request.user ? runGates(accountGates, request, response, next) : next()];
+// Bounds guest order spam per address. Signed-in customers keep their limits.
+const guestOrderLimit = rateLimit({ scope: 'checkout:guest-orders', windowMs: 60 * 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false,
+  skip: request => Boolean(request.user) });
 
 router.get('/checkout', ...checkoutGates, (request, response) => {
   response.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' });
@@ -125,7 +135,7 @@ router.get('/api/v1/checkout/options', async (request, response, next) => {
 router.post('/api/v1/checkout/review', ...checkoutGates, async (request, response, next) => {
   try { response.json(await reviewCheckout(request, reviewSchema.parse(request.body))); } catch (error) { next(error); }
 });
-router.post('/api/v1/orders', ...checkoutGates, async (request, response, next) => {
+router.post('/api/v1/orders', ...checkoutGates, guestOrderLimit, async (request, response, next) => {
   try { response.status(201).json({ order: await placeOrder(request, orderSchema.parse(request.body)) }); } catch (error) { next(error); }
 });
 router.post('/api/v1/orders/:orderId/tracking-challenge', trackingChallengeLimit, async (request, response, next) => {

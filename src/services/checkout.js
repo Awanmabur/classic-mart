@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import { currentTraceFields } from '../core/trace.js';
-import { orderAccessQuery } from './order-access.js';
+import { grantTrackedOrder, orderAccessQuery } from './order-access.js';
 import { orderDisplayStatus, syncLegacyOrderStatus } from './order-state.js';
 import { promotionQuote } from './seller-growth.js';
 import { countryCouponQuote, reserveCountryCoupons } from './country-coupons.js';
@@ -565,6 +565,7 @@ const reviewDigest = value => crypto.createHash('sha256').update(JSON.stringify(
 
 async function validateCheckoutAddress(request, input, session = null) {
   if (!input.addressPublicId) return;
+  if (!request.user?._id) throw new AppError('Saved addresses need an account. Enter the delivery address instead.', 401, 'ADDRESS_AUTH_REQUIRED');
   const address = await CustomerAddress.findOne({ publicId: input.addressPublicId, userId: request.user._id,
     country: request.country.code, archivedAt: null }).session(session).lean();
   if (!address || !Number.isSafeInteger(input.addressVersion) || input.addressVersion !== Number(address.__v || 0)) {
@@ -630,8 +631,13 @@ async function checkoutPricing(request, input, rows, promotionCodes, session = n
   return { promo, quote: { ...quote, shippingMinor, taxMinor }, benefits, totals, lineDiscounts, lineFunding };
 }
 
+// Guests can buy without an account. A signed-in customer is still checked in
+// full; a guest is bound to this browser's server session and cart instead.
+const checkoutActor = (request, options) => request.user?._id ? currentCustomerAccess(request, options) : Promise.resolve(null);
+const checkoutOwner = request => String(request.user?._id || '');
+
 export async function reviewCheckout(request, input) {
-  const actor = await currentCustomerAccess(request);
+  const actor = await checkoutActor(request);
   input = { ...input, contact: normalizedCheckoutContact(input.contact, request.country) };
   await validateCheckoutAddress(request, input);
   if (input.city && input.city.trim().toLowerCase() !== input.contact.city.toLowerCase()) throw new AppError('Delivery details changed. Review checkout again.', 409, 'CHECKOUT_CONTACT_CHANGED');
@@ -651,8 +657,8 @@ export async function reviewCheckout(request, input) {
   request.session.checkoutReview = {
     checkoutId,
     cartPublicId: cart.publicId,
-    userId: String(actor._id),
-    tokenVersion: actor.security.tokenVersion,
+    userId: actor ? String(actor._id) : '',
+    tokenVersion: actor ? actor.security.tokenVersion : null,
     cartDigest: reviewDigest(reviewedCart(view.items, request.country.code, cart.promotionCodes)),
     contactDigest: reviewDigest(input.contact),
     pricingDigest: reviewDigest({ totals, policy: quote.policy, funding: benefits.fundingSnapshot, loyalty: benefits.loyaltySnapshot, promotions: promo.applications }),
@@ -674,13 +680,13 @@ export async function reviewCheckout(request, input) {
 }
 
 export async function placeOrder(request, input) {
-  await currentCustomerAccess(request);
+  await checkoutActor(request);
   input = { ...input, contact: normalizedCheckoutContact(input.contact, request.country) };
   if (input.paymentMethod === 'wallet' && !request.user) throw new AppError('Sign in to use Classic Wallet.', 401, 'WALLET_AUTH_REQUIRED');
   const key = sessionKey(request);
   const existing = await Order.findOne({ idempotencyKey: input.idempotencyKey, sessionKey: key }).lean();
   const replay = order => {
-    if (String(order.userId) !== String(request.user._id) || order.country !== request.country.code
+    if (String(order.userId || '') !== checkoutOwner(request) || order.country !== request.country.code
       || order.checkoutId !== input.checkoutId || order.deliveryMethod !== input.deliveryMethod || order.paymentMethod !== input.paymentMethod
       || (order.pickupPointPublicId || '') !== (input.pickupPointId || '')
       || reviewDigest(normalizedCheckoutContact(order.contact, request.country)) !== reviewDigest(input.contact)
@@ -694,7 +700,7 @@ export async function placeOrder(request, input) {
   const cart = await getOrCreateCart(request);
   const savedReview = request.session.checkoutReview;
   if (!savedReview || savedReview.checkoutId !== input.checkoutId || savedReview.cartPublicId !== cart.publicId
-    || savedReview.userId !== String(request.user._id) || savedReview.tokenVersion !== request.user.security.tokenVersion
+    || savedReview.userId !== checkoutOwner(request) || (request.user && savedReview.tokenVersion !== request.user.security.tokenVersion)
     || savedReview.deliveryMethod !== input.deliveryMethod || savedReview.paymentMethod !== input.paymentMethod
     || savedReview.contactDigest !== reviewDigest(input.contact) || (savedReview.rewardPublicId || '') !== (input.rewardPublicId || '')
     || (savedReview.addressPublicId || '') !== (input.addressPublicId || '') || savedReview.addressVersion !== (input.addressVersion ?? null)
@@ -706,14 +712,14 @@ export async function placeOrder(request, input) {
   try {
     let created;
     await session.withTransaction(async () => {
-      await currentCustomerAccess(request, { session, write: true });
+      await checkoutActor(request, { session, write: true });
       const committed = await Order.findOne({ idempotencyKey: input.idempotencyKey, sessionKey: key }).session(session).lean();
       if (committed) { created = replay(committed); return; }
       await validateCheckoutAddress(request, input, session);
       const freshCart = await Cart.findById(cart._id).session(session);
       if (!freshCart?.items.length) throw new AppError('Your cart is empty.', 409, 'CART_EMPTY');
       if (freshCart.country !== request.country.code) throw new AppError('The selected country changed. Review checkout again.', 409, 'CART_CHANGED');
-      if (String(freshCart.userId) !== String(request.user._id) || freshCart.sessionKey !== key) throw new AppError('This cart belongs to another account.', 403, 'CART_FORBIDDEN');
+      if (String(freshCart.userId || '') !== checkoutOwner(request) || freshCart.sessionKey !== key) throw new AppError('This cart belongs to another account.', 403, 'CART_FORBIDDEN');
       const orderItems = [];
       const warehouseIdsByVariant = new Map();
       for (const item of freshCart.items) {
@@ -757,7 +763,7 @@ export async function placeOrder(request, input) {
           stock = await reserve();
         }
         if (!stock) throw new AppError(`${item.title} no longer has enough stock.`, 409, 'INSUFFICIENT_STOCK');
-        await InventoryReservation.create([{ publicId: item.reservationPublicId, idempotencyKey: `${input.idempotencyKey}:${item.variantPublicId}`, storeId: item.storeId, stockItemId: stock._id, variantId: item.variantId, quantity: item.quantity, status: 'active', expiresAt, actorUserId: request.user._id }], { session });
+        await InventoryReservation.create([{ publicId: item.reservationPublicId, idempotencyKey: `${input.idempotencyKey}:${item.variantPublicId}`, storeId: item.storeId, stockItemId: stock._id, variantId: item.variantId, quantity: item.quantity, status: 'active', expiresAt, actorUserId: request.user?._id, actorType: request.user?._id ? 'user' : 'guest' }], { session });
       }
       const couponPublicIds = await reserveCountryCoupons(promo, { userId: request.user?._id, country: request.country.code, currency: totals.currency, session });
       const couponApplications = promo.applications.filter(application => application.type === 'country_coupon').map(application => ({ publicId: application.id, discountMinor: application.discountMinor, allocations: Object.entries(application.allocations).map(([storePublicId,discountMinor]) => ({ storePublicId,discountMinor })), lineAllocations: application.lineAllocations.map(allocation => {
@@ -765,7 +771,7 @@ export async function placeOrder(request, input) {
         if (!source) throw new AppError('A coupon order line changed. Review checkout again.', 409, 'COUPON_LINE_CHANGED');
         return { ...allocation, orderLineId: source.linePublicId };
       }) }));
-      const [order] = await Order.create([{ publicId: publicId('ord'), ...currentTraceFields(), idempotencyKey: input.idempotencyKey, checkoutId: input.checkoutId, cartPublicId: freshCart.publicId, sessionKey: freshCart.sessionKey, userId: request.user._id, country: request.country.code, status: 'pending_payment', paymentState: 'pending', fulfillmentState: 'unfulfilled', cancellationState: 'none', returnState: 'none', refundState: 'none', deliveryMethod: input.deliveryMethod, shippingZonePublicId: quote.zonePublicId, pickupPointPublicId: quote.pickupPointPublicId, paymentMethod: input.paymentMethod, contact: input.contact, totals, items: orderItems, policySnapshot: quote.policy, fundingSnapshot: benefits.fundingSnapshot, loyaltySnapshot: benefits.loyaltySnapshot, couponPublicIds, couponApplications, timeline: [{ type: 'order.created', message: 'Order created and stock reserved.' }, { type: 'payment.pending', message: 'Payment has not yet been verified.' }], reservationExpiresAt: expiresAt }], { session });
+      const [order] = await Order.create([{ publicId: publicId('ord'), ...currentTraceFields(), idempotencyKey: input.idempotencyKey, checkoutId: input.checkoutId, cartPublicId: freshCart.publicId, sessionKey: freshCart.sessionKey, userId: request.user?._id, country: request.country.code, status: 'pending_payment', paymentState: 'pending', fulfillmentState: 'unfulfilled', cancellationState: 'none', returnState: 'none', refundState: 'none', deliveryMethod: input.deliveryMethod, shippingZonePublicId: quote.zonePublicId, pickupPointPublicId: quote.pickupPointPublicId, paymentMethod: input.paymentMethod, contact: input.contact, totals, items: orderItems, policySnapshot: quote.policy, fundingSnapshot: benefits.fundingSnapshot, loyaltySnapshot: benefits.loyaltySnapshot, couponPublicIds, couponApplications, timeline: [{ type: 'order.created', message: 'Order created and stock reserved.' }, { type: 'payment.pending', message: 'Payment has not yet been verified.' }], reservationExpiresAt: expiresAt }], { session });
       await reserveOrderReward(order, session);
 
       const storeGroups = new Map();
@@ -805,6 +811,8 @@ export async function placeOrder(request, input) {
       created = order.toObject();
     });
     delete request.session.checkoutReview;
+    // A guest has no account to find the order through later in this visit.
+    if (!created.userId) grantTrackedOrder(request, created.publicId, 2 * 60 * 60_000, 'mutate');
     return orderView(created);
   } finally { await session.endSession(); }
 }
@@ -854,6 +862,7 @@ async function restoreOrderInventoryForCancellation(order, request, session) {
     const reservation = await InventoryReservation.findOne({ publicId: item.reservationPublicId }).session(session);
     if (!reservation) throw new AppError('Order inventory record is missing.', 409, 'ORDER_INVENTORY_MISSING');
     const actorUserId = request.user?._id || reservation.actorUserId;
+    const actorType = actorUserId ? 'user' : 'guest';
     if (reservation.status === 'active') {
       const stock = await StockItem.findOneAndUpdate(
         mongoose.trusted({ _id: reservation.stockItemId, reserved: { $gte: reservation.quantity } }),
@@ -862,11 +871,11 @@ async function restoreOrderInventoryForCancellation(order, request, session) {
       );
       if (!stock) throw new AppError('Reserved stock is inconsistent.', 409, 'STOCK_CONFLICT');
       reservation.status = 'released'; reservation.releasedAt = new Date(); await reservation.save({ session });
-      await InventoryMovement.create([{ publicId: publicId('mov'), storeId: reservation.storeId, stockItemId: stock._id, variantId: reservation.variantId, warehouseId: stock.warehouseId, type: 'release', quantity: -reservation.quantity, onHandBefore: stock.onHand, onHandAfter: stock.onHand, reservedBefore: stock.reserved + reservation.quantity, reservedAfter: stock.reserved, damagedBefore: stock.damaged, damagedAfter: stock.damaged, quarantinedBefore: stock.quarantined, quarantinedAfter: stock.quarantined, reason: 'Order cancelled before stock commitment', reference: order.publicId, actorUserId }], { session });
+      await InventoryMovement.create([{ publicId: publicId('mov'), storeId: reservation.storeId, stockItemId: stock._id, variantId: reservation.variantId, warehouseId: stock.warehouseId, type: 'release', quantity: -reservation.quantity, onHandBefore: stock.onHand, onHandAfter: stock.onHand, reservedBefore: stock.reserved + reservation.quantity, reservedAfter: stock.reserved, damagedBefore: stock.damaged, damagedAfter: stock.damaged, quarantinedBefore: stock.quarantined, quarantinedAfter: stock.quarantined, reason: 'Order cancelled before stock commitment', reference: order.publicId, actorUserId, actorType }], { session });
     } else if (reservation.status === 'committed') {
       const stock = await StockItem.findOneAndUpdate({ _id: reservation.stockItemId }, { $inc: { onHand: reservation.quantity, __v: 1 } }, { returnDocument: 'after', session });
       if (!stock) throw new AppError('Committed stock record is missing.', 409, 'STOCK_CONFLICT');
-      await InventoryMovement.create([{ publicId: publicId('mov'), storeId: reservation.storeId, stockItemId: stock._id, variantId: reservation.variantId, warehouseId: stock.warehouseId, type: 'return', quantity: reservation.quantity, onHandBefore: stock.onHand - reservation.quantity, onHandAfter: stock.onHand, reservedBefore: stock.reserved, reservedAfter: stock.reserved, damagedBefore: stock.damaged, damagedAfter: stock.damaged, quarantinedBefore: stock.quarantined, quarantinedAfter: stock.quarantined, reason: 'Pre-fulfilment order cancellation restock', reference: order.publicId, actorUserId }], { session });
+      await InventoryMovement.create([{ publicId: publicId('mov'), storeId: reservation.storeId, stockItemId: stock._id, variantId: reservation.variantId, warehouseId: stock.warehouseId, type: 'return', quantity: reservation.quantity, onHandBefore: stock.onHand - reservation.quantity, onHandAfter: stock.onHand, reservedBefore: stock.reserved, reservedAfter: stock.reserved, damagedBefore: stock.damaged, damagedAfter: stock.damaged, quarantinedBefore: stock.quarantined, quarantinedAfter: stock.quarantined, reason: 'Pre-fulfilment order cancellation restock', reference: order.publicId, actorUserId, actorType }], { session });
     }
   }
   order.cancellation = order.cancellation || {};

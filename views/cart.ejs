@@ -85,6 +85,7 @@
 <section class="checkout-panel-card">
 <div class="checkout-panel-head"><span>Step 2 of 3</span><div><h2 id="checkoutStepTitle">Contact &amp; delivery</h2><p>Tell us where the order should go and how to contact you.</p></div></div>
 <div class="checkout-fields-grid">
+<p class="checkout-guest-note full" id="checkoutGuestNote" hidden><strong>No account needed.</strong> Buy as a guest. We send your receipt and tracking code to your email. <a href="/login?next=%2Fcheckout">Sign in</a> if you already have an account.</p>
 <label class="checkout-field full" id="savedAddressField" hidden><span>Saved delivery address</span><select id="checkoutSavedAddress"><option value="">Enter a new address</option></select></label>
 <label class="checkout-field full"><span>Full name</span><input autocomplete="name" id="checkoutName" name="name" placeholder="Your full name" required="" type="text"/></label>
 <label class="checkout-field"><span>Email address</span><input autocomplete="email" id="checkoutEmail" name="email" placeholder="you@example.com" required="" type="email"/></label>
@@ -93,6 +94,7 @@
 <label class="checkout-field"><span>City / town</span><input autocomplete="address-level2" id="checkoutCity" name="city" placeholder="Kampala" required="" type="text"/></label>
 <label class="checkout-field"><span>Country</span><select id="checkoutCountry" name="country" required><option value="<%=country?.name||'Uganda'%>"><%=country?.name||'Uganda'%></option></select></label>
 <label class="checkout-field full"><span>Delivery note <small>(optional)</small></span><textarea id="checkoutNote" name="note" placeholder="Landmark, preferred delivery time or special instructions" rows="3"></textarea></label>
+<label class="checkout-remember full" id="checkoutRememberField" hidden><input id="checkoutRemember" type="checkbox"/><span>Remember my details on this device for faster checkout next time</span></label>
 <label class="checkout-field full" id="checkoutRewardField" hidden><span>Available reward</span><select id="checkoutReward"><option value="">Save rewards for later</option></select></label>
 </div>
 </section>

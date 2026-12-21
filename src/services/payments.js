@@ -271,7 +271,7 @@ async function commitOrderInventoryAndMoney(orderLike,intentLike,{cod=false,wall
       );
       if(!stock)throw new AppError('Reserved stock is inconsistent.',409,'STOCK_CONFLICT');
       reservation.status='committed';reservation.committedAt=new Date();await reservation.save({session});
-      await InventoryMovement.create([{publicId:publicId('mov'),storeId:reservation.storeId,stockItemId:stock._id,variantId:stock.variantId,warehouseId:stock.warehouseId,type:'sale',quantity:-reservation.quantity,onHandBefore:stock.onHand+reservation.quantity,onHandAfter:stock.onHand,reservedBefore:stock.reserved+reservation.quantity,reservedAfter:stock.reserved,reason:cod?'COD order confirmed':wallet?'Classic Wallet payment sale':'Pesapal verified payment sale',reference:order.publicId,actorUserId:reservation.actorUserId}],{session});
+      await InventoryMovement.create([{publicId:publicId('mov'),storeId:reservation.storeId,stockItemId:stock._id,variantId:stock.variantId,warehouseId:stock.warehouseId,type:'sale',quantity:-reservation.quantity,onHandBefore:stock.onHand+reservation.quantity,onHandAfter:stock.onHand,reservedBefore:stock.reserved+reservation.quantity,reservedAfter:stock.reserved,reason:cod?'COD order confirmed':wallet?'Classic Wallet payment sale':'Pesapal verified payment sale',reference:order.publicId,actorUserId:reservation.actorUserId,actorType:reservation.actorType||'user'}],{session});
     }
     if(cod){
       order.paymentState='pending';syncLegacyOrderStatus(order);order.timeline.push({type:'payment.cod_pending',message:'Cash on delivery selected. Payment will be collected during fulfilment.'});

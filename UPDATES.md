@@ -1,3 +1,13 @@
+## Unreleased: effortless buying and Classic Assistant
+
+- Guests can buy without an account. Checkout asks for name, phone, email and address only; signed-in customers keep the full verified flow. Guest orders are rate-limited, bound to the buyer's browser session, trackable by email code, and their stock reservations record `actorType: 'guest'`.
+- Checkout accepts local phone numbers (for example `0772 123 456`) for the selected market.
+- Guests may tick "Remember my details on this device"; nothing is stored unless they do.
+- Classic Assistant replaces the voice-only guide: a welcome with language buttons on first visit, voice and typed conversation in English, Kiswahili, Luganda, Ikinyarwanda, French and Arabic, product search with budgets, numbered results, open, add to cart, buy now, cheaper and more results, read aloud, scroll, back and language switching.
+- Voice checkout fills the form, reads back the total and places the order only after a spoken yes.
+- Voice seller signup fills name, email and phone and always asks the seller to type the password; sellers can describe a product in one sentence to draft a listing.
+- Common commands are understood without an AI provider. When one is configured, it handles other languages and phrasing within the existing AI budget and quota, and may only choose from a fixed list of intents; all links come from the server.
+
 ## v2.13.64
 
 - Rebuilt Dashboard #8 (Moderator) on top of the verified v2.13.63 Finance checkpoint.

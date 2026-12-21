@@ -17,5 +17,5 @@ export function normalizedCheckoutContact(input, market) {
   if (![market.code, market.name].filter(Boolean).some(value => value.toLowerCase() === contact.country.toLowerCase())) {
     throw new AppError('The delivery country must match the selected marketplace.', 409, 'CHECKOUT_COUNTRY_CHANGED');
   }
-  return { ...contact, email: contact.email.toLowerCase(), phone: canonicalPhone(contact.phone), country: market.code };
+  return { ...contact, email: contact.email.toLowerCase(), phone: canonicalPhone(contact.phone, contact.phone.trim().startsWith('+') ? undefined : market.code), country: market.code };
 }

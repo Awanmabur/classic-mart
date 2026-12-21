@@ -1580,3 +1580,9 @@ body:not(.home-page) :where(main, .onboarding-shell) textarea,
   font-size: 16px;
 }
 .product-share-fallback-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+
+/* Guest checkout */
+.checkout-guest-note { grid-column: 1 / -1; margin: 0; padding: 12px 15px; border-radius: 16px; background: #f4f7fb; color: #36404d; font-size: 12px; line-height: 1.5; }
+.checkout-guest-note a { color: inherit; font-weight: 800; text-decoration: underline; }
+.checkout-remember { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: #4d5664; font-size: 12px; cursor: pointer; }
+.checkout-remember input { width: 18px; height: 18px; flex: none; }

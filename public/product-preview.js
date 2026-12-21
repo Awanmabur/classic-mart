@@ -882,5 +882,5 @@
     state.products = [...existing.values()];
   });
 
-  window.ClassicMartProductPreview = { open: openProduct, close: closeModal };
+  window.ClassicMartProductPreview = { open: openProduct, close: closeModal, current: () => (modal && !modal.hidden ? state.productId : '') };
 })();
