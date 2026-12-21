@@ -626,7 +626,7 @@
     }
   }
 
-  async function toggleWishlist(productId) {
+  async function toggleWishlist(productId, source = null) {
     const id = String(productId || '');
     const included = state.wishlist.includes(id);
     const token = state.csrfToken || window.ClassicMartCart?.getCsrfToken?.() || '';
@@ -648,6 +648,7 @@
       showToast(payload.error?.message || 'Wishlist could not be updated.');
       return;
     }
+    if (!included && source) window.ClassicMartCart?.flyToWishlist?.(source);
     if (document.body.dataset.storefrontAuthenticated !== 'true') markGuestLists();
     state.wishlist = payload.wishlist || [];
     document.querySelectorAll('[data-wishlist-count]').forEach((badge) => { badge.textContent = String(state.wishlist.length); });
@@ -812,7 +813,7 @@
 
     const wishlistButton = event.target.closest('#productModalWishlist');
     if (wishlistButton) {
-      await toggleWishlist(wishlistButton.dataset.wishlist);
+      await toggleWishlist(wishlistButton.dataset.wishlist, wishlistButton);
       return;
     }
 

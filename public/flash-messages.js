@@ -2,7 +2,12 @@
   'use strict';
   if (window.ClassicMartFlash) return;
 
+  // Pop-up messages leave quickly: 2.5 seconds for good news, 4 for problems.
+  // Messages written into a page form stay 5 seconds.
   const lifetime = 5000;
+  const toastLifetime = { success: 2500, error: 4000 };
+  const lifetimeFor = element => element.matches?.('[data-platform-flash-toast]')
+    ? toastLifetime[element.dataset.flashType === 'error' ? 'error' : 'success'] : lifetime;
   const notices = new WeakMap();
   const active = new Set();
   const toastSelector = '#toast, #catalogToast, #pageToast, .page-toast, [data-platform-flash-toast]';
@@ -63,7 +68,8 @@
 
   function present(state) {
     stop(state);
-    state.remaining = lifetime;
+    state.remaining = lifetimeFor(state.element);
+    state.element.style.setProperty('--flash-life', `${state.remaining}ms`);
     state.dismissed = false;
     state.focused = state.element.contains(document.activeElement);
     if (!state.focused && document.activeElement instanceof HTMLElement) state.restoreFocus = document.activeElement;
@@ -107,7 +113,13 @@
     container.setAttribute('aria-atomic', 'true');
     content = document.createElement('span');
     content.className = 'platform-flash-content';
-    container.replaceChildren(content, closeButton(container));
+    const icon = document.createElement('span');
+    icon.className = 'platform-flash-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    const timer = document.createElement('span');
+    timer.className = 'platform-flash-timer';
+    timer.setAttribute('aria-hidden', 'true');
+    container.replaceChildren(icon, content, closeButton(container), timer);
     noticeState(container);
     if (container.parentElement !== parent) parent.append(container);
     return container;
@@ -120,9 +132,14 @@
     target.dataset.flashType = type === 'error' ? 'error' : 'success';
     target.setAttribute('role', type === 'error' ? 'alert' : 'status');
     target.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
-    // Provider/API messages are text, never HTML. All transient flashes share
-    // five seconds of reading time; a caller cannot leave one up indefinitely.
+    // Provider/API messages are text, never HTML. A caller cannot leave a
+    // transient flash up indefinitely.
     content.textContent = text;
+    const icon = target.querySelector('.platform-flash-icon');
+    if (icon) icon.textContent = type === 'error' ? '!' : '✓';
+    // Restart the entrance and the countdown bar for each new message.
+    target.classList.remove('show');
+    void target.offsetWidth;
     target.classList.add('show');
     present(noticeState(target));
     return target;

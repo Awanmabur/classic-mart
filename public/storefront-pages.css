@@ -1592,3 +1592,10 @@ body:not(.home-page) :where(main, .onboarding-shell) textarea,
 .cart-recommended-grid .product-card .add-cart { opacity: 1; transform: none; }
 .cart-recommended-grid .product-image { display: block; }
 .cart-recommended-grid .product-info h3 a { color: inherit; text-decoration: none; }
+
+/* Order summary and "Your items" rows: soft rounded cards with a little space between them. */
+.checkout-mini-items { display: grid; gap: 8px; padding: 12px 16px; }
+.checkout-mini-item, .confirm-item { border: 0; border-radius: 16px; padding: 10px 12px; }
+.confirm-items { gap: 10px; }
+.checkout-mini-item > span, .confirm-item > span { overflow: visible; background: #fff; }
+.checkout-mini-item > span > img, .confirm-item > span > img { border-radius: inherit; }

@@ -126,3 +126,19 @@ html.cm-ease-read .cm-ease-reading { outline: 3px solid #ff6500; outline-offset:
   .back-to-top, .cm-back-to-top { right: max(22px, env(safe-area-inset-right)) !important; bottom: calc(140px + env(safe-area-inset-bottom)) !important; width: 38px; height: 38px; z-index: 5080 !important; }
 }
 @media print { .cm-back-to-top { display: none !important; } }
+
+/* Voice and Aa buttons look like they float above the page: a deeper shadow
+   and a soft halo that breathes. The buttons themselves never move, so they
+   are always easy to tap. */
+.cm-ease-button, .cm-assistant-launcher { isolation: isolate; }
+.cm-ease-button { box-shadow: 0 12px 28px rgba(23, 32, 51, .28), 0 2px 6px rgba(23, 32, 51, .18); }
+.cm-assistant-launcher { box-shadow: 0 14px 32px rgba(255, 101, 0, .38), 0 3px 8px rgba(23, 32, 51, .2); }
+.cm-ease-button::after, .cm-assistant-launcher::after {
+  content: ""; position: absolute; inset: -6px; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 101, 0, .22) 0%, rgba(255, 101, 0, 0) 70%);
+  animation: cmFloatHalo 2.8s ease-in-out infinite;
+}
+.cm-ease-button::after { background: radial-gradient(circle, rgba(23, 32, 51, .18) 0%, rgba(23, 32, 51, 0) 70%); animation-delay: 1.4s; }
+@keyframes cmFloatHalo { 0%, 100% { transform: scale(.92); opacity: .5; } 50% { transform: scale(1.18); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cm-ease-button::after, .cm-assistant-launcher::after { animation: none; } }
+@media print { .cm-ease-button::after, .cm-assistant-launcher::after { display: none; } }

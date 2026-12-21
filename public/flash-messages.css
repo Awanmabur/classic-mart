@@ -84,3 +84,45 @@ body[data-dashboard-workspace] .platform-flash.platform-flash-toast {
   padding: 10px 12px;
   line-height: 1.5;
 }
+
+/* Pop-up messages: a clear card that slides in at the top, shows a check or
+   a warning, counts down with a bar and leaves quickly. */
+.platform-flash.platform-flash-toast {
+  inset: calc(14px + env(safe-area-inset-top)) auto auto 50%;
+  transform: translateX(-50%);
+  min-width: min(340px, calc(100% - 32px));
+  max-width: min(520px, calc(100% - 32px));
+  padding: 14px 14px 16px 14px;
+  gap: 12px;
+  border: 1px solid #b9e6c9;
+  border-radius: 18px;
+  background: #f1fbf5;
+  color: #0f3d24;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+  box-shadow: 0 18px 44px rgb(15 23 42 / 18%);
+  overflow: hidden;
+}
+.platform-flash.platform-flash-toast[data-flash-type="error"] { border-color: #f5c2c2; background: #fff4f4; color: #7a1414; }
+.platform-flash.platform-flash-toast.show { animation: platformFlashIn .28s cubic-bezier(.2,.9,.3,1.2) both; }
+.platform-flash-icon {
+  display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%;
+  background: #16a34a; color: #fff; font-size: 16px; font-weight: 900; line-height: 1;
+}
+.platform-flash-toast[data-flash-type="error"] .platform-flash-icon { background: #dc2626; }
+.platform-flash-timer {
+  position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; transform-origin: left center;
+  background: #16a34a; opacity: .55;
+}
+.platform-flash-toast[data-flash-type="error"] .platform-flash-timer { background: #dc2626; }
+.platform-flash-toast.show .platform-flash-timer { animation: platformFlashTimer var(--flash-life, 2500ms) linear both; }
+.platform-flash-toast:hover .platform-flash-timer,
+.platform-flash-toast:focus-within .platform-flash-timer { animation-play-state: paused; }
+@keyframes platformFlashIn { from { opacity: 0; transform: translate(-50%, -18px) scale(.97); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes platformFlashTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+body[data-dashboard-workspace] .platform-flash.platform-flash-toast { min-width: 0; max-width: min(420px, calc(100% - 32px)); padding: 10px 12px 12px; gap: 10px; }
+@media (prefers-reduced-motion: reduce) {
+  .platform-flash.platform-flash-toast.show { animation: none; }
+  .platform-flash-toast.show .platform-flash-timer { animation: none; }
+}

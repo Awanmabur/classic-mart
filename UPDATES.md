@@ -564,3 +564,9 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - Shop coach for sellers: say "how is my shop" or "give me tips". Classic reads orders to prepare, items running low (with how fast they sell), prices far above or below similar items, and listings missing photos or descriptions. It offers today's tips once a day on the seller overview.
 - Help for stuck shoppers: when a form keeps failing, errors repeat, someone pauses at checkout with items in the cart, or a search finds nothing, Classic offers help once per page. "No thanks" quiets it for the visit.
 - Simple referrals: the rewards page has a share link and a WhatsApp button. The link remembers the code, so friends never type it at signup. Both people earn points after the friend's first paid order. Say "invite a friend" to get there.
+
+### Polish before Phase 4
+- Order summary and "Your items" rows are rounded cards.
+- Saving to the wishlist flies the product picture to the heart, like adding to the cart, and the heart stays filled after a reload.
+- Pop-up messages are new: a bigger card at the top with a check or warning, green or red, with a countdown bar. They leave after 2.5 seconds (4 for problems), or with one tap.
+- The voice and Aa buttons have a deeper shadow and a soft breathing halo so they clearly float above the page.

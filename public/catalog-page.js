@@ -429,13 +429,14 @@
   const guestLists = () => { try { return localStorage.getItem('classic-mart:guest-lists') === '1'; } catch { return false; } };
   const markGuestLists = () => { try { localStorage.setItem('classic-mart:guest-lists', '1'); } catch { /* Storage is optional. */ } };
 
-  async function toggleWishlist(productId) {
+  async function toggleWishlist(productId, source = null) {
 
     const wished = state.wishlist.has(productId);
     const payload = await api(
       `/api/v1/storefront/wishlist/${encodeURIComponent(productId)}`,
       { method: wished ? 'DELETE' : 'POST' },
     );
+    if (!wished && source) window.ClassicMartCart?.flyToWishlist?.(source);
     state.wishlist = new Set(payload.wishlist);
     if (document.body.dataset.storefrontAuthenticated !== 'true') markGuestLists();
     renderProducts();
@@ -580,7 +581,7 @@
       const wishlist = event.target.closest('[data-catalog-wishlist]');
       if (wishlist) {
         try {
-          await toggleWishlist(wishlist.dataset.catalogWishlist);
+          await toggleWishlist(wishlist.dataset.catalogWishlist, wishlist);
         } catch (error) {
           if (error.message !== 'Authentication required') showToast(error.message, { type: 'error' });
         }

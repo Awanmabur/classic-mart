@@ -6,13 +6,14 @@ async function freezeClock(page) {
   await page.clock.pauseAt(new Date(now.getTime() + 1000));
 }
 
-async function expectCenteredFlash(flash) {
+async function expectTopFlash(flash) {
+  // Measure after the short slide-in has finished.
+  await flash.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished.catch(() => null))));
   const geometry = await flash.evaluate(element => {
     const box = element.getBoundingClientRect();
     return {
       position: getComputedStyle(element).position,
       horizontal: Math.abs((box.left + box.right) / 2 - document.documentElement.clientWidth / 2),
-      vertical: Math.abs((box.top + box.bottom) / 2 - document.documentElement.clientHeight / 2),
       top: box.top,
       bottom: box.bottom,
       viewportHeight: document.documentElement.clientHeight,
@@ -20,8 +21,9 @@ async function expectCenteredFlash(flash) {
   });
   expect(geometry.position).toBe('fixed');
   expect(geometry.horizontal).toBeLessThanOrEqual(1);
-  expect(geometry.vertical).toBeLessThanOrEqual(1);
+  // Pop-up messages sit at the top centre of the screen.
   expect(geometry.top).toBeGreaterThanOrEqual(0);
+  expect(geometry.top).toBeLessThanOrEqual(60);
   expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight);
 }
 
@@ -53,7 +55,7 @@ test('shared flash safely replaces successive messages, keeps one container and 
   expect(await flash.evaluate(element => element.parentElement === document.body)).toBe(true);
   await expect(page.locator('#catalogToast')).toHaveCount(0);
   await expect(flash).toBeVisible();
-  await expectCenteredFlash(flash);
+  await expectTopFlash(flash);
   await expect(flash).toHaveAttribute('role', 'alert');
   await expect(flash.locator('.platform-flash-content')).toHaveText('<img src=x onerror=alert(1)>');
   await expect(flash.locator('img')).toHaveCount(0);
@@ -97,14 +99,22 @@ test('server login errors use the same primary border and no empty flash occupie
   await expect(message).toBeHidden();
 });
 
-test('client flashes expire after five seconds even when an old caller requests an indefinite duration', async ({ page }) => {
+test('pop-up messages leave quickly, even when an old caller requests an indefinite duration', async ({ page }) => {
   await page.goto('/login');
   await freezeClock(page);
   await page.mouse.move(0, 0);
   await page.evaluate(() => window.ClassicMartFlash.show('Saved successfully', { duration: 0 }));
   const flash = page.locator('[data-platform-flash-toast]');
   await expect(flash).toBeVisible();
-  await page.clock.fastForward(4999);
+  await expect(flash.locator('.platform-flash-icon')).toHaveText('✓');
+  await page.clock.fastForward(2499);
+  await expect(flash).toBeVisible();
+  await page.clock.fastForward(1);
+  await expect(flash).toBeHidden();
+  // Problems stay a little longer so they can be read.
+  await page.evaluate(() => window.ClassicMartFlash.show('Payment failed', { type: 'error' }));
+  await expect(flash.locator('.platform-flash-icon')).toHaveText('!');
+  await page.clock.fastForward(3999);
   await expect(flash).toBeVisible();
   await page.clock.fastForward(1);
   await expect(flash).toBeHidden();
@@ -182,7 +192,7 @@ test('real cart success and failed API responses use one centered flash without 
   await add.click();
   const flash = page.locator('[data-platform-flash-toast]');
   await expect(flash).toBeVisible();
-  await expectCenteredFlash(flash);
+  await expectTopFlash(flash);
   await expect(flash.locator('.platform-flash-content')).toHaveText(`${productName} added to cart`);
   await expect(page.locator('#cartCount')).toHaveText('1');
   // A real server write must have occurred before the later error is simulated.
@@ -202,7 +212,7 @@ test('real cart success and failed API responses use one centered flash without 
   await add.click();
   await expect(flash).toHaveAttribute('role', 'alert');
   await expect(flash.locator('.platform-flash-content')).toHaveText(attack);
-  await expectCenteredFlash(flash);
+  await expectTopFlash(flash);
   await expect(flash.locator('img')).toHaveCount(0);
   await expect(page.locator('[data-platform-flash-toast]')).toHaveCount(1);
   await expect(page.locator('#catalogToast')).toHaveClass(/platform-flash/);
@@ -213,8 +223,10 @@ test('real cart success and failed API responses use one centered flash without 
       left: box.left, right: box.right, viewport: document.documentElement.clientWidth,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
   });
-  expect(errorLayout.borders).toEqual(successBorders);
+  // Success and problems differ in colour, not in shape.
+  expect(errorLayout.borders.slice(0, 4)).toEqual(successBorders.slice(0, 4));
   expect(errorLayout.borders.slice(0, 4)).toEqual(['1px', '1px', '1px', '1px']);
+  expect(errorLayout.borders[4]).not.toEqual(successBorders[4]);
   expect(errorLayout.left).toBeGreaterThanOrEqual(0);
   expect(errorLayout.right).toBeLessThanOrEqual(errorLayout.viewport);
   expect(errorLayout.overflow).toBeLessThanOrEqual(1);
@@ -236,7 +248,7 @@ test('keyboard focus pauses flash expiry without moving focus from the action', 
   await page.clock.fastForward(5000);
   await expect(flash).toBeVisible();
   await email.focus();
-  await page.clock.fastForward(3999);
+  await page.clock.fastForward(1499);
   await expect(flash).toBeVisible();
   await page.clock.fastForward(1);
   await expect(flash).toBeHidden();
@@ -253,7 +265,7 @@ test('hover pauses the current reading time and resumes expiry after leaving', a
   await page.clock.fastForward(5000);
   await expect(flash).toBeVisible();
   await page.mouse.move(0, 0);
-  await page.clock.fastForward(3999);
+  await page.clock.fastForward(1499);
   await expect(flash).toBeVisible();
   await page.clock.fastForward(1);
   await expect(flash).toBeHidden();

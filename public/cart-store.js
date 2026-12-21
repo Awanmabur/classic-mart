@@ -206,6 +206,17 @@
     return null;
   }
 
+  // The header heart, or any visible wishlist link (the phone header or bottom bar).
+  function wishlistTarget() {
+    const selectors = ['.wishlist-trigger .header-action-icon', '.wishlist-trigger', '[data-wishlist-link]', 'a[href="/wishlist"]'];
+    for (const selector of selectors) {
+      for (const element of document.querySelectorAll(selector)) {
+        if (visibleRect(element)) return element;
+      }
+    }
+    return null;
+  }
+
   function productImageFor(source) {
     const scope = source.closest?.('[data-product-id], .product-card, article, [role="dialog"], dialog, .modal, #productModal');
     if (!scope) return null;
@@ -229,9 +240,9 @@
   // The product picture (or a small dot when the card has none) flies along an
   // arc into the header cart, then the cart icon and its count pop once.
   // Returns true when a flight started; onLand runs when it reaches the cart.
-  function flyToCart(source, onLand) {
+  function flyToCart(source, onLand, targetElement = null) {
     try {
-      const target = cartTarget();
+      const target = targetElement || cartTarget();
       const from = source && visibleRect(source);
       if (!target || !from || !document.body || typeof document.body.animate !== 'function' || reducedMotion()) {
         bump(target);
@@ -344,6 +355,8 @@
     getItems, replace, add, setQuantity, remove, clear, count,
     asLegacyCart, cartUrl, getCsrfToken, navigate, decorateLinks, updateBadges,
     refresh, ready, getServerTotals, getPromotions, getVersion, flyToCart,
+    // Saving to the wishlist flies the picture to the heart, like adding to the cart.
+    flyToWishlist: (source, onLand) => flyToCart(source, onLand, wishlistTarget()),
   };
 
   initialize();

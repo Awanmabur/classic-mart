@@ -118,6 +118,9 @@
       button.classList.toggle('active', wished);
       button.setAttribute('aria-pressed', String(wished));
       button.setAttribute('aria-label', `${wished ? 'Remove from' : 'Add to'} wishlist`);
+      // The heart is filled once the item is saved.
+      const icon = button.querySelector('img');
+      if (icon) icon.src = wishlistIcon(wished);
     });
     renderRecentlyViewed();
     document.querySelectorAll('[data-wishlist-count]').forEach(badge => { badge.textContent = String(state.wishlist.length); });
@@ -694,7 +697,7 @@
     document.body.classList.remove('no-scroll');
   }
 
-  async function toggleWishlist(id) {
+  async function toggleWishlist(id, source = null) {
     const token = state.csrfToken || window.ClassicMartCart?.getCsrfToken?.() || '';
     if (!token) {
       location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
@@ -720,6 +723,7 @@
       showToast(payload.error?.message || 'Wishlist could not be updated.');
       return;
     }
+    if (index < 0 && source) window.ClassicMartCart?.flyToWishlist?.(source);
     if (!authenticatedStorefront) markGuestLists();
     state.wishlist = payload.wishlist || [];
     showToast(index >= 0 ? `${product?.name || 'Product'} removed from wishlist` : `${product?.name || 'Product'} saved to wishlist`);
@@ -1503,7 +1507,7 @@
 
     const wishlist = event.target.closest('[data-wishlist]');
     if (wishlist) {
-      await toggleWishlist(wishlist.dataset.wishlist);
+      await toggleWishlist(wishlist.dataset.wishlist, wishlist);
       if (qs('#productModal.open')) openProductModal(wishlist.dataset.wishlist);
       return;
     }
