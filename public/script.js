@@ -350,6 +350,7 @@
             <div class="rating" aria-label="${product.reviews ? `${product.rating} out of 5 stars` : 'No reviews yet'}">${compactRatingMarkup(product)}</div>
           </div>
           <button class="add-cart" data-add-cart="${product.id}" type="button">Add to cart</button>
+          <button class="add-cart buy-now-card" data-buy-now-card="${product.id}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
         </div>
       </article>`;
   }
@@ -373,6 +374,7 @@
         </div>
         <div class="sold">Sold: ${product.sold}</div>
         <button class="compact-add" data-add-cart="${product.id}" type="button">Add to cart</button>
+        <button class="compact-add buy-now-card" data-buy-now-card="${product.id}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
       </article>`;
   }
 
@@ -1039,6 +1041,8 @@
       showToast('Question submitted to the seller.');
     });
     qsa('[data-product-alert]', qs('#productModalContent')).forEach(button => button.addEventListener('click', async () => {
+      // Guests can follow a product by email too; signed-in shoppers keep their account alerts.
+      if (window.ClassicMartAlerts) { const message = await window.ClassicMartAlerts.follow(product.id, button.dataset.productAlert, { opener: button, name: product.name }); if (message) showToast(message); return; }
       if (!state.csrfToken) { location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
       const response = await fetch(`/api/v1/storefront/alerts/${encodeURIComponent(product.id)}`, {
         method: 'POST', credentials: 'same-origin',
@@ -1434,6 +1438,20 @@
       buyNow.disabled = false;
       buyNow.textContent = previousLabel;
       updatePreviewPurchaseSummary();
+      return;
+    }
+
+    const quickBuy = event.target.closest('[data-buy-now-card]');
+    if (quickBuy) {
+      // One tap from any product card: add one item and go straight to checkout.
+      if (quickBuy.disabled) return;
+      quickBuy.disabled = true;
+      const previousLabel = quickBuy.textContent;
+      quickBuy.textContent = 'Opening checkout…';
+      const added = await addToCart(quickBuy.dataset.buyNowCard, 1, '', quickBuy);
+      if (added) { window.location.assign('/checkout'); return; }
+      quickBuy.disabled = false;
+      quickBuy.textContent = previousLabel;
       return;
     }
 

@@ -38,6 +38,8 @@ import { activeSponsoredProducts } from '../services/seller-growth.js';
 import { decoratePromotedProduct, publicProductDetail } from '../services/public-product-detail.js';
 import { publicPromoter, publicPromoters } from '../services/promoters.js';
 import { scanUpload } from '../services/malware.js';
+import { createGuestAlert, stopGuestAlert } from '../services/guest-alerts.js';
+import { setFlash } from '../middleware/view.js';
 import { visualSearchProducts } from '../services/visual-search.js';
 import { storefrontNavigation } from '../services/storefront-navigation.js';
 import { cursorScope, pageResult } from '../services/pagination.js';
@@ -747,6 +749,23 @@ router.post('/api/v1/storefront/alerts/:productId', requireAuth, requireVerified
       { upsert:true, returnDocument:'after', setDefaultsOnInsert:true },
     );
     response.status(201).json({ alert: { id: row.publicId, productId: row.productPublicId, type: row.type, status: row.status, targetPriceMinor: row.targetPriceMinor } });
+  } catch (error) { next(error); }
+});
+
+// Shoppers without an account can follow a product by email.
+const guestAlertLimit = rateLimit({ scope: 'storefront:guest-alerts', windowMs: 60 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
+router.post('/api/v1/storefront/guest-alerts/:productId', guestAlertLimit, async (request, response, next) => {
+  try {
+    const { product } = await resolveProduct(request);
+    response.set('Cache-Control', 'private, no-store').status(201).json({ alert: await createGuestAlert(request, product, request.body) });
+  } catch (error) { next(error); }
+});
+router.get('/alerts/stop/:token', guestAlertLimit, async (request, response, next) => {
+  try {
+    const stopped = await stopGuestAlert(request.params.token);
+    response.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
+    setFlash(request, stopped ? 'success' : 'info', stopped ? 'Alert stopped. We will not email you about that product again.' : 'That alert was already stopped or has finished.');
+    response.redirect(303, '/');
   } catch (error) { next(error); }
 });
 

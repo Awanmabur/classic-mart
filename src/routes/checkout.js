@@ -26,6 +26,7 @@ import { createGuestOrderChallenge, verifyGuestOrderChallenge } from '../service
 import { requireAuth, requireVerified, requireOnboarding } from '../middleware/auth.js';
 import { checkoutContactSchema } from '../services/checkout-contact.js';
 import { checkoutProfile } from '../services/checkout-profile.js';
+import { claimSharedCart, shareCart, sharedCartPage } from '../services/shared-cart.js';
 
 const router = Router();
 const trackingLimit=rateLimit({ scope: 'checkout:1',windowMs:10*60_000,limit:30,standardHeaders:'draft-8',legacyHeaders:false});
@@ -128,6 +129,28 @@ router.post('/api/v1/cart/promotions', async (request, response, next) => {
 });
 router.delete('/api/v1/cart/promotions/:code', async (request, response, next) => {
   try { response.json({ cart: await removeCartPromotionCode(request, request.params.code) }); } catch (error) { next(error); }
+});
+// "Ask someone to pay": share a read-only copy of this cart as a link.
+const shareCartLimit = rateLimit({ scope: 'checkout:share-cart', windowMs: 60 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
+const sharedCartLimit = rateLimit({ scope: 'checkout:shared-cart', windowMs: 10 * 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
+router.post('/api/v1/cart/share', shareCartLimit, async (request, response, next) => {
+  try {
+    const shared = await shareCart(request, request.body);
+    response.set('Cache-Control', 'private, no-store').status(201).json({ shared });
+  } catch (error) { next(error); }
+});
+router.get('/cart/shared/:token', sharedCartLimit, async (request, response, next) => {
+  try {
+    response.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Referrer-Policy': 'no-referrer' });
+    let shared = null;
+    let problem = '';
+    try { shared = await sharedCartPage(request, request.params.token); }
+    catch (error) { if (error.status !== 404) throw error; problem = error.message; response.status(404); }
+    response.render('shared-cart', { shared, problem, token: shared ? request.params.token : '', csrfToken: ensureCsrf(request) });
+  } catch (error) { next(error); }
+});
+router.post('/api/v1/cart/shared/:token/claim', sharedCartLimit, async (request, response, next) => {
+  try { response.set('Cache-Control', 'private, no-store').json({ claimed: await claimSharedCart(request, request.params.token) }); } catch (error) { next(error); }
 });
 router.get('/api/v1/checkout/options', async (request, response, next) => {
   try { response.json(await checkoutOptions(request, String(request.query.city || ''))); } catch (error) { next(error); }

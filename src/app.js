@@ -91,10 +91,11 @@ import { originGuard, securityShield } from './services/security.js';
 import securityReportingRoutes, { CSP_REPORT_GROUP, CSP_REPORT_PATH } from './routes/security-reporting.js';
 
 // Grant only the browser capabilities the storefront uses: voice search
-// (microphone), photo search (camera), passkeys, sharing and copy links.
+// (microphone), photo search (camera), delivery location pins (geolocation),
+// passkeys, sharing and copy links.
 export const PERMISSIONS_POLICY = [
   'accelerometer=()', 'autoplay=()', 'bluetooth=()', 'browsing-topics=()', 'camera=(self)',
-  'clipboard-write=(self)', 'display-capture=()', 'geolocation=()', 'gyroscope=()', 'hid=()',
+  'clipboard-write=(self)', 'display-capture=()', 'geolocation=(self)', 'gyroscope=()', 'hid=()',
   'magnetometer=()', 'microphone=(self)', 'midi=()', 'payment=()', 'publickey-credentials-create=(self)',
   'publickey-credentials-get=(self)', 'serial=()', 'usb=()', 'web-share=(self)', 'xr-spatial-tracking=()',
 ].join(', ');

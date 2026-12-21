@@ -709,8 +709,14 @@
     showToast('Question submitted to the seller.');
   }
 
-  async function saveAlert(type) {
+  async function saveAlert(type, opener) {
     const product = selectedProduct();
+    // Guests can follow a product by email too; signed-in shoppers keep their account alerts.
+    if (window.ClassicMartAlerts) {
+      const message = await window.ClassicMartAlerts.follow(product.id, type, { opener, name: product.name });
+      if (message) showToast(message);
+      return;
+    }
     if (!state.csrfToken) {
       window.location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
       return;
@@ -822,7 +828,7 @@
 
     const alert = event.target.closest('[data-product-alert]');
     if (alert) {
-      await saveAlert(alert.dataset.productAlert);
+      await saveAlert(alert.dataset.productAlert, alert);
       return;
     }
 

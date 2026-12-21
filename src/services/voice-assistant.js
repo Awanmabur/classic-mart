@@ -24,7 +24,8 @@ const HANDWRITTEN = new Set(['en', 'sw', 'fr', 'ar']);
 export const INTENTS = Object.freeze([
   'greet', 'help', 'search', 'cheaper', 'more', 'open_result', 'add_to_cart', 'buy_now', 'open_cart', 'checkout',
   'track_order', 'orders', 'sell', 'list_product', 'wishlist', 'compare', 'support', 'home', 'back', 'read_page',
-  'fill_form', 'set_language', 'yes', 'no', 'stop', 'scroll_down', 'scroll_up', 'unknown',
+  'fill_form', 'set_language', 'yes', 'no', 'stop', 'scroll_down', 'scroll_up', 'share_cart', 'price_alert',
+  'stock_alert', 'bigger_text', 'high_contrast', 'data_saver', 'normal_view', 'unknown',
 ]);
 
 // Phrases the browser speaks or shows. {name}-style slots are filled in by the
@@ -42,6 +43,14 @@ const PHRASES = {
     added: 'Done! {name} is in your cart. Say "checkout" when you are ready, or keep shopping.',
     added_generic: 'Added to your cart. Say "checkout" when you are ready.',
     buying: 'Great choice. Taking you to checkout for {name}.',
+    share_cart: "Opening your cart. Add your name and I will make a payment link you can send on WhatsApp to whoever is paying.",
+    alert_price: "Done. I will tell you when the price of {name} drops.",
+    alert_stock: "Done. I will tell you when {name} is back in stock.",
+    alert_email: "Type the email where I should send the alert, then press Save alert.",
+    ease_large: "Text is bigger now. Say \"normal text\" to change it back.",
+    ease_contrast: "High contrast is on. Say \"normal view\" to turn it off.",
+    ease_saver: "Data saver is on. Pages will load fewer pictures.",
+    ease_normal: "Back to the normal view.",
     which_product: 'Which product? Search first, or open a product, then say "add it to my cart".',
     cart: 'Here is your cart.',
     checkout: 'Let us check out. You do not need an account.',
@@ -97,6 +106,14 @@ const PHRASES = {
     added: 'Tayari! {name} iko kwenye kikapu chako. Sema "lipa" ukiwa tayari, au endelea kununua.',
     added_generic: 'Imewekwa kwenye kikapu. Sema "lipa" ukiwa tayari.',
     buying: 'Chaguo zuri. Ninakupeleka kulipia {name}.',
+    share_cart: "Nafungua kikapu chako. Andika jina lako nami nitatengeneza kiungo cha malipo cha kutuma kwa WhatsApp kwa atakayelipa.",
+    alert_price: "Sawa. Nitakujulisha bei ya {name} ikishuka.",
+    alert_stock: "Sawa. Nitakujulisha {name} ikirudi dukani.",
+    alert_email: "Andika barua pepe ya kupokea taarifa, kisha bonyeza Hifadhi.",
+    ease_large: "Maandishi sasa ni makubwa. Sema \"maandishi ya kawaida\" kurudisha.",
+    ease_contrast: "Rangi zenye utofautishaji mkubwa zimewashwa.",
+    ease_saver: "Hali ya kuokoa data imewashwa. Kurasa zitapakia picha chache.",
+    ease_normal: "Tumerudi kwenye mwonekano wa kawaida.",
     which_product: 'Bidhaa gani? Tafuta kwanza au fungua bidhaa, kisha sema "weka kwenye kikapu".',
     cart: 'Hiki ndicho kikapu chako.',
     checkout: 'Twende tulipe. Huhitaji akaunti.',
@@ -152,6 +169,14 @@ const PHRASES = {
     added: 'C’est fait ! {name} est dans votre panier. Dites « paiement » quand vous êtes prêt.',
     added_generic: 'Ajouté au panier. Dites « paiement » quand vous êtes prêt.',
     buying: 'Excellent choix. Je vous emmène au paiement pour {name}.',
+    share_cart: "J'ouvre votre panier. Indiquez votre nom et je crée un lien de paiement à envoyer sur WhatsApp à la personne qui paie.",
+    alert_price: "C'est fait. Je vous préviendrai quand le prix de {name} baissera.",
+    alert_stock: "C'est fait. Je vous préviendrai quand {name} sera de retour en stock.",
+    alert_email: "Saisissez l'e-mail qui recevra l'alerte, puis appuyez sur Enregistrer.",
+    ease_large: "Le texte est plus grand. Dites « texte normal » pour revenir.",
+    ease_contrast: "Le contraste élevé est activé. Dites « affichage normal » pour le couper.",
+    ease_saver: "L'économiseur de données est activé. Les pages chargeront moins d'images.",
+    ease_normal: "Retour à l'affichage normal.",
     which_product: 'Quel produit ? Cherchez d’abord ou ouvrez un produit, puis dites « ajoute au panier ».',
     cart: 'Voici votre panier.',
     checkout: 'Passons au paiement. Aucun compte nécessaire.',
@@ -207,6 +232,14 @@ const PHRASES = {
     added: 'تم! {name} في سلتك. قل «الدفع» عندما تكون جاهزًا.',
     added_generic: 'أضيف إلى السلة. قل «الدفع» عندما تكون جاهزًا.',
     buying: 'اختيار رائع. أنقلك إلى الدفع لـ {name}.',
+    share_cart: "أفتح سلتك. اكتب اسمك وسأنشئ رابط دفع ترسله عبر واتساب إلى من سيدفع.",
+    alert_price: "تم. سأخبرك عندما ينخفض سعر {name}.",
+    alert_stock: "تم. سأخبرك عندما يتوفر {name} من جديد.",
+    alert_email: "اكتب البريد الإلكتروني لاستلام التنبيه ثم اضغط حفظ.",
+    ease_large: "أصبح النص أكبر. قل «نص عادي» للعودة.",
+    ease_contrast: "تم تشغيل التباين العالي. قل «عرض عادي» لإيقافه.",
+    ease_saver: "تم تشغيل توفير البيانات. ستعرض الصفحات صورًا أقل.",
+    ease_normal: "عدنا إلى العرض العادي.",
     which_product: 'أي منتج؟ ابحث أولًا أو افتح منتجًا، ثم قل «أضفه إلى السلة».',
     cart: 'هذه سلتك.',
     checkout: 'لننتقل إلى الدفع. لا حاجة إلى حساب.',
@@ -260,6 +293,13 @@ const LEXICON = [
   ['yes', /^(yes|yeah|yep|sure|ok(ay)?|correct|confirm|go ahead|place (the )?order|ndiyo|ndio|sawa|naam|oui|d'accord|vas-y|نعم|أجل|موافق|yee|ye|kale|yego|ego)[.!]?$/],
   ['no', /^(no|nope|not now|don'?t|hapana|la|siyo|non|pas maintenant|لا|nedda|si|oya)[.!]?$/],
   ['greet', /^(hi|hello|hey|good (morning|afternoon|evening)|habari|hujambo|mambo|jambo|salam|bonjour|salut|bonsoir|مرحبا|السلام عليكم|oli otya|gyebale|muraho|mwiriwe|mwaramutse)\b/],
+  ['share_cart', /\b(ask|send|share)\b.*\b(to pay|pay for|my cart|the cart|payment link)\b|\bsomeone (else )?(to )?pay\b|\bmlipie\b|\bwalipie\b|\b(mtu|mzazi|mama|baba|kaka|dada)\b.*\blipe\b|\bpartage(r)? (mon|le) panier\b|\bfaire payer\b|شارك السلة|ليدفع/],
+  ['price_alert', /\b(tell|notify|alert|let|remind) me\b.*\b(cheaper|price (drops|goes down|falls|reduces)|on sale|discount)\b|\bprice (drop )?alert\b|\bwatch (the )?price\b|\bnijulishe\b.*\bbei\b|\bpr[eé]viens[- ]moi\b.*\bprix\b|\balerte (de )?prix\b|(أخبرني|نبهني).*السعر/],
+  ['stock_alert', /\b(tell|notify|alert|let|remind) me\b.*\b(back in stock|in stock|available|restock(ed)?|comes back)\b|\brestock alert\b|\bnijulishe\b.*\b(ikirudi|ikipatikana|ikifika)\b|\bpr[eé]viens[- ]moi\b.*\b(stock|disponible)\b|(أخبرني|نبهني).*(متوفر|المخزون)/],
+  ['normal_view', /\b(normal|regular|smaller|small) (text|view|size|font|screen)\b|\bzoom out\b|\b(turn off|switch off|disable|stop) (the )?(high contrast|data saver|easy view|big text|bigger text)\b|\bmaandishi ya kawaida\b|\bmwonekano wa kawaida\b|\btexte normal\b|\baffichage normal\b|نص عادي|عرض عادي/],
+  ['bigger_text', /\b(bigger|larger|large|big) (text|font|letters|writing|words)\b|\b(make|increase) (the )?(text|font|letters|writing) (bigger|larger)\b|\bzoom in\b|\bmaandishi makubwa\b|\bongeza (ukubwa wa )?maandishi\b|\b(texte|police|écriture) plus grand(e)?\b|\bagrandi(r|s) le texte\b|كبر الخط|خط أكبر|نص أكبر/],
+  ['high_contrast', /\b(high contrast|more contrast|hard to see|can'?t see (well|clearly)|i can'?t see)\b|\butofautishaji\b|\bsioni vizuri\b|\bcontraste (élevé|eleve|fort)\b|\bje vois mal\b|تباين عال|لا أرى جيدا/],
+  ['data_saver', /\b(data saver|save (my )?data|low data|slow (internet|connection|network)|my data is (finishing|low))\b|\bokoa data\b|\bmtandao (ni |wa )?(polepole|mdogo)\b|\b[eé]conom(ie|iser) (de |les )?donn[eé]es\b|\bconnexion lente\b|توفير البيانات|الإنترنت بطيء/],
   ['help', /\b(help|what can you do|how does (this|it) work|msaada|nisaidie|unaweza kufanya nini|aide|aidez|que peux[- ]tu faire|مساعدة|ساعدني|nnyamba|mfasha|ubufasha)\b/],
   ['set_language', /\b(speak|talk|use|switch to|in) (english|swahili|kiswahili|luganda|french|fran[cç]ais|arabic|kinyarwanda)\b|\b(ongea|zungumza) (kiswahili|kiingereza|kifaransa|kiarabu)\b|\bparle(z)? (anglais|swahili|fran[cç]ais|arabe)\b|تحدث (بالعربية|بالإنجليزية|بالفرنسية)/],
   ['sell', /\b(sell|seller|vendor|open (a|my) (shop|store)|start (a|my) (shop|store|business)|become a seller|kuuza|nataka kuuza|muuzaji|fungua duka|vendre|vendeur|ouvrir (une|ma) boutique|أبيع|بائع|افتح متجر|kutunda|okutunda|nnyagala okutunda|gucuruza|ndashaka gucuruza)\b/],
@@ -392,6 +432,7 @@ export function parseCommand(text, { hasResults = false, onProduct = false } = {
       if (/\b(cart|kikapu|panier|السلة)\b/.test(rest)) return { intent: 'open_cart', confidence: 0.9 };
       continue; // "show me shoes" is a search, handled below.
     }
+    if (intent === 'price_alert' || intent === 'stock_alert') return { intent, index: parseOrdinal(rest), confidence: 0.9 };
     if (intent === 'add_to_cart' || intent === 'buy_now') {
       return { intent, index: parseOrdinal(rest.replace(QUANTITY_PHRASE, ' ')), quantity: parseQuantity(rest), confidence: 0.9 };
     }
@@ -537,7 +578,9 @@ const NAVIGATION = {
   compare: { href: '/compare', phrase: 'compare' },
   support: { href: '/help', phrase: 'support' },
   home: { href: '/', phrase: 'home' },
+  share_cart: { href: '/cart', phrase: 'share_cart', mode: 'share_cart' },
 };
+const EASE = { bigger_text: ['large', 'ease_large'], high_contrast: ['contrast', 'ease_contrast'], data_saver: ['saver', 'ease_saver'], normal_view: ['normal', 'ease_normal'] };
 
 const commandSchema = z.object({
   text: z.string().trim().min(1).max(500),
@@ -593,6 +636,20 @@ export async function handleCommand(request, input, { search = searchStorefront,
     case 'read_page': return { intent: parsed.intent, language, say: '', actions: [{ type: 'read_page' }], products: [] };
     case 'fill_form': return { intent: parsed.intent, language, say: '', actions: [{ type: 'fill_form' }], products: [] };
     case 'list_product': return reply('list_product', {}, { actions: [{ type: 'navigate', href: '/seller/products/new', mode: 'list_product' }] });
+    case 'bigger_text':
+    case 'high_contrast':
+    case 'data_saver':
+    case 'normal_view': {
+      const [setting, phrase] = EASE[parsed.intent];
+      return reply(phrase, {}, { actions: [{ type: 'ease', setting }], keepTemplate: true });
+    }
+    case 'price_alert':
+    case 'stock_alert': {
+      if (parsed.index == null && !context.productId && !context.resultCount) return reply('which_product', {}, { keepTemplate: true });
+      return { intent: parsed.intent, language, say: '', products: [],
+        actions: [{ type: 'alert', kind: parsed.intent === 'stock_alert' ? 'restock' : 'price_drop', index: parsed.index ?? null }],
+        templates: { alert_price: phrases.alert_price, alert_stock: phrases.alert_stock, alert_email: phrases.alert_email, which_product: phrases.which_product } };
+    }
     case 'set_language': {
       const next = ASSISTANT_LANGUAGES[parsed.language] ? parsed.language : language;
       const table = (await phrasesFor(next)).phrases;

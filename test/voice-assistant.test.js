@@ -135,3 +135,21 @@ test('checkout accepts local phone numbers for the selected market and keeps int
   assert.equal(normalizedCheckoutContact({ ...base, phone: '+254 712 345 678' }, country).phone, '+254712345678');
   assert.equal(normalizedCheckoutContact({ ...base, phone: '0772 123 456' }, country).email, 'guest@example.com');
 });
+
+test('voice asks someone else to pay, follows prices and changes the easy view', async () => {
+  for (const [text, intent] of [['ask my mum to pay for my cart', 'share_cart'], ['mlipie', 'share_cart'], ['tell me when it is cheaper', 'price_alert'],
+    ['nijulishe bei ikishuka', 'price_alert'], ['notify me when it is back in stock', 'stock_alert'], ['make the text bigger', 'bigger_text'],
+    ['maandishi makubwa', 'bigger_text'], ["I can't see well", 'high_contrast'], ['turn off high contrast', 'normal_view'], ['data saver', 'data_saver'],
+    ['connexion lente', 'data_saver'], ['pay now', 'checkout']]) assert.equal(parseCommand(text).intent, intent, text);
+  assert.deepEqual(parseCommand('tell me when the second one is back in stock', { hasResults: true }), { intent: 'stock_alert', index: 2, confidence: 0.9 });
+
+  const share = await run('ask my dad to pay');
+  assert.deepEqual(share.actions, [{ type: 'navigate', href: '/cart', mode: 'share_cart' }]);
+  const bigger = await run('bigger text');
+  assert.deepEqual(bigger.actions, [{ type: 'ease', setting: 'large' }]);
+  assert.match(bigger.say, /bigger/);
+  const alert = await run('tell me when the first one is cheaper', { resultCount: 2 });
+  assert.deepEqual(alert.actions, [{ type: 'alert', kind: 'price_drop', index: 1 }]);
+  assert.match(alert.templates.alert_price, /\{name\}/);
+  assert.equal((await run('tell me when it is cheaper')).actions.length, 0, 'with nothing on screen it asks which product');
+});

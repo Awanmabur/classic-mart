@@ -468,3 +468,8 @@
 /* v2.13.50 compact catalogue media */
 .catalog-product-image { height: 158px; }
 @media (max-width: 720px) { .catalog-product-image { height: 146px; } }
+
+/* One-tap Buy now on every catalogue card. */
+.catalog-card-actions .catalog-buy-now { grid-column: 1 / -1; order: 3; background: #172033; }
+.catalog-card-actions .catalog-buy-now:hover { background: #0b1220; }
+.catalog-card-actions .catalog-buy-now:disabled { opacity: .5; cursor: not-allowed; }

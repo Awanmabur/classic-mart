@@ -110,6 +110,7 @@
     } finally {
       initialized = true;
       readyResolve();
+      flushOfflineQueue().catch(() => {});
     }
   }
 
@@ -125,6 +126,7 @@
     if (!options.source || !flyToCart(options.source, updateBadges)) updateBadges();
     const run = addQueue.then(async () => {
       try {
+        if (navigator.onLine === false) throw new TypeError('offline');
         const payload = await request('/api/v1/cart/items', {
           method: 'POST',
           body: JSON.stringify({ productId, ...(variantId ? { variantId } : {}), quantity: units }),
@@ -134,12 +136,55 @@
       } catch (error) {
         pendingUnits -= units;
         updateBadges();
+        // On a dropped connection the add is kept on this device and sent
+        // as soon as the browser is back online.
+        if (error instanceof TypeError && !options.fromOfflineQueue && queueOffline({ productId, variantId, quantity: units, name: String(product?.name || '') })) {
+          throw new Error('You are offline. We saved it and will add it to your cart when you are back online.');
+        }
         throw error;
       }
     });
     addQueue = run.catch(() => {});
     return run;
   }
+
+  const OFFLINE_KEY = 'classic-mart:offline-cart:v1';
+  function offlineQueue() {
+    try { const rows = JSON.parse(localStorage.getItem(OFFLINE_KEY) || '[]'); return Array.isArray(rows) ? rows.slice(0, 30) : []; } catch { return []; }
+  }
+  function queueOffline(row) {
+    try {
+      const rows = offlineQueue();
+      const same = rows.find(item => item.productId === row.productId && item.variantId === row.variantId);
+      if (same) same.quantity = Math.min(99, Number(same.quantity || 0) + row.quantity);
+      else rows.push({ ...row, at: Date.now() });
+      localStorage.setItem(OFFLINE_KEY, JSON.stringify(rows.slice(-30)));
+      return true;
+    } catch { return false; }
+  }
+  let flushing = false;
+  async function flushOfflineQueue() {
+    if (flushing || navigator.onLine === false) return;
+    const rows = offlineQueue().filter(row => Date.now() - Number(row.at || 0) < 7 * 24 * 60 * 60_000);
+    if (!rows.length) { try { localStorage.removeItem(OFFLINE_KEY); } catch { /* Storage is optional. */ } return; }
+    flushing = true;
+    try { localStorage.removeItem(OFFLINE_KEY); } catch { /* Storage is optional. */ }
+    const added = [];
+    for (const row of rows) {
+      try {
+        await add({ id: row.productId, variantId: row.variantId, name: row.name }, row.quantity, { fromOfflineQueue: true });
+        added.push(row.name || 'An item');
+      } catch (error) {
+        if (error instanceof TypeError) queueOffline(row);
+      }
+    }
+    flushing = false;
+    if (added.length) {
+      window.dispatchEvent(new CustomEvent('classicmart:offlinecartsynced', { detail: { added } }));
+      window.ClassicMartFlash?.show?.(`Back online: ${added.length} saved item(s) added to your cart.`);
+    }
+  }
+  window.addEventListener('online', () => { flushOfflineQueue().catch(() => {}); });
 
   const reducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 

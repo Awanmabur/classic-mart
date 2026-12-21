@@ -64,6 +64,26 @@
 <p class="cart-coupon-status platform-flash" id="couponStatus" role="status"></p>
 </form>
 <button class="checkout-primary-button" id="goToCheckout" type="button"><span>Continue to Checkout</span><img alt="" src="/assets/icons/chevron-right.svg"/></button>
+<details class="cart-share-panel" id="cartSharePanel">
+<summary><img alt="" src="/assets/icons/whatsapp.svg"/><span><strong>Ask someone to pay</strong><small>Send this cart to a parent, partner or boss on WhatsApp</small></span></summary>
+<form class="cart-share-form" id="cartShareForm" novalidate>
+<label><span>Your name</span><input autocomplete="name" id="cartShareName" maxlength="60" placeholder="So they know who it is from" type="text"/></label>
+<label><span>Message <small>(optional)</small></span><input id="cartShareMessage" maxlength="280" placeholder="e.g. Please help me with school shoes" type="text"/></label>
+<label class="cart-share-check"><input id="cartShareDeliver" type="checkbox"/><span>Deliver to me (adds my phone and address so they don't have to type them)</span></label>
+<div class="cart-share-deliver" id="cartShareDeliverFields" hidden>
+<label><span>Phone</span><input autocomplete="tel" id="cartSharePhone" maxlength="32" type="tel"/></label>
+<label><span>City / town</span><input autocomplete="address-level2" id="cartShareCity" maxlength="120" type="text"/></label>
+<label class="wide"><span>Address or nearest landmark</span><input autocomplete="street-address" id="cartShareAddress" maxlength="240" type="text"/></label>
+</div>
+<button id="cartShareButton" type="submit">Create payment link</button>
+<p class="cart-share-status platform-flash" id="cartShareStatus" role="status"></p>
+<div class="cart-share-result" id="cartShareResult" hidden>
+<input aria-label="Payment link" id="cartShareLink" readonly type="url"/>
+<div><a class="cart-share-whatsapp" id="cartShareWhatsapp" href="https://wa.me/" rel="noopener noreferrer" target="_blank"><img alt="" src="/assets/icons/whatsapp.svg"/>Send on WhatsApp</a><button id="cartShareCopy" type="button">Copy link</button><button id="cartShareNative" hidden type="button">Share…</button></div>
+<small>Anyone with this link can see the items and pay. It expires in 7 days.</small>
+</div>
+</form>
+</details>
 <a class="checkout-secondary-link" href="/#trending"><img alt="" src="/assets/icons/chevron-left.svg"/>Continue shopping</a>
 <div class="cart-security">
 <div><span><img alt="" src="/assets/icons/lock.svg"/></span><div><strong>Secure checkout</strong><small>Protected payment and buyer support.</small></div></div>
@@ -86,11 +106,13 @@
 <div class="checkout-panel-head"><span>Step 2 of 3</span><div><h2 id="checkoutStepTitle">Contact &amp; delivery</h2><p>Tell us where the order should go and how to contact you.</p></div></div>
 <div class="checkout-fields-grid">
 <p class="checkout-guest-note full" id="checkoutGuestNote" hidden><strong>No account needed.</strong> Buy as a guest. We send your receipt and tracking code to your email. <a href="/login?next=%2Fcheckout">Sign in</a> if you already have an account.</p>
+<p class="checkout-guest-note checkout-shared-note full" id="checkoutSharedNote" hidden></p>
 <label class="checkout-field full" id="savedAddressField" hidden><span>Saved delivery address</span><select id="checkoutSavedAddress"><option value="">Enter a new address</option></select></label>
 <label class="checkout-field full"><span>Full name</span><input autocomplete="name" id="checkoutName" name="name" placeholder="Your full name" required="" type="text"/></label>
 <label class="checkout-field"><span>Email address</span><input autocomplete="email" id="checkoutEmail" name="email" placeholder="you@example.com" required="" type="email"/></label>
 <label class="checkout-field"><span>Phone number</span><input autocomplete="tel" id="checkoutPhone" name="phone" placeholder="e.g. +256 700 000 000" required="" type="tel"/></label>
-<label class="checkout-field full"><span>Street address</span><input autocomplete="street-address" id="checkoutAddress" name="address" placeholder="Building, street and area" required="" type="text"/></label>
+<label class="checkout-field full"><span>Street address</span><input autocomplete="street-address" id="checkoutAddress" name="address" placeholder="Building, street or area. No street name? Use the landmark box" required="" type="text"/></label>
+<div class="checkout-field full checkout-landmark-row"><label><span>Nearest landmark <small>(helps the rider find you)</small></span><input id="checkoutLandmark" maxlength="120" name="landmark" placeholder="e.g. opposite Shell petrol station, blue gate" type="text"/></label><button class="checkout-locate-button" id="checkoutLocate" type="button"><img alt="" src="/assets/icons/location-dot.svg"/><span>Share my location</span></button><small class="checkout-locate-status" id="checkoutLocationStatus" role="status"></small></div>
 <label class="checkout-field"><span>City / town</span><input autocomplete="address-level2" id="checkoutCity" name="city" placeholder="Kampala" required="" type="text"/></label>
 <label class="checkout-field"><span>Country</span><select id="checkoutCountry" name="country" required><option value="<%=country?.name||'Uganda'%>"><%=country?.name||'Uganda'%></option></select></label>
 <label class="checkout-field full"><span>Delivery note <small>(optional)</small></span><textarea id="checkoutNote" name="note" placeholder="Landmark, preferred delivery time or special instructions" rows="3"></textarea></label>

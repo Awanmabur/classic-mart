@@ -7,6 +7,14 @@
 - Voice checkout fills the form, reads back the total and places the order only after a spoken yes.
 - Voice seller signup fills name, email and phone and always asks the seller to type the password; sellers can describe a product in one sentence to draft a listing.
 - Common commands are understood without an AI provider. When one is configured, it handles other languages and phrasing within the existing AI budget and quota, and may only choose from a fixed list of intents; all links come from the server.
+- Buy now on every product card (home, catalogue and search): one tap adds the item and opens checkout.
+- "Ask someone to pay": the cart makes a 7-day link (only its keyed hash is stored) to send on WhatsApp or any app. The payer opens it with no account, sees the items, taps Pay and gets checkout prefilled with the requester's delivery details if they chose to share them. The public page never shows the phone or address.
+- Orders on the tracking page can be saved to WhatsApp or raised with support on WhatsApp in one tap.
+- Smart address: a nearest-landmark box, "Share my location" (a map pin with its accuracy for the rider), and a landmark alone is enough when there is no street name. The landmark and pin travel in the order's delivery note. The Permissions-Policy now allows geolocation for this origin only.
+- Guests can follow a product's price or restock by email. The address is stored encrypted, every email has a stop link, one email per alert, and alerts expire after 90 days. Signed-in customers keep their account alerts. The voice assistant sets alerts too.
+- Easy view (the Aa button): bigger text, high contrast, read aloud on tap and data saver, kept on this device. Data saver switches on by itself on 2G or Save-Data connections. Voice commands such as "bigger text" and "high contrast" work in every assistant language.
+- Weak connections: an offline banner, cart adds made offline are kept and sent when the connection returns, and signed-out pages already opened (home, catalogue, categories, products) open offline from a separate page cache.
+- The assistant's send button is no longer a submit button, so pages keep a single `button[type="submit"]`.
 
 ## v2.13.64
 

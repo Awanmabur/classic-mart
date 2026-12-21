@@ -54,6 +54,14 @@
     const rows = (order.documents || []).map(doc => `<a class="text-button" href="${escapeHtml(doc.href)}">${escapeHtml(String(doc.type).replaceAll('_', ' '))} · ${escapeHtml(doc.number)}</a>`).join('');
     return rows ? `<div class="tracking-detail-block"><h3>Financial documents</h3>${rows}</div>` : `<a class="text-button" href="/orders/${encodeURIComponent(order.id)}/receipt">View receipt</a>`;
   }
+  // Keep the order on WhatsApp and reach support there: most shoppers already
+  // live in WhatsApp, so the tracking link is one tap away later.
+  function whatsappActions(order) {
+    const trackUrl = new URL(`/track-order?order=${encodeURIComponent(order.id)}`, location.origin).href;
+    const keep = `My Classic Mart order ${order.id}. Track it here: ${trackUrl}`;
+    const help = `Hello Classic Mart, I need help with order ${order.id}.`;
+    return `<div class="tracking-detail-block tracking-whatsapp"><h3>Updates on WhatsApp</h3><a class="text-button" href="https://wa.me/?text=${encodeURIComponent(keep)}" target="_blank" rel="noopener noreferrer">Save this order to WhatsApp</a><a class="text-button" href="https://wa.me/256781977217?text=${encodeURIComponent(help)}" target="_blank" rel="noopener noreferrer">Ask about it on WhatsApp</a></div>`;
+  }
   function verificationCard(orderId, purpose, destination = '') {
     const action = purpose === 'mutate' ? 'sensitive order actions' : 'tracking access';
     if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>Verify ${escapeHtml(orderId)}</h2><p>Enter the six-digit code sent to ${escapeHtml(destination || 'the order email address')} for ${escapeHtml(action)}.</p><form data-order-code-form><label>Verification code<input inputmode="numeric" autocomplete="one-time-code" maxlength="6" minlength="6" pattern="[0-9]{6}" data-order-code required></label><input type="hidden" data-order-purpose value="${escapeHtml(purpose)}"><button class="text-button" type="submit">Verify code</button></form></div>`;
@@ -98,7 +106,7 @@
       }
       const order = payload.order;
       const stateLabel = order.displayStatus || String(order.status).replaceAll('_', ' ');
-      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
+      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${whatsappActions(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
       if (status) status.textContent = order.canMutate ? 'Order found. Sensitive actions are verified.' : 'Order found. Tracking access is read-only.';
     } catch (error) {
       if (status) status.textContent = error.message;

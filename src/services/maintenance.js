@@ -20,6 +20,7 @@ import { expirePlatformGrants } from './platform-grants.js';
 import { queueWeeklyFinanceReports } from './finance-weekly-reports.js';
 import { queueWeeklySupportReports } from './support-weekly-reports.js';
 import { optionalNotificationRecipient } from './customer-notification-policy.js';
+import { evaluateGuestProductAlerts } from './guest-alerts.js';
 
 let lastInvariantScanAt=0;
 
@@ -89,6 +90,7 @@ export async function evaluateProductAlerts({ limit = 250 } = {}) {
 export async function runMaintenanceCycle() {
   await releaseExpiredReservations();
   const alerts = await evaluateProductAlerts();
+  const guestAlerts = await evaluateGuestProductAlerts();
   const stage9 = await stage9Maintenance();
   const pricing = await applyDuePriceSchedules();
   const recurringProcurement = await processBusinessRecurrence();
@@ -109,5 +111,5 @@ export async function runMaintenanceCycle() {
   const securityRetentionResult = await securityRetention();
   let invariants=null;
   if(Date.now()-lastInvariantScanAt>=5*60_000){invariants=await scanBusinessInvariants();lastInvariantScanAt=Date.now();}
-  return { alerts, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, siem, securityRetention: securityRetentionResult, invariants };
+  return { alerts, guestAlerts, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, siem, securityRetention: securityRetentionResult, invariants };
 }

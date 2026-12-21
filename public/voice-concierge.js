@@ -576,7 +576,30 @@
     if (mode === 'seller_signup' && location.pathname === '/onboarding') { const form = mainForm(); return form ? formFlow(form) : null; }
     if (mode === 'list_product' && location.pathname.startsWith('/seller/products')) return listProductFlow();
     if (mode === 'order_placed' && /^\/(track-order|payments)/.test(location.pathname)) { remember({ mode: '' }); return say(t('order_placed'), { listenAfter: false }); }
+    if (mode === 'share_cart' && location.pathname === '/cart') { remember({ mode: '' }); return shareCartFlow(); }
     return null;
+  }
+
+  // "Ask my mum to pay": open the payment-link form on the cart and fill the name.
+  function shareCartFlow() {
+    const details = $('#cartSharePanel');
+    if (!details) return null;
+    details.open = true;
+    details.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const name = $('#cartShareName');
+    flow = {
+      answer: async text => {
+        flow = null;
+        if (name && !name.value) setField(name, text.slice(0, 60));
+        $('#cartShareForm')?.requestSubmit();
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        const status = $('#cartShareStatus')?.textContent?.trim();
+        return say(status || t('form_done'), { listenAfter: false });
+      },
+    };
+    if (name && !name.value) { minimize(); return say(t('ask_name')); }
+    flow = null;
+    return say(t('share_cart'), { listenAfter: false });
   }
 
   // ---------- Commands ----------
@@ -615,6 +638,18 @@
           return say(product.name ? fill(templates.added, { name: product.name }) : templates.added_generic);
         }
         case 'read_page': return say(readPage() || t('not_understood'));
+        case 'ease': window.ClassicMartEase?.set(action.setting, true); return say(response.say);
+        case 'alert': {
+          const product = resolveProduct(action.index);
+          if (!product) return say(templates.which_product || t('which_product'));
+          if (!window.ClassicMartAlerts) return say(t('not_understood'));
+          const email = window.ClassicMartAlerts.rememberedEmail();
+          if (!email && !document.querySelector('[data-storefront-authenticated="true"]')) await say(templates.alert_email, { listenAfter: false });
+          const message = await window.ClassicMartAlerts.follow(product.id, action.kind, { name: product.name, email });
+          if (!message) return;
+          if (/^Saved\./.test(message)) return say(fill(action.kind === 'restock' ? templates.alert_stock : templates.alert_price, { name: product.name || '' }));
+          return say(message);
+        }
         case 'fill_form': { const form = mainForm(); if (form) return formFlow(form); return say(t('not_understood')); }
         case 'scroll': window.scrollBy({ top: (action.direction === 'up' ? -0.8 : 0.8) * window.innerHeight, behavior: 'smooth' }); if (conversation) listen(); return;
         case 'back': await say(response.say, { listenAfter: false }); history.back(); return;
@@ -729,7 +764,7 @@
 
   renderStaticText();
   // A guided task continues on the next page: checkout, seller signup or listing.
-  if (memory.mode && memory.modeStarted && Date.now() - memory.modeStarted < MODE_TTL_MS && ['checkout', 'seller_signup', 'list_product', 'order_placed'].includes(memory.mode)) {
+  if (memory.mode && memory.modeStarted && Date.now() - memory.modeStarted < MODE_TTL_MS && ['checkout', 'seller_signup', 'list_product', 'order_placed', 'share_cart'].includes(memory.mode)) {
     openPanel();
     conversation = Boolean(memory.conversation);
     startSession().then(() => {

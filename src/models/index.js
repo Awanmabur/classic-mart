@@ -149,3 +149,5 @@ export { FinanceDigest } from './FinanceDigest.js';
 export { SupportDigest } from './SupportDigest.js';
 
 export { CustomerReward } from './CustomerReward.js';
+export { SharedCart } from './SharedCart.js';
+export { GuestProductAlert } from './GuestProductAlert.js';

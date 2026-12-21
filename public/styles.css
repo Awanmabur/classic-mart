@@ -3996,3 +3996,8 @@ body { font-size: 15px; line-height: 1.55; }
 @media (prefers-reduced-motion: reduce) {
   .product-preview-skeleton { animation: none; }
 }
+
+/* One-tap Buy now on every product card. */
+.add-cart.buy-now-card, .compact-add.buy-now-card { margin-top: 6px; border-color: #172033; background: #172033; color: #fff; }
+.add-cart.buy-now-card:hover, .compact-add.buy-now-card:hover { border-color: var(--orange); background: var(--orange); color: #fff; }
+.product-card:hover .add-cart.buy-now-card { opacity: 1; transform: none; }

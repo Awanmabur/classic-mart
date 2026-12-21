@@ -234,6 +234,55 @@ test('HTTP checkout preserves reviewed identity, real reward funding and recover
       await cancelOrder({ ...buyerRequest, user: null, session: { cartKey: confirmed.sessionKey } }, codOrder.id, 'Close the guest regression order');
       assert.equal(await InventoryReservation.countDocuments({ status: 'active' }), 0);
     });
+    await t.test('a shopper asks someone else to pay with a cart link, and a guest follows a price by email', async () => {
+      const asker = request.agent(app), payer = request.agent(app), empty = request.agent(app);
+      const agentPost = async (agent, path, body) => {
+        const token = (await agent.get('/api/v1/cart').expect(200)).body.csrfToken;
+        return agent.post(path).set('Accept', 'application/json').set('x-csrf-token', token).send(body);
+      };
+      assert.equal((await agentPost(empty, '/api/v1/cart/share', {}).then(r => r)).status, 409);
+      await agentPost(asker, '/api/v1/cart/items', { productId: product.publicId, variantId: second.publicId, quantity: 2 }).then(r => assert.equal(r.status, 200));
+      const shared = (await agentPost(asker, '/api/v1/cart/share', { requesterName: 'Amina', message: 'Please help',
+        deliverTo: { fullName: 'Amina', phone: '0772123456', city: 'Kampala', address: 'Near Shell Kira', note: '' } })).body.shared;
+      assert.match(shared.path, /^\/cart\/shared\/[A-Za-z0-9_-]{24,64}$/);
+      const row = await models.SharedCart.findOne({ publicId: shared.id }).lean();
+      assert.notEqual(row.tokenHash, shared.path.split('/').pop(), 'only a hash of the link token is stored');
+      assert.equal(row.deliverTo.phone, '+256772123456');
+      const page = await payer.get(shared.path).expect(200);
+      assert.match(page.text, /Amina asked you to pay for this cart/);
+      assert.doesNotMatch(page.text, /772123456/, 'the public page does not show the phone number');
+      await payer.get('/cart/shared/not_a_real_token_at_all_1234').expect(404);
+      const claimed = (await agentPost(payer, `/api/v1/cart/shared/${shared.path.split('/').pop()}/claim`, {})).body.claimed;
+      assert.deepEqual(claimed.added, [product.title]);
+      assert.equal(claimed.deliverTo.address, 'Near Shell Kira');
+      const payerCart = (await payer.get('/api/v1/cart').expect(200)).body.cart;
+      assert.equal(payerCart.items[0].variantId, second.publicId);
+      assert.equal(payerCart.items[0].quantity, 2);
+      assert.equal((await asker.get('/api/v1/cart').expect(200)).body.cart.items[0].quantity, 2, 'the sharer keeps their own cart');
+      assert.equal((await models.SharedCart.findById(row._id).lean()).claimCount, 1);
+
+      const watcher = request.agent(app), email = id('watcher') + '@Example.com';
+      const created = await agentPost(watcher, `/api/v1/storefront/guest-alerts/${product.publicId}`, { email, type: 'price_drop' });
+      assert.equal(created.status, 201);
+      assert.equal((await agentPost(watcher, `/api/v1/storefront/guest-alerts/${product.publicId}`, { email, type: 'restock' })).status, 409);
+      const alert = await models.GuestProductAlert.findOne({ publicId: created.body.alert.id }).lean();
+      assert.doesNotMatch(alert.emailCiphertext, /example/i, 'the email is stored encrypted');
+      assert.equal(alert.lastKnownPriceMinor, 5000);
+      const { evaluateGuestProductAlerts } = await import('../src/services/guest-alerts.js');
+      assert.equal((await evaluateGuestProductAlerts()).triggered, 0);
+      await ProductVariant.updateMany({ productId: product._id }, { $inc: { priceMinor: -500 } });
+      try {
+        assert.equal((await evaluateGuestProductAlerts()).triggered, 1);
+        const event = await models.OutboxEvent.findOne({ type: 'guest.product_alert', aggregatePublicId: alert.publicId }).lean();
+        assert.equal(event.payload.email, email.toLowerCase());
+        assert.match(event.payload.body, /now UGX\s?4,500/);
+        assert.match(event.payload.body, /\/alerts\/stop\//);
+        assert.equal((await models.GuestProductAlert.findById(alert._id).lean()).status, 'triggered');
+        assert.equal((await evaluateGuestProductAlerts()).triggered, 0, 'one email per alert');
+      } finally { await ProductVariant.updateMany({ productId: product._id }, { $inc: { priceMinor: 500 } }); }
+      await watcher.get('/alerts/stop/not_a_real_token_at_all_1234').expect(303);
+      for (const agent of [asker, payer]) { const token = (await agent.get('/api/v1/cart').expect(200)).body.csrfToken; await agent.delete('/api/v1/cart').set('x-csrf-token', token).expect(200); }
+    });
     await t.test('changing only the selected SKU at the same price invalidates review without reserving stock', async () => {
       await cartWith(); const body = await reviewed();
       await cartWith(second);

@@ -231,6 +231,7 @@
       city: String(data.get('city') || '').trim(),
       country: String(data.get('country') || '').trim(),
       note: String(data.get('note') || '').trim(),
+      landmark: String(data.get('landmark') || '').trim(),
       delivery: selectedDelivery(),
       payment: selectedPayment(),
       pickupPointId: $('#checkoutPickupPoint')?.value || '',
@@ -239,6 +240,10 @@
 
   function validateCheckout() {
     const form = $('#checkoutDetailsForm');
+    // Many delivery places have no street name: a landmark is enough.
+    const address = $('#checkoutAddress');
+    const landmark = $('#checkoutLandmark')?.value.trim() || '';
+    if (address && !address.value.trim() && landmark.length >= 2) address.value = `Near ${landmark}`.slice(0, 240);
     const requiredBase = ['#checkoutName', '#checkoutEmail', '#checkoutPhone', '#checkoutAddress', '#checkoutCity', '#checkoutCountry'];
     const firstInvalid = requiredBase.map(selector => $(selector)).find(input => input && !input.checkValidity());
     if (firstInvalid) {
@@ -321,7 +326,7 @@
   // Guests may opt in to keeping their contact details on this device only.
   // Nothing is stored unless they tick the box, and unticking erases it.
   const rememberKey = 'classic-mart:guest-checkout:v1';
-  const rememberedFields = [['Name', 'name'], ['Email', 'email'], ['Phone', 'phone'], ['Address', 'address'], ['City', 'city'], ['Note', 'note']];
+  const rememberedFields = [['Name', 'name'], ['Email', 'email'], ['Phone', 'phone'], ['Address', 'address'], ['City', 'city'], ['Landmark', 'landmark'], ['Note', 'note']];
   let guestCheckout = false;
   function readRemembered() {
     try { const value = JSON.parse(localStorage.getItem(rememberKey) || 'null'); return value && typeof value === 'object' ? value : null; } catch { return null; }
@@ -344,8 +349,68 @@
     } catch { /* Storage is optional. */ }
   }
 
+  // The landmark and an optional map pin travel in the delivery note, which
+  // riders and sellers already see on the order.
+  let pinnedLocation = null;
+  function deliveryNote(data) {
+    const parts = [];
+    if (data.landmark) parts.push(`Landmark: ${data.landmark}`);
+    if (pinnedLocation) parts.push(`Map pin: https://maps.google.com/?q=${pinnedLocation.lat},${pinnedLocation.lng} (±${pinnedLocation.accuracy} m)`);
+    const prefix = parts.join(' · ');
+    if (!prefix) return data.note;
+    return (data.note ? `${prefix} · ${data.note}` : prefix).slice(0, 500);
+  }
   function contactData(data = checkoutData()) {
-    return { fullName: data.name, email: data.email, phone: data.phone, address: data.address, city: data.city, country: data.country, note: data.note };
+    return { fullName: data.name, email: data.email, phone: data.phone, address: data.address, city: data.city, country: data.country, note: deliveryNote(data) };
+  }
+
+  $('#checkoutLocate')?.addEventListener('click', () => {
+    const status = $('#checkoutLocationStatus');
+    const button = $('#checkoutLocate');
+    if (pinnedLocation) {
+      pinnedLocation = null;
+      button.querySelector('span').textContent = 'Share my location';
+      if (status) status.textContent = 'Location removed.';
+      return;
+    }
+    if (!navigator.geolocation) { if (status) status.textContent = 'This browser cannot share a location. Type a landmark instead.'; return; }
+    if (status) status.textContent = 'Finding you…';
+    button.disabled = true;
+    navigator.geolocation.getCurrentPosition(position => {
+      button.disabled = false;
+      const round = value => Math.round(value * 100000) / 100000;
+      pinnedLocation = { lat: round(position.coords.latitude), lng: round(position.coords.longitude), accuracy: Math.max(1, Math.round(position.coords.accuracy || 0)) };
+      button.querySelector('span').textContent = 'Remove location';
+      if (status) status.textContent = `Location pinned (within about ${pinnedLocation.accuracy} m). The rider gets a map link.`;
+    }, error => {
+      button.disabled = false;
+      if (status) status.textContent = error?.code === 1 ? 'Location permission was declined. Type a landmark instead.' : 'Your location could not be found. Type a landmark instead.';
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  });
+
+  // A cart someone asked this shopper to pay for: deliver to that person.
+  const prefillKey = 'classic-mart:checkout-prefill:v1';
+  function sharedPrefill() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(prefillKey) || 'null');
+      return value && value.source === 'shared-cart' && Date.now() - Number(value.at || 0) < 6 * 60 * 60_000 ? value : null;
+    } catch { return null; }
+  }
+  function applySharedPrefill() {
+    const prefill = sharedPrefill();
+    const note = $('#checkoutSharedNote');
+    if (!prefill) { if (note) note.hidden = true; return; }
+    const to = prefill.deliverTo || {};
+    for (const [field, key] of [['Name', 'fullName'], ['Phone', 'phone'], ['Address', 'address'], ['City', 'city'], ['Note', 'note']]) {
+      const input = $('#checkout' + field);
+      if (input && to[key]) input.value = String(to[key]).slice(0, 500);
+    }
+    if (note) {
+      const who = prefill.requesterName || 'your friend';
+      const skipped = (prefill.skipped || []).length;
+      note.textContent = `You are paying for ${who}'s cart.${to.fullName ? ` It will be delivered to ${to.fullName}.` : ' Enter the delivery details they gave you.'} Use your own email so the receipt comes to you.${skipped ? ` ${skipped} item(s) could not be added because they sold out.` : ''}`;
+      note.hidden = false;
+    }
   }
 
   function addressSource() {
@@ -370,7 +435,8 @@
     guestCheckout = Boolean(data.guest);
     if ($('#checkoutGuestNote')) $('#checkoutGuestNote').hidden = !guestCheckout;
     if ($('#checkoutRememberField')) $('#checkoutRememberField').hidden = !guestCheckout;
-    if (guestCheckout) prefillCheckout();
+    if (guestCheckout && !sharedPrefill()) prefillCheckout();
+    applySharedPrefill();
     for (const [field, key] of [['Name', 'fullName'], ['Email', 'email'], ['Phone', 'phone']]) {
       const input = $('#checkout' + field);
       if (input && !input.value) input.value = data.contact?.[key] || '';
@@ -379,7 +445,7 @@
     select.innerHTML = '<option value="">Enter a new address</option>' + savedAddresses.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)} — ${escapeHtml(row.city)}</option>`).join('');
     $('#savedAddressField').hidden = !savedAddresses.length;
     const address = savedAddresses.find(row => row.isDefault);
-    if (address) { select.value = address.id; fillSavedAddress(address); }
+    if (address && !sharedPrefill()) { select.value = address.id; fillSavedAddress(address); }
     const rewards = data.rewards || [];
     $('#checkoutReward').innerHTML = '<option value="">Save rewards for later</option>' + rewards.map(row => `<option value="${escapeHtml(row.publicId)}">${escapeHtml(row.label)}</option>`).join('');
     $('#checkoutRewardField').hidden = !rewards.length;
@@ -630,7 +696,8 @@
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error?.message || 'Order could not be created.');
-      rememberCheckout(data);
+      if (!sharedPrefill()) rememberCheckout(data);
+      try { sessionStorage.removeItem(prefillKey); } catch { /* Storage is optional. */ }
       // The order transaction consumes only its reviewed cart. A second DELETE
       // here could erase products added in another tab after that commit.
       await window.ClassicMartCart?.refresh?.().catch(() => {});
@@ -654,6 +721,61 @@
       error.textContent = orderError.message || 'Order could not be created.';
       button.disabled = false;
     }
+  });
+
+  // "Ask someone to pay": turn this cart into a link for WhatsApp or SMS.
+  $('#cartShareDeliver')?.addEventListener('change', event => {
+    const fields = $('#cartShareDeliverFields');
+    if (!fields) return;
+    fields.hidden = !event.target.checked;
+    const saved = readRemembered() || {};
+    for (const [id, key] of [['#cartSharePhone', 'phone'], ['#cartShareCity', 'city'], ['#cartShareAddress', 'address']]) {
+      const input = $(id);
+      if (input && !input.value && typeof saved[key] === 'string') input.value = saved[key].slice(0, 240);
+    }
+    if (!$('#cartShareName').value && typeof saved.name === 'string') $('#cartShareName').value = saved.name.slice(0, 60);
+  });
+  $('#cartShareForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const status = $('#cartShareStatus');
+    const button = $('#cartShareButton');
+    if (!entries().length) { status.textContent = 'Add something to your cart first.'; return; }
+    const name = $('#cartShareName').value.trim();
+    const deliver = $('#cartShareDeliver').checked;
+    const body = {
+      requesterName: name,
+      message: $('#cartShareMessage').value.trim(),
+      deliverTo: deliver ? { fullName: name, phone: $('#cartSharePhone').value.trim(), city: $('#cartShareCity').value.trim(), address: $('#cartShareAddress').value.trim(), note: '' } : null,
+    };
+    button.disabled = true;
+    status.textContent = 'Creating your link…';
+    try {
+      const response = await fetch('/api/v1/cart/share', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': window.ClassicMartCart?.getCsrfToken?.() || csrfToken },
+        body: JSON.stringify(body),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error?.message || 'The link could not be created.');
+      const url = new URL(payload.shared.path, location.origin).href;
+      const text = `${name ? `${name} here. ` : ''}${body.message ? `${body.message} ` : ''}Could you pay for my Classic Mart cart? ${url}`;
+      $('#cartShareLink').value = url;
+      $('#cartShareWhatsapp').href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      const native = $('#cartShareNative');
+      if (native) {
+        native.hidden = !navigator.share;
+        native.onclick = () => navigator.share({ title: 'Please pay for my cart', text, url }).catch(() => {});
+      }
+      $('#cartShareResult').hidden = false;
+      status.textContent = 'Link ready. Send it to the person who will pay.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally { button.disabled = false; }
+  });
+  $('#cartShareCopy')?.addEventListener('click', async () => {
+    const input = $('#cartShareLink');
+    try { await navigator.clipboard.writeText(input.value); $('#cartShareStatus').textContent = 'Link copied.'; }
+    catch { input.select(); $('#cartShareStatus').textContent = 'Select the link and copy it.'; }
   });
 
   $('#checkoutRemember')?.addEventListener('change', event => {
