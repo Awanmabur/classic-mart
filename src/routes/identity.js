@@ -32,6 +32,7 @@ import {
 } from '../validation/identity.js';
 import { requireAuth } from '../middleware/auth.js';
 import { setFlash } from '../middleware/view.js';
+import { parseCookies } from '../middleware/request.js';
 import { getCountries } from '../services/country.js';
 import { saveShoppingCountry, shoppingCountryReturn } from '../services/shopping-country.js';
 import { acceptReferralCode } from '../services/stage9.js';
@@ -328,7 +329,7 @@ router.get('/signup', (request, response) => {
   }
   if (request.user) return response.redirect(loginDestination(request.user));
   assertPublicRegistrationOpen(publicAccountType(request.query.role), { production: env.isProduction, configured: env.auth.publicRegistrationTypes.join(',') });
-  return response.render('signup', { pageError: null, values: { accountType: publicAccountType(request.query.role), referralCode: String(request.query.ref || '').trim().slice(0,24) } });
+  return response.render('signup', { pageError: null, values: { accountType: publicAccountType(request.query.role), referralCode: String(request.query.ref || parseCookies(request.headers.cookie).cm_ref || '').trim().slice(0,24) } });
 });
 
 router.post(
@@ -347,6 +348,7 @@ router.post(
         try { await acceptReferralCode(input.referralCode, user); }
         catch (referralError) { await writeAudit(request, 'growth.referral_rejected', { actor: user, targetType: 'referral', result: 'failure', metadata: { code: referralError.code || 'REFERRAL_INVALID' } }); }
       }
+      response.clearCookie('cm_ref', { path: '/' });
       await establishSession(request, user, false);
       if (env.auth.simpleLogin) {
         setFlash(request, 'success', 'Your account was created. You are signed in.');

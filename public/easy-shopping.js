@@ -232,6 +232,13 @@
   const start = () => {
     buildPanel();
     backToTop();
+    // Arrived from a friend's invite link.
+    const params = new URLSearchParams(location.search);
+    if (params.get('invited') === '1') {
+      params.delete('invited');
+      history.replaceState(history.state, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+      setTimeout(() => window.ClassicMartFlash?.show('A friend invited you to Classic Mart. Buy without an account, or join free and you both get points after your first order.'), 600);
+    }
     suggestDataSaver();
     if (navigator.onLine === false) connectionBanner(false);
   };

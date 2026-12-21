@@ -153,3 +153,20 @@ test('voice asks someone else to pay, follows prices and changes the easy view',
   assert.match(alert.templates.alert_price, /\{name\}/);
   assert.equal((await run('tell me when it is cheaper')).actions.length, 0, 'with nothing on screen it asks which product');
 });
+
+test('sellers ask for their shop coach by voice, and anyone can ask to invite a friend', async () => {
+  for (const [text, intent] of [['how is my shop doing', 'seller_summary'], ['my sales today', 'seller_summary'], ['mauzo yangu', 'seller_summary'],
+    ['mes ventes', 'seller_summary'], ['give me tips', 'seller_tips'], ['how can I sell more', 'seller_tips'], ['what should I restock', 'seller_tips'],
+    ['is my price ok', 'seller_tips'], ['invite a friend', 'invite_friend'], ['alika rafiki', 'invite_friend'], ['I want to sell', 'sell']]) {
+    assert.equal(parseCommand(text).intent, intent, text);
+  }
+  const seller = await run('how is my shop doing', { seller: true });
+  assert.deepEqual(seller.actions, [{ type: 'coach', focus: 'summary' }]);
+  assert.match(seller.templates.coach_summary, /\{prepare\}/);
+  assert.deepEqual((await run('give me tips', { seller: true })).actions, [{ type: 'coach', focus: 'tips' }]);
+  const shopper = await run('how is my shop doing');
+  assert.equal(shopper.actions.length, 0);
+  assert.match(shopper.say, /for sellers/);
+  assert.deepEqual((await run('invite a friend')).actions, [{ type: 'navigate', href: '/signup' }]);
+  assert.deepEqual((await run('invite a friend', { signedIn: true })).actions, [{ type: 'navigate', href: '/account/rewards' }]);
+});

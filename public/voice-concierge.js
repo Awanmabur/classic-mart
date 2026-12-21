@@ -652,6 +652,7 @@
           if (/^Saved\./.test(message)) return say(fill(action.kind === 'restock' ? templates.alert_stock : templates.alert_price, { name: product.name || '' }));
           return say(message);
         }
+        case 'coach': return shopCoach(action.focus, templates);
         case 'fill_form': { const form = mainForm(); if (form) return formFlow(form); return say(t('not_understood')); }
         case 'scroll': window.scrollBy({ top: (action.direction === 'up' ? -0.8 : 0.8) * window.innerHeight, behavior: 'smooth' }); if (conversation) listen(); return;
         case 'back': await say(response.say, { listenAfter: false }); history.back(); return;
@@ -661,6 +662,42 @@
       }
     }
     return say(response.say);
+  }
+
+  // ---------- Shop coach for sellers ----------
+  function tipsList(tips) {
+    const list = document.createElement('ol');
+    list.className = 'cm-assistant-tips';
+    for (const tip of tips) {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = tip.href && tip.href.startsWith('/') ? tip.href : '/seller/overview';
+      link.textContent = tip.text;
+      item.append(link);
+      list.append(item);
+    }
+    log.append(list);
+    log.scrollTop = log.scrollHeight;
+  }
+  async function shopCoach(focus = 'summary', templates = {}) {
+    const fill = (template, values) => String(template || '').replace(/\{([a-z]+)\}/g, (_, key) => String(values[key] ?? ''));
+    let coach;
+    try {
+      const response = await fetch('/api/v1/seller/coach', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      coach = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(coach.error?.message || 'The shop coach is not available right now.');
+    } catch (error) { return say(error.message); }
+    const { summary = {}, tips = [] } = coach;
+    const summaryText = fill(templates.coach_summary || 'Here is your shop today: {prepare} orders to prepare, {low} items running low, {live} products live.',
+      { prepare: summary.prepare || 0, low: summary.lowStock || 0, live: summary.live || 0 });
+    if (!tips.length) return say(focus === 'tips' ? (templates.coach_good || 'Your shop looks good.') : `${summaryText} ${templates.coach_good || ''}`.trim());
+    const shown = focus === 'tips' ? tips.slice(0, 5) : tips.slice(0, 3);
+    // Tips are spoken one after another, then stay on screen as links.
+    await say(`${focus === 'tips' ? '' : summaryText + ' '}${templates.coach_tips || 'Here is what I would do next:'}`, { listenAfter: false });
+    tipsList(shown);
+    // Tips are written in English; they are read aloud only when Classic speaks English.
+    if (language === 'en') await speak(shown.map((tip, index) => `${index + 1}. ${tip.text}`).join(' '));
+    if (conversation) listen();
   }
 
   async function handle(text) {
@@ -787,6 +824,111 @@
       document.addEventListener('pointerdown', skip, true);
       document.addEventListener('keydown', event => { if (event.key !== 'Tab') skip(event); }, true);
       setTimeout(() => { if (panel.hidden && !memory.welcomeSkipped) welcome.hidden = false; }, 900);
+    }
+  }
+
+  // ---------- A helping hand for anyone who seems stuck ----------
+  // Signs of being stuck: a form that keeps refusing to submit, repeated error
+  // messages, a long pause at checkout with items in the cart, or a search that
+  // finds nothing. Classic offers help once per page and never interrupts a
+  // conversation already under way. "No thanks" quiets it for the visit.
+  const NUDGE_TEXT = {
+    en: { form: 'Having trouble with this form? I can fill it in with you.', errors: 'Something is not working? Tell me what you need and I will help.',
+      idle: 'Need a hand finishing your order? I can walk you through it, no account needed.', empty: 'Nothing found? Tell me what you need, in any language, and I will search for you.',
+      coach: 'Shop coach: orders to prepare: {prepare}. Items low on stock: {low}. Want my tips for today?', yes: 'Yes, help me', no: 'No thanks', ready: 'I am here. What do you need?' },
+    sw: { form: 'Fomu hii inakusumbua? Naweza kuijaza pamoja nawe.', errors: 'Kuna kitu hakifanyi kazi? Niambie unachohitaji nami nitakusaidia.',
+      idle: 'Unahitaji msaada kumaliza oda yako? Nitakuongoza, huhitaji akaunti.', empty: 'Hakuna kilichopatikana? Niambie unachohitaji kwa lugha yoyote nami nitatafuta.',
+      coach: 'Mshauri wa duka: oda {prepare} za kuandaa, bidhaa {low} zinakaribia kuisha. Unataka ushauri wa leo?', yes: 'Ndiyo, nisaidie', no: 'Hapana, asante', ready: 'Niko hapa. Unahitaji nini?' },
+    fr: { form: 'Un souci avec ce formulaire ? Je peux le remplir avec vous.', errors: 'Quelque chose ne marche pas ? Dites-moi ce qu\u2019il vous faut et je vous aide.',
+      idle: 'Besoin d\u2019aide pour finir votre commande ? Je vous guide, sans compte.', empty: 'Rien trouvé ? Dites-moi ce qu\u2019il vous faut, dans votre langue, et je cherche pour vous.',
+      coach: 'Coach boutique : {prepare} commandes à préparer, {low} articles presque épuisés. Voulez-vous mes conseils du jour ?', yes: 'Oui, aidez-moi', no: 'Non merci', ready: 'Je suis là. De quoi avez-vous besoin ?' },
+    ar: { form: 'هل تواجه مشكلة في هذا النموذج؟ يمكنني ملؤه معك.', errors: 'هل هناك شيء لا يعمل؟ أخبرني بما تحتاج وسأساعدك.',
+      idle: 'هل تحتاج مساعدة لإكمال طلبك؟ سأرشدك دون الحاجة إلى حساب.', empty: 'لم تجد شيئا؟ أخبرني بما تحتاج بأي لغة وسأبحث لك.',
+      coach: 'مدرب المتجر: {prepare} طلبات للتجهيز و{low} منتجات قاربت على النفاد. هل تريد نصائح اليوم؟', yes: 'نعم، ساعدني', no: 'لا، شكرا', ready: 'أنا هنا. ماذا تحتاج؟' },
+  };
+  const nudgeText = key => (NUDGE_TEXT[language] || NUDGE_TEXT.en)[key] || NUDGE_TEXT.en[key];
+  const nudge = document.createElement('section');
+  nudge.className = 'cm-assistant-nudge';
+  nudge.hidden = true;
+  nudge.setAttribute('role', 'status');
+  nudge.setAttribute('aria-label', 'Help from Classic');
+  nudge.setAttribute('data-floating-tool', '');
+  nudge.innerHTML = '<p class="cm-assistant-nudge-text"></p><div class="cm-assistant-nudge-actions"><button type="button" class="cm-assistant-nudge-yes"></button><button type="button" class="cm-assistant-nudge-no"></button></div>';
+  document.body.append(nudge);
+  let nudgeKind = '', nudgeTimer = 0;
+  const pageNudged = () => (memory.nudgedPages || []).includes(location.pathname);
+  function offerHelp(kind, values = {}) {
+    if (nudgeKind || activated || !panel.hidden || !welcome.hidden || memory.noNudges || pageNudged()) return false;
+    nudgeKind = kind;
+    remember({ nudgedPages: [...(memory.nudgedPages || []), location.pathname].slice(-20) });
+    $('.cm-assistant-nudge-text', nudge).textContent = nudgeText(kind).replace(/\{([a-z]+)\}/g, (_, key) => String(values[key] ?? 0));
+    $('.cm-assistant-nudge-yes', nudge).textContent = nudgeText('yes');
+    $('.cm-assistant-nudge-no', nudge).textContent = nudgeText('no');
+    nudge.hidden = false;
+    clearTimeout(nudgeTimer);
+    nudgeTimer = setTimeout(() => { nudge.hidden = true; }, 25_000);
+    return true;
+  }
+  $('.cm-assistant-nudge-no', nudge).addEventListener('click', () => { nudge.hidden = true; remember({ noNudges: true }); });
+  $('.cm-assistant-nudge-yes', nudge).addEventListener('click', async () => {
+    nudge.hidden = true;
+    clearTimeout(nudgeTimer);
+    conversation = true;
+    activated = true;
+    openPanel();
+    await startSession().catch(() => null);
+    if (nudgeKind === 'coach') return shopCoach('tips', phrases);
+    if (nudgeKind === 'idle' && /^\/(cart|checkout)/.test(location.pathname)) { if (startModeFlow('checkout')) return; }
+    if (nudgeKind === 'form') { const form = mainForm(); if (form) return formFlow(form); }
+    return say(nudgeText('ready'));
+  });
+
+  // A form that refuses to submit twice.
+  let invalidRounds = 0, lastInvalid = 0;
+  document.addEventListener('invalid', event => {
+    if (panel.contains(event.target) || nudge.contains(event.target)) return;
+    const now = Date.now();
+    if (now - lastInvalid > 1200) invalidRounds += 1;
+    lastInvalid = now;
+    if (invalidRounds >= 2) offerHelp('form');
+  }, true);
+  // Repeated error messages within a minute.
+  let errorTimes = [];
+  new MutationObserver(records => {
+    if (!records.some(record => record.target.dataset?.flashType === 'error')) return;
+    const now = Date.now();
+    errorTimes = [...errorTimes.filter(time => now - time < 60_000), now];
+    if (errorTimes.length >= 2) offerHelp('errors');
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-flash-type'] });
+  // A long pause at the cart or checkout with something in the cart.
+  if (/^\/(cart|checkout)\/?$/.test(location.pathname)) {
+    let idleTimer = 0;
+    const restart = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if ((window.ClassicMartCart?.getItems?.() || []).length) offerHelp('idle');
+      }, 75_000);
+    };
+    ['pointerdown', 'keydown', 'scroll', 'input'].forEach(type => window.addEventListener(type, restart, { passive: true, capture: true }));
+    restart();
+  }
+  // A search that found nothing.
+  const empty = $('#catalogEmpty');
+  if (empty) new MutationObserver(() => { if (!empty.hidden) setTimeout(() => { if (!empty.hidden) offerHelp('empty'); }, 2500); })
+    .observe(empty, { attributes: true, attributeFilter: ['hidden'] });
+  // Sellers: a short daily look at the shop when they open their overview.
+  if (location.pathname === '/seller/overview') {
+    const today = new Date().toISOString().slice(0, 10);
+    if (prefs.coachDay !== today) {
+      setTimeout(async () => {
+        try {
+          const response = await fetch('/api/v1/seller/coach', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+          if (!response.ok) return;
+          const coach = await response.json();
+          if (!coach.tips?.length) return;
+          if (offerHelp('coach', { prepare: coach.summary?.prepare || 0, low: coach.summary?.lowStock || 0 })) { prefs.coachDay = today; write(localStorage, PREFS_KEY, prefs); }
+        } catch { /* The coach is optional. */ }
+      }, 2500);
     }
   }
 

@@ -241,3 +241,23 @@
 @media (max-width: 760px) {
   main input:focus, main textarea:focus, main select:focus { scroll-margin-top: 90px; }
 }
+
+/* Offer of help when someone seems stuck, and the seller's daily shop coach. */
+.cm-assistant-nudge {
+  position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 5101;
+  width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 16px; border: 1px solid #ffd2b3; border-radius: 18px;
+  background: #fff; color: var(--navy, #14253d); box-shadow: 0 14px 40px rgb(17 24 39 / 22%); font-family: inherit;
+  animation: cmAssistantRise .3s ease both;
+}
+.cm-assistant-nudge[hidden] { display: none; }
+.cm-assistant-nudge-text { margin: 0 0 10px; font-size: 14px; line-height: 1.45; font-weight: 600; }
+.cm-assistant-nudge-actions { display: flex; gap: 8px; }
+.cm-assistant-nudge-actions button { flex: 1 1 0; min-height: 40px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; }
+.cm-assistant-nudge-yes { border: 0; background: var(--orange, #ff6500); color: #fff; }
+.cm-assistant-nudge-no { border: 1px solid #d6dbe1; background: #fff; color: var(--navy, #14253d); }
+.cm-assistant-nudge-actions button:focus-visible { outline: 3px solid var(--navy, #14253d); outline-offset: 2px; }
+.cm-assistant-tips { margin: 4px 0 8px; padding: 0 0 0 22px; font-size: 13px; line-height: 1.45; }
+.cm-assistant-tips li { margin: 0 0 8px; }
+.cm-assistant-tips a { color: var(--navy, #14253d); text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 760px) { .cm-assistant-nudge { right: 8px; left: 8px; width: auto; bottom: calc(140px + env(safe-area-inset-bottom)); } }
+@media print { .cm-assistant-nudge { display: none !important; } }

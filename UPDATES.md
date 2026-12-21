@@ -559,3 +559,8 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - The voice assistant, Easy view (Aa) and back-to-top float above the product preview and every other dialog.
 - Back to top shows on phones (it was hidden behind the voice button) and now exists on every page.
 - Photo search always ends with results or a clear message, including when the upload scanner is busy.
+
+### Phase 3: coaching, help and referrals
+- Shop coach for sellers: say "how is my shop" or "give me tips". Classic reads orders to prepare, items running low (with how fast they sell), prices far above or below similar items, and listings missing photos or descriptions. It offers today's tips once a day on the seller overview.
+- Help for stuck shoppers: when a form keeps failing, errors repeat, someone pauses at checkout with items in the cart, or a search finds nothing, Classic offers help once per page. "No thanks" quiets it for the visit.
+- Simple referrals: the rewards page has a share link and a WhatsApp button. The link remembers the code, so friends never type it at signup. Both people earn points after the friend's first paid order. Say "invite a friend" to get there.

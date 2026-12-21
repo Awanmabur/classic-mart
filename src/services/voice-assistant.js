@@ -25,7 +25,7 @@ export const INTENTS = Object.freeze([
   'greet', 'help', 'search', 'cheaper', 'more', 'open_result', 'add_to_cart', 'buy_now', 'open_cart', 'checkout',
   'track_order', 'orders', 'sell', 'list_product', 'wishlist', 'compare', 'support', 'home', 'back', 'read_page',
   'fill_form', 'set_language', 'yes', 'no', 'stop', 'scroll_down', 'scroll_up', 'share_cart', 'price_alert',
-  'stock_alert', 'bigger_text', 'high_contrast', 'data_saver', 'normal_view', 'unknown',
+  'stock_alert', 'bigger_text', 'high_contrast', 'data_saver', 'normal_view', 'seller_summary', 'seller_tips', 'invite_friend', 'unknown',
 ]);
 
 // Phrases the browser speaks or shows. {name}-style slots are filled in by the
@@ -51,6 +51,12 @@ const PHRASES = {
     ease_contrast: "High contrast is on. Say \"normal view\" to turn it off.",
     ease_saver: "Data saver is on. Pages will load fewer pictures.",
     ease_normal: "Back to the normal view.",
+    coach_summary: "Here is your shop today: {prepare} orders to prepare, {low} items running low, {live} products live.",
+    coach_good: "Your shop looks good. Nothing urgent right now. Keep your photos clear and your stock up to date.",
+    coach_tips: "Here is what I would do next:",
+    seller_only: "The shop coach is for sellers. Say \"I want to sell\" and I will help you open a shop.",
+    invite: "Opening your invite link. Share it on WhatsApp. When a friend joins and their first order arrives, you both get points.",
+    invite_guest: "Create a free account first, then you get a link to invite friends. You both earn points after their first order.",
     which_product: 'Which product? Search first, or open a product, then say "add it to my cart".',
     cart: 'Here is your cart.',
     checkout: 'Let us check out. You do not need an account.',
@@ -114,6 +120,12 @@ const PHRASES = {
     ease_contrast: "Rangi zenye utofautishaji mkubwa zimewashwa.",
     ease_saver: "Hali ya kuokoa data imewashwa. Kurasa zitapakia picha chache.",
     ease_normal: "Tumerudi kwenye mwonekano wa kawaida.",
+    coach_summary: "Hali ya duka lako leo: oda {prepare} za kuandaa, bidhaa {low} zinakaribia kuisha, bidhaa {live} ziko hewani.",
+    coach_good: "Duka lako liko vizuri. Hakuna jambo la haraka sasa. Weka picha wazi na idadi ya bidhaa sahihi.",
+    coach_tips: "Haya ndiyo ningefanya kwanza:",
+    seller_only: "Mshauri wa duka ni kwa wauzaji. Sema \"nataka kuuza\" nami nitakusaidia kufungua duka.",
+    invite: "Nafungua kiungo chako cha mwaliko. Kitume kwa WhatsApp. Rafiki akijiunga na oda yake ya kwanza ikifika, nyote mnapata pointi.",
+    invite_guest: "Fungua akaunti ya bure kwanza, kisha utapata kiungo cha kualika marafiki. Nyote mnapata pointi baada ya oda yao ya kwanza.",
     which_product: 'Bidhaa gani? Tafuta kwanza au fungua bidhaa, kisha sema "weka kwenye kikapu".',
     cart: 'Hiki ndicho kikapu chako.',
     checkout: 'Twende tulipe. Huhitaji akaunti.',
@@ -177,6 +189,12 @@ const PHRASES = {
     ease_contrast: "Le contraste élevé est activé. Dites « affichage normal » pour le couper.",
     ease_saver: "L'économiseur de données est activé. Les pages chargeront moins d'images.",
     ease_normal: "Retour à l'affichage normal.",
+    coach_summary: "Votre boutique aujourd'hui : {prepare} commandes à préparer, {low} articles bientôt épuisés, {live} produits en ligne.",
+    coach_good: "Votre boutique va bien. Rien d'urgent pour l'instant. Gardez des photos nettes et un stock à jour.",
+    coach_tips: "Voici ce que je ferais ensuite :",
+    seller_only: "Le coach de boutique est pour les vendeurs. Dites \"je veux vendre\" et je vous aide à ouvrir une boutique.",
+    invite: "J'ouvre votre lien d'invitation. Partagez-le sur WhatsApp. Quand un ami s'inscrit et reçoit sa première commande, vous gagnez tous les deux des points.",
+    invite_guest: "Créez d'abord un compte gratuit, puis vous aurez un lien pour inviter vos amis. Vous gagnez tous les deux des points après leur première commande.",
     which_product: 'Quel produit ? Cherchez d’abord ou ouvrez un produit, puis dites « ajoute au panier ».',
     cart: 'Voici votre panier.',
     checkout: 'Passons au paiement. Aucun compte nécessaire.',
@@ -240,6 +258,12 @@ const PHRASES = {
     ease_contrast: "تم تشغيل التباين العالي. قل «عرض عادي» لإيقافه.",
     ease_saver: "تم تشغيل توفير البيانات. ستعرض الصفحات صورًا أقل.",
     ease_normal: "عدنا إلى العرض العادي.",
+    coach_summary: "متجرك اليوم: {prepare} طلبات للتجهيز، {low} منتجات قاربت على النفاد، {live} منتجات معروضة.",
+    coach_good: "متجرك في حالة جيدة. لا شيء عاجل الآن. حافظ على صور واضحة ومخزون محدث.",
+    coach_tips: "هذا ما أنصح بفعله بعد ذلك:",
+    seller_only: "مدرب المتجر مخصص للبائعين. قل \"أريد أن أبيع\" وسأساعدك على فتح متجر.",
+    invite: "أفتح رابط الدعوة الخاص بك. شاركه عبر واتساب. عندما ينضم صديق وتصل أول طلبية له، تحصلان كلاكما على نقاط.",
+    invite_guest: "أنشئ حسابا مجانيا أولا، ثم تحصل على رابط لدعوة أصدقائك. تحصلان كلاكما على نقاط بعد أول طلبية لهم.",
     which_product: 'أي منتج؟ ابحث أولًا أو افتح منتجًا، ثم قل «أضفه إلى السلة».',
     cart: 'هذه سلتك.',
     checkout: 'لننتقل إلى الدفع. لا حاجة إلى حساب.',
@@ -293,6 +317,9 @@ const LEXICON = [
   ['yes', /^(yes|yeah|yep|sure|ok(ay)?|correct|confirm|go ahead|place (the )?order|ndiyo|ndio|sawa|naam|oui|d'accord|vas-y|نعم|أجل|موافق|yee|ye|kale|yego|ego)[.!]?$/],
   ['no', /^(no|nope|not now|don'?t|hapana|la|siyo|non|pas maintenant|لا|nedda|si|oya)[.!]?$/],
   ['greet', /^(hi|hello|hey|good (morning|afternoon|evening)|habari|hujambo|mambo|jambo|salam|bonjour|salut|bonsoir|مرحبا|السلام عليكم|oli otya|gyebale|muraho|mwiriwe|mwaramutse)\b/],
+  ['seller_summary', /\b(how is my (shop|store|business)( doing)?|my (shop|store) (report|summary|status|today)|my sales|sales today|how (are|were) my sales|shop report|seller report|duka langu (linaendeleaje|likoje|leo)|mauzo yangu|ripoti ya duka|comment va ma boutique|mes ventes|rapport de (ma )?boutique|كيف حال متجري|مبيعاتي|تقرير المتجر)\b/],
+  ['seller_tips', /\b(shop coach|seller tips|(give me|any) (tips|advice)|how (can|do) i (sell more|get more (buyers|sales|orders))|sell more|what should i (restock|do next|improve)|(price|pricing) (advice|help|tips?)|is my price (good|right|ok(ay)?)|nishauri|ushauri wa (duka|biashara|bei)|niuze zaidi|conseils (de vente|pour ma boutique)|vendre plus|نصائح (للمتجر|البيع)|أبيع أكثر)\b/],
+  ['invite_friend', /\b(invite|refer) (a |my )?(friends?|someone|people|family)\b|\b(referral|invite) (link|code)\b|\bmy referral\b|\balika (rafiki|marafiki)\b|\binviter (un |des |mes )?amis?\b|\bparrainage\b|ادع (صديق|أصدقائي)|رابط الدعوة/],
   ['share_cart', /\b(ask|send|share)\b.*\b(to pay|pay for|my cart|the cart|payment link)\b|\bsomeone (else )?(to )?pay\b|\bmlipie\b|\bwalipie\b|\b(mtu|mzazi|mama|baba|kaka|dada)\b.*\blipe\b|\bpartage(r)? (mon|le) panier\b|\bfaire payer\b|شارك السلة|ليدفع/],
   ['price_alert', /\b(tell|notify|alert|let|remind) me\b.*\b(cheaper|price (drops|goes down|falls|reduces)|on sale|discount)\b|\bprice (drop )?alert\b|\bwatch (the )?price\b|\bnijulishe\b.*\bbei\b|\bpr[eé]viens[- ]moi\b.*\bprix\b|\balerte (de )?prix\b|(أخبرني|نبهني).*السعر/],
   ['stock_alert', /\b(tell|notify|alert|let|remind) me\b.*\b(back in stock|in stock|available|restock(ed)?|comes back)\b|\brestock alert\b|\bnijulishe\b.*\b(ikirudi|ikipatikana|ikifika)\b|\bpr[eé]viens[- ]moi\b.*\b(stock|disponible)\b|(أخبرني|نبهني).*(متوفر|المخزون)/],
@@ -636,6 +663,15 @@ export async function handleCommand(request, input, { search = searchStorefront,
     case 'read_page': return { intent: parsed.intent, language, say: '', actions: [{ type: 'read_page' }], products: [] };
     case 'fill_form': return { intent: parsed.intent, language, say: '', actions: [{ type: 'fill_form' }], products: [] };
     case 'list_product': return reply('list_product', {}, { actions: [{ type: 'navigate', href: '/seller/products/new', mode: 'list_product' }] });
+    // The page fetches the coach from the seller's own store with their access checks.
+    case 'seller_summary':
+    case 'seller_tips':
+      if (!context.seller) return reply('seller_only', {}, { keepTemplate: true });
+      return { intent: parsed.intent, language, say: '', products: [], actions: [{ type: 'coach', focus: parsed.intent === 'seller_tips' ? 'tips' : 'summary' }],
+        templates: { coach_summary: phrases.coach_summary, coach_good: phrases.coach_good, coach_tips: phrases.coach_tips } };
+    case 'invite_friend':
+      if (!context.signedIn) return reply('invite_guest', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/signup' }] });
+      return reply('invite', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/account/rewards' }] });
     case 'bigger_text':
     case 'high_contrast':
     case 'data_saver':
