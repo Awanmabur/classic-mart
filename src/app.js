@@ -11,6 +11,7 @@ import { env } from './config/env.js';
 import { httpLogging } from './middleware/http-logging.js';
 import { createSessionMiddleware } from './middleware/session.js';
 import { noStore, requestContext, sanitizeBody } from './middleware/request.js';
+import { clientIp } from './middleware/client-ip.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { enforcePrivilegedMfaEnrollment, loadUser } from './middleware/auth.js';
 import { countryContext } from './middleware/country.js';
@@ -118,6 +119,7 @@ export function createApp(redisClient) {
   app.set('views', path.join(root, 'views'));
   app.set('view cache', env.isProduction);
 
+  app.use(clientIp);
   app.use(requestContext);
   app.use(httpLogging);
   app.use(

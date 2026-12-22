@@ -844,7 +844,7 @@ Choose optional email and push updates. Essential account, security, receipts an
 1 product | Bidhaa 1 | Ekintu 1 | 1 produit | منتج واحد
 {n} days return policy | Sera ya kurejesha ndani ya siku {n} | Okuzzaayo mu nnaku {n} | Retour sous {n} jours | سياسة إرجاع خلال {n} أيام
 e.g. ord_... | k.m. ord_... | ng'e ord_... | ex. ord_... | مثل ord_...
-12+ characters, mixed case and a number | Herufi 12 au zaidi, kubwa na ndogo, na namba | Ennukuta 12 oba okusingawo, ennene n'entono, n'ennamba | 12 caractères ou plus, majuscules, minuscules et un chiffre | 12 حرفًا أو أكثر، بأحرف كبيرة وصغيرة ورقم
+12 or more characters | Herufi 12 au zaidi | Ennukuta 12 oba okusingawo | 12 caractères ou plus | 12 حرفًا أو أكثر
 Keep useful products together, compare prices and move anything to your cart when you are ready. | Weka bidhaa muhimu pamoja, linganisha bei na uhamishe chochote kikapuni ukiwa tayari. | Kuuma ebintu eby'omugaso wamu, geraageranya ebbeeyi era oteeke kyonna mu kisero bw'oba weetegese. | Gardez vos produits ensemble, comparez les prix et ajoutez-les au panier quand vous êtes prêt. | احتفظ بالمنتجات المفيدة معًا وقارن الأسعار وانقل أي شيء إلى سلتك عندما تكون جاهزًا.
 Find your next favourite | Pata kipendwa chako kijacho | Zuula ky'onoyagala ekiddako | Trouvez votre prochain coup de cœur | اعثر على مفضّلك القادم
 Explore our categories and discover new products as sellers publish them. | Gundua aina zetu na upate bidhaa mpya wauzaji wanapoziweka. | Noonyereza ebika byaffe ozuule ebintu ebipya abatunzi bwe babiteekako. | Explorez nos catégories et découvrez les nouveautés publiées par les vendeurs. | استكشف فئاتنا واكتشف المنتجات الجديدة فور نشرها من البائعين.
