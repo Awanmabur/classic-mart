@@ -19,6 +19,7 @@ import { canonicalHost } from './middleware/canonical-host.js';
 import { viewLocals } from './middleware/view.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import healthRoutes from './routes/health.js';
+import siteLanguageRoutes from './routes/site-language.js';
 import identityRoutes from './routes/identity.js';
 import accountRoutes from './routes/account.js';
 import dashboardRoutes from './routes/dashboard.js';
@@ -85,6 +86,7 @@ import trustRoutes from './routes/trust.js';
 import publicRoutes from './routes/public.js';
 import rewardsRoutes from './routes/rewards.js';
 import buyAgainRoutes from './routes/buy-again.js';
+import webPushRoutes from './routes/web-push.js';
 import aiRoutes from './routes/ai.js';
 import stage11Routes from './routes/stage11.js';
 import { featureContext } from './middleware/feature-context.js';
@@ -185,6 +187,7 @@ export function createApp(redisClient) {
     }),
   );
   app.use(healthRoutes);
+  app.use(siteLanguageRoutes);
   app.use(canonicalHost());
   app.use(discoveryRoutes);
   // Reject abuse before parsing bodies or loading sessions, actors and page data.
@@ -298,6 +301,7 @@ export function createApp(redisClient) {
   app.use(dashboardRoutes);
   app.use(rewardsRoutes);
   app.use(buyAgainRoutes);
+  app.use(webPushRoutes);
   app.use(aiRoutes);
   app.use(stage11Routes);
   app.use(mediaRoutes);

@@ -81,14 +81,16 @@
     button.className = 'cm-ease-button';
     button.setAttribute('aria-expanded', 'false');
     button.setAttribute('aria-controls', 'cmEasePanel');
-    button.setAttribute('aria-label', 'Easy view: bigger text, contrast, read aloud and data saver');
+    button.setAttribute('aria-label', 'Easy view: language, bigger text, contrast, read aloud and data saver');
     button.innerHTML = '<span aria-hidden="true">Aa</span>';
     panel = document.createElement('section');
     panel.id = 'cmEasePanel';
     panel.className = 'cm-ease-panel';
     panel.hidden = true;
     panel.setAttribute('aria-label', 'Easy view settings');
-    panel.innerHTML = `<div class="cm-ease-head"><strong>Easy view</strong><button type="button" class="cm-ease-close" aria-label="Close easy view">×</button></div>${SETTINGS.map(([key, title, help]) => `<label class="cm-ease-row"><input type="checkbox" data-ease="${key}"><span><b>${title}</b><small>${help}</small></span></label>`).join('')}<p class="cm-ease-tip">You can also say "bigger text" or "high contrast" to Classic, the voice assistant.</p>`;
+    const site = window.ClassicMartLanguage;
+    const languageRow = site ? `<label class="cm-ease-language"><b>Language</b><select data-site-language-select translate="no">${Object.entries(site.languages).map(([code, language]) => `<option value="${code}" lang="${code}"${code === site.current ? ' selected' : ''}>${language.name}</option>`).join('')}</select></label>` : '';
+    panel.innerHTML = `<div class="cm-ease-head"><strong>Easy view</strong><button type="button" class="cm-ease-close" aria-label="Close easy view">×</button></div>${languageRow}${SETTINGS.map(([key, title, help]) => `<label class="cm-ease-row"><input type="checkbox" data-ease="${key}"><span><b>${title}</b><small>${help}</small></span></label>`).join('')}<p class="cm-ease-tip">You can also say "bigger text" or "high contrast" to Classic, the voice assistant.</p>`;
     button.setAttribute('data-floating-tool', '');
     panel.setAttribute('data-floating-tool', '');
     document.body.append(button, panel);
@@ -159,12 +161,17 @@
       return typeof checkout?.email === 'string' ? checkout.email : '';
     } catch { return ''; }
   }
+  let phoneWanted = false;
   function askEmail({ opener, type, name } = {}) {
+    phoneWanted = false;
     return new Promise(resolve => {
       const dialog = document.createElement('dialog');
       dialog.className = 'cm-alert-dialog';
       const what = type === 'restock' ? 'back in stock' : 'cheaper';
-      dialog.innerHTML = `<form method="dialog" class="cm-alert-form"><h2>Tell me when it is ${what}</h2><p>We email you once${name ? ` about <strong></strong>` : ''}. No account needed.</p><label><span>Your email</span><input type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com"></label><label class="cm-alert-keep"><input type="checkbox" checked> Remember this email on this device</label><p class="cm-alert-error" role="alert"></p><div><button type="button" value="cancel" class="cm-alert-cancel">Cancel</button><button type="submit" value="save">Save alert</button></div></form>`;
+      // Where the browser can show alerts, the same alert can also reach this phone.
+      const phoneOption = window.ClassicMartPhoneAlerts?.supported?.() && Notification.permission !== 'denied'
+        ? '<label class="cm-alert-keep cm-alert-phone"><input type="checkbox" class="cm-alert-phone-input" checked> Also alert this phone</label>' : '';
+      dialog.innerHTML = `<form method="dialog" class="cm-alert-form"><h2>Tell me when it is ${what}</h2>${name ? '<p class="cm-alert-name"><strong></strong></p>' : ''}<p>We email you once. No account needed.</p><label><span>Your email</span><input type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com"></label><label class="cm-alert-keep"><input type="checkbox" checked> Remember this email on this device</label>${phoneOption}<p class="cm-alert-error" role="alert"></p><div><button type="button" value="cancel" class="cm-alert-cancel">Cancel</button><button type="submit" value="save">Save alert</button></div></form>`;
       if (name) dialog.querySelector('strong').textContent = name;
       // Inside an open product preview the rest of the page is inert, so the
       // email box opens within that preview.
@@ -179,6 +186,7 @@
         event.preventDefault();
         if (!input.checkValidity()) { dialog.querySelector('.cm-alert-error').textContent = 'Enter a valid email address.'; input.focus(); return; }
         const email = input.value.trim().toLowerCase();
+        phoneWanted = Boolean(dialog.querySelector('.cm-alert-phone-input')?.checked);
         try { if (dialog.querySelector('.cm-alert-keep input').checked) localStorage.setItem(ALERT_EMAIL_KEY, email); else localStorage.removeItem(ALERT_EMAIL_KEY); } catch { /* Storage is optional. */ }
         finish(email);
       });
@@ -205,8 +213,9 @@
       let address = email || '';
       if (!address && ask) address = await askEmail({ opener, type: kind, name });
       if (!address) return ask ? '' : 'needs_email';
-      await post(`/api/v1/storefront/guest-alerts/${encodeURIComponent(productId)}`, { email: address, type: kind });
-      return `${done} We will email ${address}.`;
+      const device = phoneWanted ? await window.ClassicMartPhoneAlerts.enable().catch(() => '') : '';
+      await post(`/api/v1/storefront/guest-alerts/${encodeURIComponent(productId)}`, { email: address, type: kind, ...(device ? { device } : {}) });
+      return device ? `${done} We will email ${address} and alert this phone.` : `${done} We will email ${address}.`;
     } catch (error) { return error.message || 'The alert could not be saved.'; }
   }
 

@@ -4026,3 +4026,7 @@ body { font-size: 15px; line-height: 1.55; }
 @media (max-width: 560px) {
   .buy-again-section .section-heading { flex-wrap: wrap; gap: 8px; }
 }
+.country-switch-languages{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:0 4px 12px;margin-bottom:6px;border-bottom:1px solid #eaecf0}
+.country-switch-language{min-height:38px;border:1px solid #e4e7ec;border-radius:999px;background:#fff;padding:6px 12px;font:inherit;font-size:.86rem;color:inherit;cursor:pointer}
+.country-switch-language:hover,.country-switch-language:focus-visible{border-color:#ff6500;outline:none}
+.country-switch-language[aria-pressed=true]{background:#ff6500;border-color:#ff6500;color:#fff;font-weight:700}

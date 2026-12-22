@@ -4,7 +4,8 @@ import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import { hashToken, randomToken } from '../core/crypto.js';
 import { decryptSensitive, encryptSensitive } from '../core/sensitive.js';
-import { GuestProductAlert, Product, ProductVariant, StockItem } from '../models/index.js';
+import { GuestProductAlert, Product, ProductVariant, StockItem, WebPushSubscription } from '../models/index.js';
+import { endpointKey, queueWebPush } from './web-push.js';
 import { addOutboxEvent } from './outbox.js';
 import { SITE_URL } from './seo.js';
 
@@ -17,6 +18,8 @@ const MAX_ACTIVE_PER_EMAIL = 20;
 export const guestAlertSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   type: z.enum(['price_drop', 'restock']),
+  // The phone-alert subscription of this browser, when it turned alerts on.
+  device: z.string().trim().url().max(1000).optional(),
 }).strict();
 
 const emailKey = email => hashToken(`guest-alert:${email}`);
@@ -34,7 +37,8 @@ async function productState(productId) {
 }
 
 export async function createGuestAlert(request, product, input) {
-  const { email, type } = guestAlertSchema.parse(input || {});
+  const { email, type, device } = guestAlertSchema.parse(input || {});
+  const phone = device ? await WebPushSubscription.findOne({ endpointHash: endpointKey(device), status: 'active' }).select('_id').lean() : null;
   const emailHash = emailKey(email);
   const state = await productState(product._id);
   if (type === 'restock' && state.available > 0) throw new AppError('This product is already in stock.', 409, 'PRODUCT_ALREADY_IN_STOCK');
@@ -46,12 +50,13 @@ export async function createGuestAlert(request, product, input) {
     {
       $set: { status: 'active', country: request.country.code, productPublicId: product.publicId, emailCiphertext: encryptSensitive(email),
         stopTokenHash: hashToken(`guest-alert-stop:${stopToken}`), lastKnownPriceMinor: Number.isFinite(state.priceMinor) ? state.priceMinor : undefined,
+        ...(phone ? { pushSubscriptionId: phone._id } : {}),
         expiresAt: new Date(Date.now() + ALERT_LIFETIME_MS) },
       $setOnInsert: { publicId: publicId('gal') },
     },
     { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   );
-  return { id: row.publicId, productId: row.productPublicId, type: row.type, status: row.status };
+  return { id: row.publicId, productId: row.productPublicId, type: row.type, status: row.status, phone: Boolean(row.pushSubscriptionId) };
 }
 
 export async function stopGuestAlert(token) {
@@ -103,6 +108,12 @@ export async function evaluateGuestProductAlerts({ limit = 250 } = {}) {
         if (updated.modifiedCount !== 1) return;
         await addOutboxEvent({ type: 'guest.product_alert', aggregateType: 'guest_product_alert', aggregatePublicId: alert.publicId,
           payload: { email: decryptSensitive(alert.emailCiphertext), subject: priceDrop ? `Price drop: ${product.title}`.slice(0, 180) : `Back in stock: ${product.title}`.slice(0, 180), body } }, session);
+        if (alert.pushSubscriptionId) {
+          await queueWebPush({ subscriptionId: alert.pushSubscriptionId, category: 'wishlist',
+            title: priceDrop ? `Price drop: ${product.title}` : `Back in stock: ${product.title}`,
+            body: priceDrop ? `Now ${money(state.priceMinor, state.currency)}. Tap to buy, no account needed.` : 'Tap to buy it before it sells out, no account needed.',
+            url: `/products/${encodeURIComponent(product.publicId)}?country=${encodeURIComponent(alert.country)}`, tag: `alert-${alert.publicId}`.slice(0, 32) }, { session });
+        }
         sent = 1;
       });
     } finally { await session.endSession(); }

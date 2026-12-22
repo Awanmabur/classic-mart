@@ -282,6 +282,9 @@ export const env = Object.freeze({
   stage11: Object.freeze({
     pushGatewayUrl: process.env.PUSH_GATEWAY_URL || '',
     pushGatewaySecret: process.env.PUSH_GATEWAY_SECRET || '',
+    webPushPublicKey: process.env.WEB_PUSH_PUBLIC_KEY || '',
+    webPushPrivateKey: process.env.WEB_PUSH_PRIVATE_KEY || '',
+    webPushSubject: process.env.WEB_PUSH_SUBJECT || '',
     androidPackage: process.env.ANDROID_APP_PACKAGE || '',
     androidSha256CertFingerprint: process.env.ANDROID_SHA256_CERT_FINGERPRINT || '',
     appleAppId: process.env.APPLE_APP_ID || '',

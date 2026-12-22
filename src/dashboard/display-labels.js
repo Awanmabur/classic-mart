@@ -24,7 +24,7 @@ const REFERENCE_NAMES = Object.freeze({
   wtk: 'Warehouse task',
   aev: 'AI evaluation', aid: 'Shopping draft', aie: 'Search index entry',
   aif: 'AI feedback', aij: 'Assistance task', aiu: 'Assistance usage',
-  alt: 'Product alert', gal: 'Guest product alert', api: 'Integration', avt: 'Profile photo',
+  alt: 'Product alert', gal: 'Guest product alert', wps: 'Phone alert device', api: 'Integration', avt: 'Profile photo',
   bbud: 'Company budget', bdoc: 'Company document', blk: 'Security block',
   browse: 'Browsing session', cap: 'Campaign application', cbk: 'Chargeback',
   chk: 'Checkout', contact: 'Seller conversation', crt: 'Cart', shc: 'Shared cart',

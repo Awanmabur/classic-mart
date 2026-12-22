@@ -23,6 +23,11 @@ html.cm-ease-read .cm-ease-reading { outline: 3px solid #ff6500; outline-offset:
 .cm-ease-panel[hidden] { display: none; }
 .cm-ease-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 16px; }
 .cm-ease-close { width: 34px; height: 34px; border: 0; border-radius: 999px; background: #f1f3f5; font-size: 20px; cursor: pointer; }
+.cm-ease-language { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 4px; border-top: 1px solid #eef0f3; }
+.cm-ease-language b { font-size: 14px; }
+.cm-ease-language select { min-height: 38px; min-width: 140px; border: 1px solid #d0d5dd; border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 14px; background: #fff; color: inherit; }
+.cm-ease-language select:focus-visible { outline: 3px solid rgba(255, 101, 0, .35); border-color: #ff6500; }
+html.cm-lang-pending body { opacity: 0; }
 .cm-ease-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 4px; border-top: 1px solid #eef0f3; cursor: pointer; }
 .cm-ease-row input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: #ff6500; flex: none; }
 .cm-ease-row b { display: block; font-size: 14px; }
@@ -46,6 +51,7 @@ html.cm-ease-read .cm-ease-reading { outline: 3px solid #ff6500; outline-offset:
 .cm-alert-form input[type="email"] { min-height: 46px; padding: 10px 14px; border: 1px solid #cfd5dc; border-radius: 14px; font: inherit; }
 .cm-alert-form .cm-alert-keep { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .cm-alert-form .cm-alert-error { color: #b42318; min-height: 0; }
+.cm-alert-form .cm-alert-name { margin-top: -6px; color: #172033; overflow-wrap: anywhere; }
 .cm-alert-form div { display: flex; justify-content: flex-end; gap: 10px; }
 .cm-alert-form button { min-height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: #ff6500; color: #fff; font-weight: 800; cursor: pointer; }
 .cm-alert-form .cm-alert-cancel { background: #eef0f3; color: #172033; }

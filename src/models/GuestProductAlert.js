@@ -14,6 +14,8 @@ const schema = new Schema({
   country: { type: String, required: true, uppercase: true, minlength: 2, maxlength: 2 },
   type: { type: String, enum: ['price_drop', 'restock'], required: true },
   lastKnownPriceMinor: { type: Number, min: 0 },
+  // A phone that also asked for this alert (optional).
+  pushSubscriptionId: { type: Schema.Types.ObjectId, ref: 'WebPushSubscription', default: null },
   status: { type: String, enum: ['active', 'triggered', 'cancelled'], default: 'active', index: true },
   triggeredAt: Date,
   expiresAt: { type: Date, required: true },

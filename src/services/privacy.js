@@ -11,7 +11,7 @@ import {
   AiCartDraft, AiFeedback, AiJob, ApiClient, BusinessMember, BusinessOrganization, Cart,
   CustomerAddress, CustomerCatalogueState, Device, Dispute, LedgerAccount, LedgerTransaction, LoyaltyAccount, LoyaltyEntry, MobileSession,
   NewsletterSubscription, Notification, Order, OutboxEvent, Payout, PlatformGrant, PlatformStaffInvitation,
-  PrivacyRequest, ProductAlert, PushDevice, RepeatReminder, Refund, ReturnRequest, Review, SearchEvent,
+  PrivacyRequest, ProductAlert, PushDevice, RepeatReminder, WebPushSubscription, Refund, ReturnRequest, Review, SearchEvent,
   SellerContactRequest, Shipment, Store, StoreMember, StoreTeamInvitation, SubscriptionCharge, SubscriptionEnrollment, SupportTicket,
   User, VerificationToken, WalletTopUp,
 } from '../models/index.js';
@@ -66,6 +66,7 @@ async function stopOptionalProcessing(user, session, { restriction = true } = {}
   await AiCartDraft.deleteMany({ userId: user._id, status: 'proposed' }, { session });
   await AiJob.updateMany({ actorUserId: user._id, status: { $in: ['queued', 'running', 'pending_approval'] } }, { $set: { status: 'cancelled', input: {}, result: {}, completedAt: new Date(), lockedUntil: null, errorCode: 'PRIVACY_PROCESSING_RESTRICTED', errorMessage: 'Optional processing was withdrawn.' }, $inc: { __v: 1 } }, { session });
   await PushDevice.updateMany({ userId: user._id, status: 'active' }, { $set: { status: 'revoked', revokedAt: new Date() } }, { session });
+  await WebPushSubscription.updateMany({ userId: user._id, status: 'active' }, { $set: { status: 'revoked' } }, { session });
 }
 
 export async function createPrivacyRequest(request, { type, password, details = '' }) {
@@ -136,6 +137,7 @@ async function exportPayload(userId) {
   const avatars = await read(CustomerAvatar, 'publicId mimeType sizeBytes width height current status createdAt');
   const carts = await read(Cart, 'publicId country items promotionCodes createdAt updatedAt');
   const repeatReminders = await read(RepeatReminder, 'publicId country productPublicId variantPublicId title quantity intervalDays status nextDueAt lastSentAt sentCount createdAt updatedAt');
+  const phoneAlertDevices = await read(WebPushSubscription, 'publicId endpointHost language country status lastSentAt createdAt updatedAt');
   const productAlerts = await read(ProductAlert, 'publicId productPublicId country type targetPriceMinor lastKnownPriceMinor status triggeredAt createdAt updatedAt');
   const searchHistory = await read(SearchEvent, 'publicId country query category brand seller resultCount clickedProductPublicId zeroResult createdAt updatedAt');
   const emailHash = crypto.createHash('sha256').update(String(user.email).trim().toLowerCase()).digest('hex');
@@ -155,7 +157,7 @@ async function exportPayload(userId) {
   const rewards = await read(CustomerReward, 'publicId country currency rewardKey label kind pointsCost valueMinor minimumSpendMinor maximumDiscountMinor multiplierBps trialShippingDiscountBps status expiresAt orderPublicId consumedAt restoredAt createdAt updatedAt');
   const subscriptionEnrollments = await read(SubscriptionEnrollment, 'publicId planPublicId audience storePublicId country currency priceMinor status startsAt currentPeriodEndsAt cancelledAt terms subscriptionChargePublicId periodStartsAt periodEndsAt cancelAtPeriodEnd cancellationRequestedAt reversedAt createdAt updatedAt');
   const subscriptionCharges = await read(SubscriptionCharge, 'publicId requestPublicId storePublicId country currency amountMinor terms providerReference status paidAt reversedAt enrollmentPublicId createdAt updatedAt');
-  const payload = { generatedAt: new Date().toISOString(), retentionNotice: 'Financial, fraud-prevention and legal records may be retained when required by applicable law or contractual obligations.', account: cleanUser, orders, refunds, returns, disputes, supportTickets, reviews, sellerContacts, storeMemberships, businessMemberships, devices, addresses, catalogue, notifications, avatars, carts, productAlerts, repeatReminders, searchHistory, newsletterSubscriptions, walletTopUps, ledgerAccounts, ledgerTransactions, loyaltyAccounts, loyaltyEntries, rewards, subscriptionEnrollments, subscriptionCharges };
+  const payload = { generatedAt: new Date().toISOString(), retentionNotice: 'Financial, fraud-prevention and legal records may be retained when required by applicable law or contractual obligations.', account: cleanUser, orders, refunds, returns, disputes, supportTickets, reviews, sellerContacts, storeMemberships, businessMemberships, devices, addresses, catalogue, notifications, avatars, carts, productAlerts, repeatReminders, phoneAlertDevices, searchHistory, newsletterSubscriptions, walletTopUps, ledgerAccounts, ledgerTransactions, loyaltyAccounts, loyaltyEntries, rewards, subscriptionEnrollments, subscriptionCharges };
   if (Buffer.byteLength(JSON.stringify(payload)) > EXPORT_MAX_BYTES) throw exportTooLarge();
   return payload;
 }
@@ -239,12 +241,12 @@ async function processIdentityRequest(claim) {
       { $set: { status: 'revoked', revokedAt: new Date(), revokedByUserId: doc.processedByUserId }, $inc: { __v: 1 } }, { session });
     await MobileSession.updateMany({ userId: user._id, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: 'privacy_deletion', checkoutReview: null } }, { session });
     await ApiClient.updateMany({ createdByUserId: user._id, status: 'active' }, { $set: { status: 'revoked', revokedAt: new Date() } }, { session });
-    for (const Model of [Device, PushDevice, VerificationToken, CustomerAddress, CustomerCatalogueState, Cart, Notification, ProductAlert, RepeatReminder, SearchEvent]) await Model.deleteMany({ userId: user._id }, { session });
+    for (const Model of [Device, PushDevice, VerificationToken, CustomerAddress, CustomerCatalogueState, Cart, Notification, ProductAlert, RepeatReminder, SearchEvent, WebPushSubscription]) await Model.deleteMany({ userId: user._id }, { session });
     await AiCartDraft.deleteMany({ userId: user._id }, { session });
     await AiFeedback.deleteMany({ actorUserId: user._id }, { session });
     await AiJob.updateMany({ actorUserId: user._id }, { $set: { status: 'cancelled', input: {}, result: {}, completedAt: new Date(), lockedUntil: null, errorCode: 'PRIVACY_ACCOUNT_DELETED', errorMessage: '' }, $inc: { __v: 1 } }, { session });
     await NewsletterSubscription.deleteMany({ $or: [{ userId: user._id }, { emailHash: oldEmailHash }] }, { session });
-    await OutboxEvent.updateMany({ type: { $in: ['mobile.push', 'store.broadcast', 'marketing.campaign_message'] }, $or: [{ 'payload.userId': String(user._id) }, { 'payload.userPublicId': user.publicId }] }, { $set: { status: 'processed', processedAt: new Date(), payload: { userPublicId: user.publicId, deliveryStatus: 'cancelled', reason: 'privacy_deletion' }, lockedBy: '', lockedUntil: null } }, { session });
+    await OutboxEvent.updateMany({ type: { $in: ['mobile.push', 'web.push', 'store.broadcast', 'marketing.campaign_message'] }, $or: [{ 'payload.userId': String(user._id) }, { 'payload.userPublicId': user.publicId }] }, { $set: { status: 'processed', processedAt: new Date(), payload: { userPublicId: user.publicId, deliveryStatus: 'cancelled', reason: 'privacy_deletion' }, lockedBy: '', lockedUntil: null } }, { session });
     await queueCustomerAvatarRemoval(user._id, session);
     await PrivacyRequest.updateMany({ userId: user._id, type: 'export' }, { $set: { status: 'expired', expiresAt: new Date(), ...clearLease } }, { session });
     await PrivacyRequest.updateMany({ userId: user._id, type: 'export', exportArtifacts: { $exists: true } }, { $set: { 'exportArtifacts.$[].expiresAt': new Date() } }, { session });

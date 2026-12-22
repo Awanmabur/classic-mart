@@ -14,6 +14,7 @@ import { writeAudit } from './audit.js';
 import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { assertOptionalProcessing, fenceOptionalProcessing } from './optional-processing.js';
 import { customerNotificationEnabled, optionalNotificationRecipient } from './customer-notification-policy.js';
+import { queueWebPush } from './web-push.js';
 import {
   ApiClient,
   ApiIdempotency,
@@ -59,6 +60,8 @@ export async function queuePushNotification({userId,userPublicId='',title,body,d
   if (userPublicId && user.publicId !== userPublicId) throw new AppError('Push notification identity changed.',409,'PUSH_USER_CHANGED');
   if(category!=='general'&&!customerNotificationEnabled(user,category))return null;
   const [event]=await OutboxEvent.create([{eventId:publicId('evt'),type:'mobile.push',aggregateType:'user',aggregatePublicId:userPublicId||String(userId),payload:{userId:String(userId),notificationCategory:category,title:String(title||'Classic Mart').slice(0,120),body:String(body||'').slice(0,500),deepLink:String(deepLink||'/').slice(0,500)}}],session?{session}:undefined);
+  // The same alert reaches phones and computers that turned on browser alerts.
+  await queueWebPush({userId,category,title,body,url:deepLink,tag:category},{session});
   return event;
 }
 export async function processPushOutbox({limit=50,workerId=`push:${process.pid}`,leaseMs=60_000}={}){

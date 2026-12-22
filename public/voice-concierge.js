@@ -208,9 +208,21 @@
     if (!response.ok) throw Object.assign(new Error(payload.error?.message || 'Classic could not do that.'), { code: payload.error?.code || '' });
     return payload;
   }
+  // The site's menus and pages follow the assistant's language where we have them.
+  const shareWithSite = code => { if (['en', 'sw', 'lg', 'fr', 'ar'].includes(code)) window.ClassicMartLanguage?.set?.(code, { fromAssistant: true }); };
+  async function useLanguage(code) {
+    if (code === language || !languages.some(row => row.code === code)) return;
+    language = code;
+    prefs.language = code; write(localStorage, PREFS_KEY, prefs);
+    session = null;
+    select.value = code;
+    renderStaticText();
+    if (activated) startSession().catch(() => { /* Phrases fall back to English. */ });
+  }
   async function setLanguage(code, { announce = false } = {}) {
     language = code;
     prefs.language = code; write(localStorage, PREFS_KEY, prefs);
+    shareWithSite(code);
     session = null;
     try { await startSession(); } catch { /* Phrases fall back to English. */ }
     if (announce) await say(t('welcome_back') || t('welcome'));
@@ -608,7 +620,7 @@
   async function act(response) {
     if (response.language && response.language !== language && languages.some(row => row.code === response.language)) {
       language = response.language; prefs.language = language; write(localStorage, PREFS_KEY, prefs);
-      select.value = language; renderStaticText();
+      select.value = language; renderStaticText(); shareWithSite(language);
     }
     if (Array.isArray(response.products) && response.actions?.some(action => action.type === 'show_results')) {
       const append = response.actions.find(action => action.type === 'show_results')?.append;
@@ -782,6 +794,7 @@
     const chip = event.target.closest('[data-language]');
     if (!chip) return;
     language = chip.dataset.language; prefs.language = language; write(localStorage, PREFS_KEY, prefs);
+    shareWithSite(language);
     session = null;
     begin({ greet: true });
   });
@@ -941,5 +954,5 @@
     }
   }
 
-  window.ClassicMartAssistant = Object.freeze({ open: () => begin({ greet: true }), close: closePanel, handle, isActivated: () => activated });
+  window.ClassicMartAssistant = Object.freeze({ open: () => begin({ greet: true }), close: closePanel, handle, isActivated: () => activated, useLanguage });
 })();

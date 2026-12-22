@@ -152,3 +152,5 @@ export { CustomerReward } from './CustomerReward.js';
 export { SharedCart } from './SharedCart.js';
 export { GuestProductAlert } from './GuestProductAlert.js';
 export { RepeatReminder, REPEAT_REMINDER_INTERVALS } from './RepeatReminder.js';
+export { WebPushSubscription } from './WebPushSubscription.js';
+export { WebPushKey } from './WebPushKey.js';

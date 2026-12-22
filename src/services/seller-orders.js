@@ -12,6 +12,7 @@ import { addOutboxEvent } from './outbox.js';
 import { customerNotificationEnabled, SELLER_FULFILMENT_EMAIL_SUBJECT } from './customer-notification-policy.js';
 import { queueWebhookEvent } from './stage11.js';
 import { cursorScope, cursorSort, pageResult } from './pagination.js';
+import { alertOrderProgress } from './web-push.js';
 
 const recordId = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/, 'Choose a valid order.');
 const versionInput = z.union([z.number(), z.string().trim().regex(/^\d+$/, 'Reload the order before continuing.')])
@@ -390,6 +391,8 @@ export async function transitionSellerOrder(request, rawAction) {
         targetType: 'seller_order', targetPublicId: order.publicId, country: store.country,
         metadata: { versionBefore: expected, versionAfter: expected + 1, parcelPublicId: parcel.publicId,
           sellerShipmentPublicId: sellerShipment.publicId, parcelStatus: freshParcel.status, warehouseTaskPublicIds: tasks } });
+      // Phones that follow this order (guest or account) hear that it is packed.
+      if (action === 'dispatch') await alertOrderProgress(root._id, 'ready', { session, notify: false });
       if (action === 'dispatch' && root.userId) {
         const buyer = await User.findOne({ _id: root.userId, status: 'active' }).select('publicId email emailVerifiedAt preferences.notifications').session(session);
         if (buyer) {

@@ -89,6 +89,11 @@
     if (!response.ok) throw new Error(payload.error?.message || 'Verification failed.');
     await load(orderId, { requestChallengeOnUnauthorized: false });
   }
+  // Offer phone alerts while the order still has somewhere to go.
+  function phoneAlerts(order) {
+    const finished = ['delivered', 'cancelled', 'refunded'].includes(String(order.status)) || ['delivered', 'cancelled'].includes(String(order.fulfillmentState || ''));
+    return finished ? '' : `<div data-phone-alerts data-order-id="${escapeHtml(order.id)}" hidden></div>`;
+  }
   async function load(orderId, { requestChallengeOnUnauthorized = true } = {}) {
     if (!orderId) return;
     currentOrderId = orderId;
@@ -106,7 +111,8 @@
       }
       const order = payload.order;
       const stateLabel = order.displayStatus || String(order.status).replaceAll('_', ' ');
-      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${whatsappActions(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
+      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${phoneAlerts(order)}${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${whatsappActions(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
+      window.ClassicMartPhoneAlerts?.mountAll?.(result);
       if (status) status.textContent = order.canMutate ? 'Order found. Sensitive actions are verified.' : 'Order found. Tracking access is read-only.';
     } catch (error) {
       if (status) status.textContent = error.message;
