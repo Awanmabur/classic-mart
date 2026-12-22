@@ -57,6 +57,7 @@ import {
   Warehouse,
 } from '../src/models/index.js';
 import { toMinorUnits } from '../src/services/catalogue.js';
+import { CHAT_TRANSLATION_PROMPT } from '../src/services/ai.js';
 import { ensureLaunchEvidence } from '../src/services/launch.js';
 import { ensureModelIndexes, reconcileExpiryIndexes, ttlIndexEntriesForModels } from '../src/core/indexes.js';
 import * as allModels from '../src/models/index.js';
@@ -519,6 +520,7 @@ async function seed() {
     { key: 'promoter.content.v1', purpose: 'promoter_content', schemaKey: 'promoter_content', instructions: 'Create compliant promoter caption/script content using only the supplied seller-approved campaign facts, products, allowed channel and required disclosure. Never invent price, discount, stock, warranty, delivery timing, certification, health/safety or performance claims. Always preserve or strengthen the supplied disclosure.' },
     { key: 'customer.review_summary.v1', purpose: 'review_summary', schemaKey: 'review_summary', instructions: 'Summarize only the supplied verified-purchase reviews. Distinguish recurring positives and cautions. Do not infer product facts that reviewers did not state and do not present subjective review claims as guaranteed facts.' },
     { key: 'admin.triage.v1', purpose: 'admin_triage', schemaKey: 'admin_triage', instructions: 'Provide reversible triage guidance from the supplied case evidence. Never execute or instruct irreversible enforcement, payment, refund, suspension or deletion. Identify missing evidence and safe next human review steps.' },
+    { key: CHAT_TRANSLATION_PROMPT.key, purpose: 'chat_translation', schemaKey: CHAT_TRANSLATION_PROMPT.schemaKey, instructions: CHAT_TRANSLATION_PROMPT.instructions },
     { key: 'operations.forecast.v1', purpose: 'operations_forecast', schemaKey: 'demand_forecast', instructions: 'Provide an advisory demand outlook using only supplied aggregate paid-order unit history. State assumptions and uncertainty. Never change stock, purchasing or pricing automatically.' },
   ];
   for (const item of aiPromptSeeds) {

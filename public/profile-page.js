@@ -79,7 +79,7 @@
     event.preventDefault(); if (!profile) return;
     const subject = event.currentTarget.querySelector('[name="subject"]')?.value.trim() || `${profileType} enquiry`;
     const message = event.currentTarget.querySelector('[name="message"]')?.value.trim() || '';
-    const response = await fetch(endpoint('contact'), { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': csrfToken }, body: JSON.stringify({ subject, message }) });
+    const response = await fetch(endpoint('contact'), { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': csrfToken }, body: JSON.stringify({ subject, message, lang: window.ClassicMartLanguage?.current || '' }) });
     if (response.status === 401) { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; return; }
     const payload = await response.json().catch(() => ({})); byId('profileContactStatus').textContent = response.ok ? `Message sent. Reference: ${payload.request.id}` : payload.error?.message || 'Message could not be sent.'; if (response.ok) event.currentTarget.reset();
   });

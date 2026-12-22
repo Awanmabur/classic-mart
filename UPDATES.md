@@ -631,3 +631,17 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - Catalogue cards say "By 27 Dec · USh 5,000" (or "Free delivery") instead of "Delivery at checkout". Before a town is chosen they show the lowest delivery fee.
 - The numbers come from the same delivery zones, fees, free-delivery threshold and delivery promises checkout charges, and the day is counted in the country's own time zone. Closed zones, zones in another currency and switched-off delivery types are never promised; a town with no zone is told "We do not deliver to … yet".
 - The town is remembered on the device and starts the checkout city. Signed-in shoppers see their saved address town until they pick another. Everything is translated into Kiswahili, Luganda, French and Arabic.
+
+### Phase 5, idea 6: fair price badge and 30-day price history
+- Every product option's price is now written down each day (and straight away when a seller edits it or a price schedule applies), keeping the day's lowest, highest and latest price and the seller's "was" price. Rows remove themselves after 120 days.
+- Product previews show a badge: "Lowest price in 30 days", "Below its usual price" or "Fair price: its usual price", or a plain "Higher than its usual price of …". "See the price history" opens a small 30-day chart with the lowest, highest and usual price.
+- A "was" price is checked against what was really charged in the last 30 days. If it never was, the struck-through old price is hidden on the preview and the shopper is told why.
+- Nothing is judged until two weeks of prices exist, so the badges start appearing about two weeks after this goes live; the chart appears from the second day. Catalogue cards still show the seller's discount; checking those too is a possible next step.
+- All new words are translated into Kiswahili, Luganda, French and Arabic.
+
+### Phase 5, idea 7: chat with sellers, translated
+- Shoppers and sellers each write in their own language. Every message now remembers the language its writer had chosen on the site, and the other side sees it in theirs: a Luganda question reaches an English-speaking seller in English, and the seller's English reply reaches the shopper in Luganda.
+- Each translated message says which language it came from, and "Show original" switches back to the exact words written. Translations are made once per message and language and kept with the message, so reading a chat again costs nothing.
+- Your own messages, and messages already in your language, are never translated. Older messages with no known language get a "Translate" button instead of being translated automatically.
+- Translation uses the AI service. When it is switched off or busy, the page says so once and shows the messages as written. A person who has restricted optional processing in their privacy settings keeps their words out of AI, and the other side sees their messages as written.
+- The seller's message page, the shopper's message page and the "Contact the seller" form all say "Write in your own language".

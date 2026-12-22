@@ -21,6 +21,7 @@ import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { sellerOperationsAccess } from './seller-operations-access.js';
 import { assertSellerCapacity } from './seller-entitlements.js';
 import { shareCardFor, shareCardQr } from './share-cards.js';
+import { recordVariantPrices } from './price-history.js';
 
 export const SELLER_PRODUCT_LIMITS = Object.freeze({ variants: 50, media: 10, minimumMedia: 3, quality: 45, warehouses: 200 });
 const revision = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -316,6 +317,8 @@ export async function updateSellerProductVariant(request) {
       if (await StockItem.exists({ storeId: store._id, variantId: variant._id, reserved: { $gt: 0 } }).session(session)) throw new AppError('Fulfil or release reserved stock before deactivating this variant.', 409, 'VARIANT_RESERVED');
     }
     Object.assign(variant, input); await variant.save({ session });
+    // The fair price history sees the new price straight away.
+    await recordVariantPrices([variant], { session });
     await quality(product, session); await saveProduct(request, product, store, session, 'catalogue.variant_updated', { variantPublicId: variant.publicId });
     return product;
   });

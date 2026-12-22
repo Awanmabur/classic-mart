@@ -28,6 +28,7 @@ const supportAssistantSchema=z.object({summary:z.string().max(3000),classificati
 const reviewSummarySchema=z.object({summary:z.string().max(2500),positives:z.array(z.string().max(300)).max(8).default([]),cautions:z.array(z.string().max(300)).max(8).default([]),reviewCount:z.number().int().min(0).default(0)});
 const adminTriageSchema=z.object({summary:z.string().max(3000),riskLevel:z.enum(['low','medium','high','critical']),evidenceNeeded:z.array(z.string().max(300)).max(12).default([]),suggestedNextSteps:z.array(z.string().max(300)).max(12).default([]),warnings:z.array(z.string().max(300)).max(12).default([])});
 const forecastSchema=z.object({summary:z.string().max(3000),confidence:z.enum(['low','medium','high']),assumptions:z.array(z.string().max(300)).max(12),demand:z.array(z.object({productId:z.string(),direction:z.enum(['down','stable','up']),reason:z.string().max(500)})).max(50)});
+const chatTranslationSchema=z.object({text:z.string().trim().min(1).max(6000),alreadyInTarget:z.boolean().default(false)});
 const promoterContentSchema=z.object({caption:z.string().min(10).max(2200),script:z.string().min(10).max(4000),disclosure:z.string().min(5).max(300),hashtags:z.array(z.string().max(80)).max(12).default([]),warnings:z.array(z.string().max(300)).max(12).default([])});
 
 const schemaHints={
@@ -38,6 +39,7 @@ const schemaHints={
  support_assistant:'{"summary":string,"classification":"order|payment|delivery|return|refund|account|product|seller|other","suggestedReply":string,"escalationRecommended":boolean,"warnings":string[]}',
  review_summary:'{"summary":string,"positives":string[],"cautions":string[],"reviewCount":integer}',
  admin_triage:'{"summary":string,"riskLevel":"low|medium|high|critical","evidenceNeeded":string[],"suggestedNextSteps":string[],"warnings":string[]}',
+ chat_translation:'{"text":string,"alreadyInTarget":boolean}',
  promoter_content:'{"caption":string,"script":string,"disclosure":string,"hashtags":string[],"warnings":string[]}',
  demand_forecast:'{"summary":string,"confidence":"low|medium|high","assumptions":string[],"demand":[{"productId":string,"direction":"down|stable|up","reason":string}]}'
 };
@@ -59,10 +61,10 @@ export async function recordAiUsage(data){return AiUsage.create({publicId:public
 async function activePrompt(key,country=''){
   return AiPromptVersion.findOne({key,status:'active',$or:[{country},{country:''}]}).sort({country:-1,version:-1}).lean();
 }
-async function safeGenerate({feature,promptKey,input,schema,country,user,sessionKeyHash,tools=[]}){
+async function safeGenerate({feature,promptKey,input,schema,country,user,sessionKeyHash,tools=[],fallbackPrompt=null}){
   await assertAiQuota({user,sessionKeyHash,country});const started=Date.now();const moderation=await moderateInput(input,{country,role:user?.role||'customer'});
   if(moderation.flagged){const usage=await recordAiUsage({feature,country,actorUserId:user?._id,sessionKeyHash,provider:moderation.provider,model:moderation.model,inputClassifications:moderation.categories,inputChars:String(input).length,latencyMs:Date.now()-started,outcome:'blocked',moderationFlagged:true,toolNames:tools,errorCode:'AI_INPUT_BLOCKED'});throw new AppError('Classic AI cannot process that request. Remove instructions asking it to bypass rules, expose secrets, or perform restricted actions.',422,'AI_INPUT_BLOCKED',{usageId:usage.publicId});}
-  const prompt=await activePrompt(promptKey,country);if(!prompt)throw new AppError('Classic AI prompt configuration is unavailable.',503,'AI_PROMPT_UNAVAILABLE');
+  const prompt=await activePrompt(promptKey,country)||fallbackPrompt;if(!prompt)throw new AppError('Classic AI prompt configuration is unavailable.',503,'AI_PROMPT_UNAVAILABLE');
   try{const generated=await generateJson({instructions:prompt.instructions,input,schemaHint:schemaHints[prompt.schemaKey]||'valid JSON',country,role:user?.role||'customer'});const value=schema.parse(generated.value);const usage=await recordAiUsage({feature,country,actorUserId:user?._id,sessionKeyHash,provider:generated.provider,model:generated.model,promptKey:prompt.key,promptVersion:prompt.version,inputChars:String(input).length,outputChars:JSON.stringify(value).length,inputTokens:generated.inputTokens,outputTokens:generated.outputTokens,estimatedCostMicros:generated.estimatedCostMicros,latencyMs:generated.latencyMs,outcome:'success',toolNames:tools});return {value,usage,prompt,generated};}
   catch(error){await recordAiUsage({feature,country,actorUserId:user?._id,sessionKeyHash,provider:env.ai.provider||'disabled',model:env.ai.chatModel||'',promptKey:prompt.key,promptVersion:prompt.version,inputChars:String(input).length,latencyMs:Date.now()-started,outcome:'failed',toolNames:tools,errorCode:error.code||'AI_FAILED'}).catch(()=>{});throw error;}
 }
@@ -123,6 +125,18 @@ export async function askClassic(request,message){
   const allowedIds=new Set(context.products.map(p=>p.id));answer.productIds=answer.productIds.filter(id=>allowedIds.has(id));const productById=new Map(context.products.map(p=>[p.id,p]));const draftItems=[];for(const item of answer.cartDraft){const p=productById.get(item.productId);if(!p||p.stock<item.quantity)continue;draftItems.push({productPublicId:p.id,variantPublicId:item.variantId&&p.variantId===item.variantId?item.variantId:p.variantId,quantity:item.quantity});}
   let cartDraft=null;if(draftItems.length){cartDraft=await AiCartDraft.create({publicId:publicId('aid'),sessionKey:request.session.cartKey||request.sessionID,userId:request.user?._id,country:request.country.code,items:draftItems,status:'proposed',expiresAt:new Date(Date.now()+20*60_000)});}
   const cited=await publishedProductsByPublicIds(answer.productIds,request.country);return {answer:answer.answer,products:cited,cartDraft:cartDraft?{id:cartDraft.publicId,items:draftItems}:null,handoffRecommended:answer.handoffRecommended,warnings:answer.warnings,usageId:usage.publicId,mode,aiGenerated:mode==='ai'};
+}
+// Chat between a shopper and a seller, each reading in their own language.
+// An admin can publish a newer prompt under the same key; until then this one is used.
+export const CHAT_TRANSLATION_PROMPT=Object.freeze({key:'chat.translation.v1',version:0,schemaKey:'chat_translation',
+  instructions:'Translate one marketplace chat message between a shopper and a seller into the requested language. Keep the meaning and tone. Keep names, numbers, prices, phone numbers, order numbers, sizes and product names exactly as written. Do not add, answer, explain, summarise or soften anything. If the message is already in the requested language, return it unchanged and set alreadyInTarget to true.'});
+const chatLanguageNames=Object.freeze({en:'English',sw:'Kiswahili (Swahili)',lg:'Luganda',fr:'French',ar:'Arabic'});
+export async function translateChatText(request,{text,from='',to}){
+  if(!chatLanguageNames[to])throw new AppError('Choose a language to translate into.',422,'TRANSLATION_LANGUAGE_INVALID');
+  const input=JSON.stringify({requestedLanguage:chatLanguageNames[to],writerAppLanguage:chatLanguageNames[from]||'unknown',message:String(text||'').slice(0,2000)});
+  const {value}=await safeGenerate({feature:'chat_translation',promptKey:CHAT_TRANSLATION_PROMPT.key,fallbackPrompt:CHAT_TRANSLATION_PROMPT,input,schema:chatTranslationSchema,
+    country:request.country.code,user:request.user,sessionKeyHash:sessionHash(request)});
+  return value;
 }
 export async function applyCartDraft(request,draftPublicId){if(request.user)await assertOptionalProcessing(request.user._id);const draft=await AiCartDraft.findOne({publicId:draftPublicId,status:'proposed',country:request.country.code,expiresAt:{$gt:new Date()}});if(!draft)throw new AppError('AI cart draft is unavailable or expired.',404,'AI_CART_DRAFT_NOT_FOUND');if(draft.userId&&(!request.user||!draft.userId.equals(request.user._id)))throw new AppError('AI cart draft belongs to another account.',403,'FORBIDDEN');if(draft.sessionKey!==(request.session.cartKey||request.sessionID))throw new AppError('AI cart draft belongs to another browsing session.',403,'FORBIDDEN');let cart=null;for(const item of draft.items)cart=await addCartItem(request,{productId:item.productPublicId,variantId:item.variantPublicId,quantity:item.quantity});draft.status='applied';draft.appliedAt=new Date();await draft.save();return cart;}
 export async function submitAiFeedback(request,{usageId,rating,comment=''}){if(request.user)await assertOptionalProcessing(request.user._id);const usage=await AiUsage.findOne({publicId:usageId,country:request.country.code}).lean();if(!usage)throw new AppError('AI response record not found.',404,'AI_USAGE_NOT_FOUND');if(usage.actorUserId&&(!request.user||String(usage.actorUserId)!==String(request.user._id)))throw new AppError('AI response record is outside your scope.',403,'FORBIDDEN');return AiFeedback.findOneAndUpdate({usagePublicId:usageId,actorUserId:request.user?._id||null},{$set:{country:request.country.code,rating,comment},$setOnInsert:{publicId:publicId('aif')}},{upsert:true,returnDocument:'after',runValidators:true});}

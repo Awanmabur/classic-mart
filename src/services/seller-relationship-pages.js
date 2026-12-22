@@ -9,6 +9,7 @@ import { sellerOperationsAccess } from './seller-operations-access.js';
 import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { formatMinorUnits } from './catalogue.js';
 import { writeAudit } from './audit.js';
+import { writerLanguage } from './chat-language.js';
 import { addOutboxEvent } from './outbox.js';
 import { sanitizeAndStoreEvidenceImage } from './media.js';
 
@@ -233,8 +234,8 @@ async function reviewsPage(request, store, country) {
 }
 
 function messageDto(row) {
-  return { publicId: row.publicId, version: Number(row.__v || 0), subject: row.subject, message: row.message, status: row.status,
-    replies: (row.replies || []).map(reply => ({ sender: reply.sender, body: reply.body, at: reply.at })), lastMessageAt: row.lastMessageAt, createdAt: row.createdAt };
+  return { publicId: row.publicId, version: Number(row.__v || 0), subject: row.subject, message: row.message, lang: row.lang || '', status: row.status,
+    replies: (row.replies || []).map(reply => ({ sender: reply.sender, body: reply.body, at: reply.at, lang: reply.lang || '' })), lastMessageAt: row.lastMessageAt, createdAt: row.createdAt };
 }
 function questionDto(row) {
   return { publicId: row.publicId, version: Number(row.__v || 0), productPublicId: row.productPublicId, question: row.question,
@@ -358,7 +359,7 @@ export async function replySellerConversation(request, resolve = false) {
     if (row.status === 'resolved') throw new AppError('This conversation is resolved.', 409, 'CONTACT_RESOLVED');
     if (resolve) { row.status = 'resolved'; row.resolvedAt = new Date(); }
     else {
-      row.replies.push({ sender: 'seller', senderUserId: request.user._id, body: message, at: new Date() }); row.status = 'read';
+      row.replies.push({ sender: 'seller', senderUserId: request.user._id, body: message, at: new Date(), lang: writerLanguage(request) }); row.status = 'read';
       await Notification.create([{ publicId: publicId('ntf'), userId: row.customerUserId, country: store.country, type: 'seller.contact_reply',
         title: `Reply from ${store.name}`.slice(0, 180), body: message.slice(0, 1500), href: '/account/messages' }], { session });
     }

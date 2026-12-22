@@ -7,3 +7,4 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0ms !important; }
 }
+.profile-contact-note{margin:-2px 0 10px;font-size:.84rem;line-height:1.4;color:#4c5966}

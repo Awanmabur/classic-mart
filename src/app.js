@@ -91,6 +91,7 @@ import deliveryLiveRoutes from './routes/delivery-live.js';
 import groupBuyRoutes from './routes/group-buy.js';
 import payInPartsRoutes from './routes/pay-in-parts.js';
 import giftRoutes from './routes/gifts.js';
+import chatTranslationRoutes from './routes/chat-translation.js';
 import aiRoutes from './routes/ai.js';
 import stage11Routes from './routes/stage11.js';
 import { featureContext } from './middleware/feature-context.js';
@@ -310,6 +311,7 @@ export function createApp(redisClient) {
   app.use(groupBuyRoutes);
   app.use(payInPartsRoutes);
   app.use(giftRoutes);
+  app.use(chatTranslationRoutes);
   app.use(aiRoutes);
   app.use(stage11Routes);
   app.use(mediaRoutes);

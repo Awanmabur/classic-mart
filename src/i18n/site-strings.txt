@@ -1245,3 +1245,33 @@ Free delivery on orders over {price} | Kufikisha bure kwa oda zaidi ya {price} |
 By {day} · Free delivery | Kufikia {day} · Kufikisha bure | Nga {day} · Okutuusa ku bwereere | D'ici {day} · Livraison gratuite | بحلول {day} · توصيل مجاني
 By {day} · {price} | Kufikia {day} · {price} | Nga {day} · {price} | D'ici {day} · {price} | بحلول {day} · {price}
 Free delivery | Kufikisha bure | Okutuusa ku bwereere | Livraison gratuite | توصيل مجاني
+Lowest price in 30 days | Bei ya chini kabisa kwa siku 30 | Ebbeeyi esinga okuba wansi mu nnaku 30 | Prix le plus bas depuis 30 jours | أدنى سعر خلال 30 يوماً
+Below its usual price | Chini ya bei yake ya kawaida | Wansi w'ebbeeyi yaakyo eya bulijjo | En dessous de son prix habituel | أقل من سعره المعتاد
+Fair price: its usual price | Bei ya haki: bei yake ya kawaida | Ebbeeyi ey'obwenkanya: eya bulijjo | Prix juste : son prix habituel | سعر عادل: سعره المعتاد
+Higher than its usual price of {price} | Juu ya bei yake ya kawaida ya {price} | Esukka ebbeeyi yaakyo eya bulijjo eya {price} | Plus cher que son prix habituel de {price} | أعلى من سعره المعتاد {price}
+The old price was not charged in the last 30 days, so we do not show it. | Bei ya zamani haikutozwa katika siku 30 zilizopita, kwa hivyo hatuionyeshi. | Ebbeeyi enkadde tesasulwanga mu nnaku 30 eziyise, n'olwekyo tetugiraga. | L'ancien prix n'a pas été pratiqué ces 30 derniers jours, nous ne l'affichons donc pas. | لم يُطبَّق السعر القديم خلال آخر 30 يوماً، لذلك لا نعرضه.
+See the price history | Tazama historia ya bei | Laba ebbeeyi bwe zibadde | Voir l'historique des prix | اطّلع على سجل الأسعار
+Lowest {low} · Highest {high} | Chini kabisa {low} · Juu kabisa {high} | Wansi ddala {low} · Waggulu ddala {high} | Plus bas {low} · Plus haut {high} | الأدنى {low} · الأعلى {high}
+Usual price {price} | Bei ya kawaida {price} | Ebbeeyi eya bulijjo {price} | Prix habituel {price} | السعر المعتاد {price}
+Prices from the last {n} days | Bei za siku {n} zilizopita | Ebbeeyi z'ennaku {n} eziyise | Prix des {n} derniers jours | أسعار آخر {n} يوماً
+Translated from {language} | Imetafsiriwa kutoka {language} | Kivvuunuddwa okuva mu {language} | Langue d'origine : {language} | مترجم من {language}
+Translated | Imetafsiriwa | Kivvuunuddwa | Traduit | مترجم
+Show original | Onyesha asili | Laga ekyasooka | Voir l'original | عرض الأصل
+Show translation | Onyesha tafsiri | Laga enzivuunula | Voir la traduction | عرض الترجمة
+Translate | Tafsiri | Vvuunula | Traduire | ترجمة
+Translating… | Inatafsiri… | Kivvuunulwa… | Traduction… | جارٍ الترجمة…
+Translation is not available right now, so messages show as they were written. | Tafsiri haipatikani kwa sasa, kwa hiyo ujumbe unaonyeshwa kama ulivyoandikwa. | Okuvvuunula tekuliiwo kati, n'olwekyo obubaka bulagibwa nga bwe bwawandiikibwa. | La traduction n'est pas disponible pour le moment : les messages s'affichent tels qu'ils ont été écrits. | الترجمة غير متاحة حالياً، لذلك تظهر الرسائل كما كُتبت.
+Translation is not available right now. | Tafsiri haipatikani kwa sasa. | Okuvvuunula tekuliiwo kati. | La traduction n'est pas disponible pour le moment. | الترجمة غير متاحة حالياً.
+This message can only be shown as it was written. | Ujumbe huu unaweza kuonyeshwa tu kama ulivyoandikwa. | Obubaka buno busobola kulagibwa nga bwe bwawandiikibwa bwokka. | Ce message ne peut être affiché que tel qu'il a été écrit. | لا يمكن عرض هذه الرسالة إلا كما كُتبت.
+Write in your own language. The seller reads it in theirs. | Andika kwa lugha yako. Muuzaji ataisoma kwa lugha yake. | Wandiika mu lulimi lwo. Omutunzi ajja kubusoma mu lulwe. | Écrivez dans votre langue. Le vendeur le lit dans la sienne. | اكتب بلغتك. يقرؤها البائع بلغته.
+Write in your own language. The customer reads it in theirs. | Andika kwa lugha yako. Mteja ataisoma kwa lugha yake. | Wandiika mu lulimi lwo. Omuguzi ajja kubusoma mu lulwe. | Écrivez dans votre langue. Le client le lit dans la sienne. | اكتب بلغتك. يقرؤها العميل بلغته.
+Write in your own language. The seller reads it in theirs, and replies reach you in yours. | Andika kwa lugha yako. Muuzaji ataisoma kwa lugha yake, na majibu yatakufikia kwa lugha yako. | Wandiika mu lulimi lwo. Omutunzi ajja kubusoma mu lulwe, n'okuddamu kujja kukutuukako mu lulwo. | Écrivez dans votre langue. Le vendeur le lit dans la sienne, et ses réponses vous arrivent dans la vôtre. | اكتب بلغتك. يقرؤها البائع بلغته، وتصلك الردود بلغتك.
+Marketplace messages | Ujumbe wa soko | Obubaka bw'akatale | Messages de la marketplace | رسائل السوق
+Your direct conversations with sellers and promoters. | Mazungumzo yako ya moja kwa moja na wauzaji na wapromota. | Emboozi zo butereevu n'abatunzi n'abatumbula. | Vos conversations directes avec les vendeurs et les promoteurs. | محادثاتك المباشرة مع البائعين والمروّجين.
+Reply to the seller | Mjibu muuzaji | Ddamu omutunzi | Répondre au vendeur | الرد على البائع
+Send reply | Tuma jibu | Weereza okuddamu | Envoyer la réponse | إرسال الرد
+No marketplace conversations yet. | Bado hakuna mazungumzo ya soko. | Tewannaba kubaawo mboozi za katale. | Aucune conversation pour le moment. | لا توجد محادثات بعد.
+You: | Wewe: | Ggwe: | Vous : | أنت:
+Seller: | Muuzaji: | Omutunzi: | Vendeur : | البائع:
+Customer: | Mteja: | Omuguzi: | Client : | العميل:
+Reply to customer | Mjibu mteja | Ddamu omuguzi | Répondre au client | الرد على العميل

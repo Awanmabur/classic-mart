@@ -47,6 +47,7 @@ const operationalSearchLabel = superAdminLive ? 'Search platform accounts...' : 
   <% if (promoterShell) { %><link rel="stylesheet" href="<%= assetUrl('/approved-dashboard/promoter-live.css') %>" /><% } %>
   <% if (adminLive || superAdminLive || businessLive) { %><link rel="stylesheet" href="<%= assetUrl('/approved-dashboard/country-admin-live.css') %>" /><% } %>
   <% if (superAdminLive) { %><link rel="stylesheet" href="<%= assetUrl('/approved-dashboard/super-admin-live.css') %>" /><% } %>
+  <% if ((typeof accountSupplement !== 'undefined' && accountSupplement === 'messages') || (sellerLive && liveSeller.pageFlow && liveSeller.pageFlow.relationshipKind === 'messages')) { %><link rel="stylesheet" href="<%= assetUrl('/chat-translate.css') %>" /><% } %>
   <% if (moderationShell) { %><link rel="stylesheet" href="<%= assetUrl('/approved-dashboard/moderation-live.css') %>" /><% } %>
   <% if (supportShell) { %><link rel="stylesheet" href="<%= assetUrl('/approved-dashboard/support-live.css') %>" /><% } %>
   <% if (financeShell) { %><link rel="stylesheet" href="<%= assetUrl('/approved-dashboard/finance-live.css') %>" /><% } %>
@@ -224,6 +225,7 @@ const operationalSearchLabel = superAdminLive ? 'Search platform accounts...' : 
   <% if (sellerLive) { %><script defer src="<%= assetUrl('/approved-dashboard/seller-store-live.js') %>"></script><% } %>
   <% if (deliveryLive && liveDelivery.flow && liveDelivery.flow.selected) { %><script defer src="<%= assetUrl('/rider-live.js') %>"></script><% } %>
   <% if (sellerLive && liveSeller.productFlow && ['create','detail'].includes(liveSeller.productFlow.mode)) { %><script defer src="<%= assetUrl('/snap-to-sell.js') %>"></script><% } %>
+  <% if ((typeof accountSupplement !== 'undefined' && accountSupplement === 'messages') || (sellerLive && liveSeller.pageFlow && liveSeller.pageFlow.relationshipKind === 'messages')) { %><script defer src="<%= assetUrl('/chat-translate.js') %>"></script><% } %>
   <% if (sellerLive && liveSeller.productFlow && liveSeller.productFlow.shareCard) { %><script defer src="<%= assetUrl('/approved-dashboard/share-card.js') %>"></script><% } %>
   <% if (sellerLive && !liveSeller.pageFlow && !liveSeller.overviewFlow && !liveSeller.accountFlow && !liveSeller.reviewFlow && !liveSeller.verificationFlow && !liveSeller.productFlow && !liveSeller.productReviewFlow && !liveSeller.orderFlow) { %><script defer src="<%= assetUrl('/phone-country.js') %>"></script><% } %>
 </body>

@@ -36,6 +36,7 @@ import { optionalProcessingUser } from '../services/optional-processing.js';
 import { currentCustomerAccess, customerTransaction } from '../services/customer-access.js';
 import { activeSponsoredProducts } from '../services/seller-growth.js';
 import { decoratePromotedProduct, publicProductDetail } from '../services/public-product-detail.js';
+import { writerLanguage } from '../services/chat-language.js';
 import { publicPromoter, publicPromoters } from '../services/promoters.js';
 import { scanUpload } from '../services/malware.js';
 import { createGuestAlert, stopGuestAlert } from '../services/guest-alerts.js';
@@ -45,6 +46,7 @@ import { storefrontNavigation } from '../services/storefront-navigation.js';
 import { cursorScope, pageResult } from '../services/pagination.js';
 import { noStoreMarketJson } from '../middleware/market-json-cache.js';
 import { deliveryEstimate } from '../services/delivery-estimate.js';
+import { productPriceHistory } from '../services/price-history.js';
 
 const router = Router();
 
@@ -749,6 +751,7 @@ router.post(
         country: request.country.code,
         subject: input.subject,
         message: input.message,
+        lang: writerLanguage(request),
       });
       response.status(201).json({
         request: { id: contact.publicId, status: contact.status },
@@ -857,6 +860,18 @@ router.delete('/api/v1/storefront/alerts/:alertId', requireAuth, async (request,
     const result = await ProductAlert.updateOne({ publicId: request.params.alertId, userId: request.user._id, country:request.country.code }, { $set:{ status:'cancelled' } });
     if (!result.matchedCount) throw new AppError('Alert not found.',404,'ALERT_NOT_FOUND');
     response.status(204).end();
+  } catch (error) { next(error); }
+});
+
+// The fair price badge and the last 30 days of prices for one product option.
+const priceHistoryLimit = rateLimit({ scope: 'storefront:price-history', windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
+router.get('/api/v1/storefront/products/:productId/price-history', priceHistoryLimit, async (request, response, next) => {
+  try {
+    const productId = z.string().trim().min(4).max(100).parse(request.params.productId);
+    const variant = z.string().trim().max(100).optional().default('').parse(request.query.variant);
+    const history = await productPriceHistory(productId, request.country, { variantPublicId: variant });
+    if (!history) throw new AppError('Product not found.', 404, 'PRODUCT_NOT_FOUND');
+    noStoreMarketJson(response).json(history);
   } catch (error) { next(error); }
 });
 
