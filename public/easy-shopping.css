@@ -149,3 +149,13 @@ html.cm-lang-pending body { opacity: 0; }
 @keyframes cmFloatHalo { 0%, 100% { transform: scale(1); opacity: .7; } 50% { transform: scale(1.2); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .cm-ease-button::after, .cm-assistant-launcher::after { animation: none; } }
 @media print { .cm-ease-button::after, .cm-assistant-launcher::after { display: none; } }
+
+/* The voice and Aa buttons can be dragged anywhere on the screen. */
+.cm-ease-button, .cm-assistant-launcher { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.cm-ease-button.is-dragging, .cm-assistant-launcher.is-dragging { cursor: grabbing; transition: none !important; animation: none !important; transform: scale(1.08) !important; box-shadow: 0 20px 44px rgba(23, 32, 51, .34), 0 4px 10px rgba(23, 32, 51, .2) !important; }
+.cm-ease-button.is-dragging::after, .cm-assistant-launcher.is-dragging::after { animation: none !important; opacity: 0; }
+.cm-ease-move { margin-top: 10px; padding-top: 10px; border-top: 1px solid #eef0f3; }
+.cm-ease-move p { margin: 0 0 8px; color: #4f5965; font-size: 12px; line-height: 1.45; }
+.cm-ease-move button { min-height: 36px; padding: 6px 14px; border: 1px solid #d0d5dd; border-radius: 999px; background: #fff; color: #172033; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cm-ease-move button:hover { border-color: #172033; }
+.cm-ease-move button:focus-visible { outline: 3px solid #ff6500; outline-offset: 2px; }

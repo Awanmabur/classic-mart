@@ -19,6 +19,7 @@
 <script src="<%= typeof assetUrl === 'function' ? assetUrl('/easy-shopping.js') : '/easy-shopping.js' %>"></script>
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/platform-motion.js') : '/platform-motion.js' %>"></script>
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/voice-concierge.js') : '/voice-concierge.js' %>"></script>
+<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/floating-drag.js') : '/floating-drag.js' %>"></script>
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/app-alerts.css') : '/app-alerts.css' %>">
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/app-alerts.js') : '/app-alerts.js' %>"></script>
 <% const ownPageScripts = typeof pageScripts !== 'undefined' && Array.isArray(pageScripts) ? pageScripts : []; %>

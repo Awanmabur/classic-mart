@@ -135,16 +135,16 @@
 <section class="checkout-panel-card">
 <div class="checkout-panel-head compact"><span>Payment</span><div><h2>Select a payment method</h2><p>Choose how you want to pay. Online payment is completed through the configured hosted provider and verified by Classic Mart before the order is marked paid.</p></div></div>
 <div aria-label="Payment method" class="payment-tabs" role="radiogroup">
-<label class="payment-tab active"><input checked="" name="payment" type="radio" value="card"/><img alt="" src="/assets/icons/credit-card.svg"/><span>Card</span></label>
-<label class="payment-tab"><input name="payment" type="radio" value="mobile"/><img alt="" src="/assets/icons/mobile-screen-button.svg"/><span>Mobile money</span></label>
+<label class="payment-tab active"><input checked="" name="payment" type="radio" value="mobile"/><img alt="" src="/assets/icons/mobile-screen-button.svg"/><span>Mobile money</span></label>
+<label class="payment-tab"><input name="payment" type="radio" value="card"/><img alt="" src="/assets/icons/credit-card.svg"/><span>Card</span></label>
 <label class="payment-tab"><input name="payment" type="radio" value="cod"/><img alt="" src="/assets/icons/basket-shopping.svg"/><span>Cash on delivery</span></label>
 <% if (user?.role === 'customer') { %><label class="payment-tab"><input name="payment" type="radio" value="wallet"/><img alt="" src="/assets/icons/credit-card.svg"/><span>Classic Wallet</span></label><% } %>
 </div>
-<div class="payment-details" data-payment-panel="card">
-<div class="cash-notice"><img alt="" src="/assets/icons/lock.svg"/><div><strong>Card details are not collected here</strong><small>Card details are entered only on the hosted payment-provider page. Classic Mart verifies the provider transaction before marking the order paid.</small></div></div>
-</div>
-<div class="payment-details" data-payment-panel="mobile" hidden="">
+<div class="payment-details" data-payment-panel="mobile">
 <div class="cash-notice"><img alt="" src="/assets/icons/mobile-screen-button.svg"/><div><strong>Mobile Money payment follows order creation</strong><small>No wallet PIN or payment credential is stored by Classic Mart in this checkout.</small></div></div>
+</div>
+<div class="payment-details" data-payment-panel="card" hidden="">
+<div class="cash-notice"><img alt="" src="/assets/icons/lock.svg"/><div><strong>Card details are not collected here</strong><small>Card details are entered only on the hosted payment-provider page. Classic Mart verifies the provider transaction before marking the order paid.</small></div></div>
 </div>
 <div class="payment-details" data-payment-panel="cod" hidden="">
 <div class="cash-notice"><img alt="" src="/assets/icons/circle-check.svg"/><div><strong>Pay when your order arrives</strong><small>COD remains subject to country, delivery-area and order eligibility checks.</small></div></div>
