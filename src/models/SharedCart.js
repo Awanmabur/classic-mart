@@ -24,6 +24,9 @@ const schema = new Schema({
   country: { type: String, required: true, uppercase: true, minlength: 2, maxlength: 2, immutable: true },
   userId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
   items: { type: [itemSchema], default: [], validate: { validator: rows => rows.length > 0 && rows.length <= 50, message: 'A shared cart holds 1 to 50 items.' } },
+  // Where the cart was made: a shopper asking someone to pay, or the shopper's
+  // own cart from a WhatsApp or SMS chat, opened on the site to pay.
+  source: { type: String, enum: ['share', 'whatsapp', 'sms'], default: 'share', immutable: true },
   requesterName: { type: String, trim: true, maxlength: 60, default: '' },
   message: { type: String, trim: true, maxlength: 280, default: '' },
   deliverTo: { type: recipientSchema, default: null },

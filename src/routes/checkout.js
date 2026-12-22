@@ -54,6 +54,8 @@ const reviewSchema = z.object({
 const orderSchema = reviewSchema.extend({
   checkoutId: z.string().trim().min(6).max(120),
   idempotencyKey: z.string().trim().min(12).max(120),
+  // The shopper asked for order updates on WhatsApp at this phone number.
+  whatsappUpdates: z.boolean().optional().default(false),
 });
 // Guests buy without an account. A signed-in customer must still be verified
 // and onboarded, exactly as before.

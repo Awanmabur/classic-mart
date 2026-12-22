@@ -160,4 +160,6 @@ export { GroupBuy } from './GroupBuy.js';
 export { GroupPhoneCode } from './GroupPhoneCode.js';
 export { GiftOrder } from './GiftOrder.js';
 export { PriceHistory } from './PriceHistory.js';
+export { ShopChat } from './ShopChat.js';
+export { ShopChatInbound } from './ShopChatInbound.js';
 export { PayPlan } from './PayPlan.js';

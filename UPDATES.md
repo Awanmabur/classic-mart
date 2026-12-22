@@ -650,3 +650,18 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - The voice assistant and Easy view (Aa) buttons can be dragged anywhere on the screen, on phones and computers, and stay where they were put on every page. A short tap still opens them, and their panels open beside them. Shift and the arrow keys move them from the keyboard, and Easy view has "Put them back in the corners".
 - At checkout the delivery choices (standard, express, pickup) sit side by side in one row, like the payment choices. On phones, each section's label and heading share one line.
 - Mobile money is now chosen by default. If a market has it switched off, the next available way to pay is chosen instead.
+
+### Phase 6, idea 1: shop on WhatsApp
+- Shoppers can message the Classic Mart WhatsApp number and shop in the chat: type what they want in their own words ("rice 5kg", "phone under 500,000", "cheaper ones"), pick from a list, see the price, stock and seller, choose a size or colour, and add to a cart. English, Kiswahili, Luganda, French and Arabic; the chat follows the shopper's language or they can pick one.
+- Payment never happens inside WhatsApp. "Pay now" sends a private 7-day link to the site's normal checkout with the items, the phone number filled in and "Send my order updates on WhatsApp" already ticked. The cart page says "Your cart from WhatsApp". No account is needed.
+- "My orders" in the chat lists the last orders placed with that phone number, status only. Gift orders are never shown there.
+- At checkout, buyers can tick "Send my order updates on WhatsApp to this phone number". They get a message when the order is confirmed, paid, being prepared, on the way, delivered, cancelled or refunded: a normal message within 24 hours of their last chat message, the approved template after that. A refused update is retried up to three times.
+- The footer shows "Shop on WhatsApp" with a one-tap link.
+- Everything stays off until a WhatsApp Business account is connected (see `docs/production/WHATSAPP.md`). Meta's webhook calls must carry a valid signature, each message is answered once, phone numbers are stored only as a keyed hash, chats are deleted 30 days after the last message, and one number can send up to 60 messages an hour.
+
+### Phase 6, idea 2: order by SMS or USSD
+- Shoppers with any phone can now shop without data. By SMS they text what they want to the shop's number and get products back as numbered lines; replying with a number opens a product, adds it to the cart or buys it, and "Pay" sends a private link to pay on the site with Mobile Money or card.
+- By USSD they dial the shop's code and use short menus: Find products, My cart, My orders and Language. Buy now or Pay sends the pay link by SMS, because a USSD screen cannot open links. Every screen fits in 180 characters and "0. Menu" goes back.
+- It is the same assistant as Shop on WhatsApp, in English, Kiswahili, Luganda, French and Arabic. SMS and USSD share one cart per phone number. The cart page says "Your cart from SMS".
+- The footer shows "Order by SMS" and "Shop by USSD" with the number and code once they are set.
+- Everything stays off until an Africa's Talking account is connected (see `docs/production/SMS_USSD_SHOP.md`). The callback URLs end in a long secret token and answer 404 without it; each SMS is answered once and one number can send up to 60 messages an hour.

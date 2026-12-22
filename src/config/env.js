@@ -271,6 +271,33 @@ export const env = Object.freeze({
     yoolaApiKey: process.env.YOOLA_API_KEY?.trim() || '',
     yoolaSenderId,
   }),
+  // Shop on WhatsApp through the WhatsApp Business Cloud API. Off until the
+  // access token, phone number ID, app secret and verify token are all set.
+  whatsapp: Object.freeze({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN?.trim() || '',
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() || '',
+    appSecret: process.env.WHATSAPP_APP_SECRET?.trim() || '',
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN?.trim() || '',
+    displayNumber: (process.env.WHATSAPP_DISPLAY_NUMBER || '').replace(/[^\d]/g, ''),
+    graphBaseUrl: (process.env.WHATSAPP_GRAPH_BASE_URL || 'https://graph.facebook.com').replace(/\/+$/, ''),
+    graphVersion: process.env.WHATSAPP_GRAPH_VERSION?.trim() || 'v26.0',
+    orderTemplate: process.env.WHATSAPP_ORDER_TEMPLATE?.trim() || 'order_update',
+    templateLanguage: process.env.WHATSAPP_TEMPLATE_LANGUAGE?.trim() || 'en',
+    timeoutMs: Math.max(2000, integer(process.env.WHATSAPP_TIMEOUT_MS, 10000)),
+  }),
+  // Order by SMS and USSD through Africa's Talking. Off until the username,
+  // API key and callback token are set. The callback token is the secret last
+  // part of the two callback URLs given to Africa's Talking.
+  africasTalking: Object.freeze({
+    username: process.env.AFRICASTALKING_USERNAME?.trim() || '',
+    apiKey: process.env.AFRICASTALKING_API_KEY?.trim() || '',
+    callbackToken: process.env.AFRICASTALKING_CALLBACK_TOKEN?.trim() || '',
+    senderId: process.env.AFRICASTALKING_SENDER_ID?.trim() || '',
+    smsNumber: (process.env.AFRICASTALKING_SMS_NUMBER || '').replace(/[^\d]/g, '').slice(0, 15),
+    ussdCode: /^\*[\d*]{1,20}#$/.test(process.env.AFRICASTALKING_USSD_CODE?.trim() || '') ? process.env.AFRICASTALKING_USSD_CODE.trim() : '',
+    baseUrl: (process.env.AFRICASTALKING_BASE_URL || 'https://api.africastalking.com').replace(/\/+$/, ''),
+    timeoutMs: Math.max(2000, integer(process.env.AFRICASTALKING_TIMEOUT_MS, 10000)),
+  }),
   pesapal: Object.freeze({
     baseUrl: process.env.PESAPAL_BASE_URL || (boolean(process.env.PESAPAL_SANDBOX, true) ? 'https://cybqa.pesapal.com/pesapalv3' : 'https://pay.pesapal.com/v3'),
     consumerKey: process.env.PESAPAL_CONSUMER_KEY || '',

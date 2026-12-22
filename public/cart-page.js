@@ -429,10 +429,23 @@
     const prefill = sharedPrefill();
     const note = $('#checkoutSharedNote');
     if (!prefill) { if (note) note.hidden = true; return; }
+    const to = prefill.deliverTo || {};
+    // The shopper's own cart from a WhatsApp or SMS chat: their number is filled in.
+    if (prefill.channel === 'whatsapp' || prefill.channel === 'sms') {
+      const phone = $('#checkoutPhone');
+      if (phone && to.phone && !phone.value) phone.value = String(to.phone).slice(0, 32);
+      const updates = $('#checkoutWhatsapp');
+      if (updates && prefill.channel === 'whatsapp') updates.checked = true;
+      if (note) {
+        const skipped = (prefill.skipped || []).length;
+        note.textContent = `Your cart from ${prefill.channel === 'sms' ? 'SMS' : 'WhatsApp'} is ready. Add where to deliver, then pay.${skipped ? ` ${skipped} item${skipped === 1 ? ' is' : 's are'} no longer available.` : ''}`;
+        note.hidden = false;
+      }
+      return;
+    }
     // Paying for someone else's cart already sends it to them.
     const giftField = $('#checkoutGiftField');
     if (giftField) giftField.hidden = true;
-    const to = prefill.deliverTo || {};
     for (const [field, key] of [['Name', 'fullName'], ['Phone', 'phone'], ['Address', 'address'], ['City', 'city'], ['Note', 'note']]) {
       const input = $('#checkout' + field);
       if (input && to[key]) input.value = String(to[key]).slice(0, 500);
@@ -768,6 +781,7 @@
           idempotencyKey: orderIdempotencyKey,
           deliveryMethod: data.delivery,
           paymentMethod: data.payment,
+          whatsappUpdates: Boolean($('#checkoutWhatsapp')?.checked) && !giftOn(),
           city: data.city,
           pickupPointId: data.pickupPointId,
           contact: contactData(data),

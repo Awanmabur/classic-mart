@@ -22,7 +22,7 @@
       const claimed = payload.claimed || {};
       try {
         sessionStorage.setItem(PREFILL_KEY, JSON.stringify({
-          source: 'shared-cart', requesterName: claimed.requesterName || '', deliverTo: claimed.deliverTo || null, skipped: claimed.skipped || [], at: Date.now(),
+          source: 'shared-cart', channel: ['whatsapp', 'sms'].includes(claimed.source) ? claimed.source : '', requesterName: claimed.requesterName || '', deliverTo: claimed.deliverTo || null, skipped: claimed.skipped || [], at: Date.now(),
         }));
       } catch { /* Storage is optional: checkout still works without the prefill. */ }
       window.ClassicMartCart?.refresh?.().catch(() => {});

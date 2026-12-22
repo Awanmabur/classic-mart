@@ -61,6 +61,23 @@ export async function shareCart(request, input) {
   return { id: row.publicId, token, path: `/cart/shared/${token}`, expiresAt: row.expiresAt.toISOString(), items: ids.length };
 }
 
+/** A WhatsApp or SMS shopper's own cart, opened on the site to pay. */
+export async function createChannelCart({ country, items, phone, source }) {
+  if (!['whatsapp', 'sms'].includes(source)) throw new AppError('Unknown cart source.', 500, 'SHARED_CART_SOURCE');
+  if (!items.length) throw new AppError('Add something to your cart first.', 409, 'CART_EMPTY');
+  const token = randomToken(24);
+  await SharedCart.create({
+    publicId: publicId('shc'),
+    tokenHash: hashToken(`shared-cart:${token}`),
+    country,
+    source,
+    items: items.slice(0, 50).map(item => ({ productId: item.productId, variantId: item.variantId, quantity: item.quantity })),
+    deliverTo: phone ? { phone } : null,
+    expiresAt: new Date(Date.now() + SHARED_CART_TTL_MS),
+  });
+  return { token, path: `/cart/shared/${token}` };
+}
+
 // Keeps only lines the cart view still shows as sellable, in cart order.
 async function sellableIds(cart, sellable) {
   const variants = await ProductVariant.find({ _id: mongoose.trusted({ $in: cart.items.map(item => item.variantId) }) }).select('_id publicId').lean();
@@ -89,6 +106,7 @@ export async function sharedCartPage(request, token) {
   const view = await cartView({ items: row.items, country: row.country, promotionCodes: [], publicId: row.publicId });
   return {
     id: row.publicId,
+    source: row.source || 'share',
     country: row.country,
     sameCountry: row.country === request.country.code,
     requesterName: row.requesterName,
@@ -127,6 +145,7 @@ export async function claimSharedCart(request, token) {
     added,
     skipped,
     requesterName: row.requesterName,
+    source: row.source || 'share',
     deliverTo: to && Object.values(to).some(Boolean) ? { fullName: to.fullName, phone: to.phone, address: to.address, city: to.city, note: to.note } : null,
   };
 }

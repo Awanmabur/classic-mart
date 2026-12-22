@@ -120,6 +120,7 @@
 <label class="checkout-field"><span>Country</span><select id="checkoutCountry" name="country" required><option value="<%=country?.name||'Uganda'%>"><%=country?.name||'Uganda'%></option></select></label>
 <label class="checkout-field full"><span>Delivery note <small>(optional)</small></span><textarea id="checkoutNote" name="note" placeholder="Landmark, preferred delivery time or special instructions" rows="3"></textarea></label>
 <label class="checkout-remember full" id="checkoutRememberField" hidden><input id="checkoutRemember" type="checkbox"/><span>Remember my details on this device for faster checkout next time</span></label>
+<% if (typeof whatsappShop !== 'undefined' && whatsappShop) { %><label class="checkout-remember full" id="checkoutWhatsappField"><input id="checkoutWhatsapp" type="checkbox"/><span>Send my order updates on WhatsApp to this phone number</span></label><% } %>
 <label class="checkout-field full" id="checkoutRewardField" hidden><span>Available reward</span><select id="checkoutReward"><option value="">Save rewards for later</option></select></label>
 </div>
 </section>

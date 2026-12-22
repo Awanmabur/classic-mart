@@ -95,6 +95,15 @@ const orderSchema = new Schema(
     returnState: { type: String, enum: ['none','requested','partial_return','returned'], default: 'none', index: true },
     refundState: { type: String, enum: ['none','pending','processing','partial','complete'], default: 'none', index: true },
     contact: { type: addressSchema, required: true },
+    // Order updates on WhatsApp, only when the shopper asked for them.
+    whatsappUpdates: {
+      optIn: { type: Boolean, default: false },
+      // True until the last update (delivered, cancelled or refunded) is sent.
+      open: { type: Boolean, default: false },
+      lastState: { type: String, maxlength: 40, default: '' },
+      lastSentAt: Date,
+      failures: { type: Number, min: 0, default: 0 },
+    },
     totals: { type: moneySchema, required: true },
     fundingSnapshot: { type: new Schema({ rewardPublicId:{type:String,default:''},rewardGoodsMinor:{type:Number,min:0,default:0},rewardShippingMinor:{type:Number,min:0,default:0},clubShippingMinor:{type:Number,min:0,default:0},totalMinor:{type:Number,min:0,default:0},grossShippingMinor:{type:Number,min:0,default:0} },{_id:false}), default:undefined, immutable:true },
     loyaltySnapshot: { type:new Schema({enabled:{type:Boolean,default:false},pointsPer1000Minor:{type:Number,min:0,default:0},multiplierBps:{type:Number,min:10000,default:10000},eligibleMinor:{type:Number,min:0,default:0},tier:{type:String,default:'classic'},trialRewardPublicId:{type:String,default:''}},{_id:false}), default:undefined, immutable:true },
@@ -113,6 +122,8 @@ const orderSchema = new Schema(
 orderSchema.index({ sessionKey: 1, idempotencyKey: 1 }, { unique: true });
 orderSchema.index({ sessionKey: 1, createdAt: -1 });
 orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ 'contact.phone': 1, createdAt: -1 });
+orderSchema.index({ updatedAt: 1 }, { partialFilterExpression: { 'whatsappUpdates.open': true } });
 
 orderSchema.index({ userId: 1, paymentState: 1, createdAt: -1 });
 orderSchema.index({ userId: 1, fulfillmentState: 1, createdAt: -1 });

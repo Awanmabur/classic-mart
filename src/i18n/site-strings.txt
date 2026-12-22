@@ -1248,6 +1248,15 @@ Free delivery | Kufikisha bure | Okutuusa ku bwereere | Livraison gratuite | ت�
 Drag the voice and Aa buttons anywhere on the screen. They stay where you put them. | Buruta vitufe vya sauti na Aa popote kwenye skrini. Vitabaki pale ulipoviweka. | Walula obutambi bw'eddoboozi ne Aa obuteeke wonna ku ssirini. Bujja kusigala we wabuteeka. | Faites glisser les boutons voix et Aa n'importe où sur l'écran. Ils restent là où vous les posez. | اسحب زرّي الصوت وAa إلى أي مكان على الشاشة. سيبقيان حيث تضعهما.
 Put them back in the corners | Virudishe kwenye pembe | Bizzeeyo mu nsonda | Les remettre dans les coins | أعدهما إلى الزوايا
 The voice and Aa buttons are back in their corners. | Vitufe vya sauti na Aa vimerudi kwenye pembe zake. | Obutambi bw'eddoboozi ne Aa buzzeeyo mu nsonda zaabwo. | Les boutons voix et Aa sont de retour dans leurs coins. | عاد زرّا الصوت وAa إلى زاويتيهما.
+Shop on WhatsApp | Nunua kupitia WhatsApp | Gula ku WhatsApp | Acheter sur WhatsApp | تسوّق عبر واتساب
+Send my order updates on WhatsApp to this phone number | Nitumie taarifa za oda yangu kwa WhatsApp kwenye namba hii | Mpeereza amawulire ga oda yange ku WhatsApp ku nnamba eno | Envoyer le suivi de ma commande sur WhatsApp à ce numéro | أرسل تحديثات طلبي عبر واتساب إلى هذا الرقم
+Your cart from WhatsApp | Kikapu chako kutoka WhatsApp | Ekibbo kyo okuva ku WhatsApp | Votre panier depuis WhatsApp | سلتك من واتساب
+Your cart from SMS | Kikapu chako kutoka SMS | Ekibbo kyo okuva ku SMS | Votre panier depuis SMS | سلتك من الرسائل القصيرة
+Check your cart and pay | Angalia kikapu chako kisha ulipe | Kebera ekibbo kyo osasule | Vérifiez votre panier et payez | راجع سلتك وادفع
+Check the items, add where to deliver, then pay with Mobile Money or card. No account is needed. | Angalia bidhaa, weka mahali pa kupeleka, kisha lipa kwa Mobile Money au kadi. Huhitaji akaunti. | Kebera ebintu, wandiika gye tukusindikira, olyoke osasule ne Mobile Money oba kaadi. Tekyetaagisa akawunti. | Vérifiez les articles, indiquez où livrer, puis payez par Mobile Money ou carte. Aucun compte requis. | راجع المنتجات وأضف عنوان التوصيل ثم ادفع عبر Mobile Money أو البطاقة. لا حاجة إلى حساب.
+Continue to pay | Endelea kulipa | Weeyongere osasule | Continuer vers le paiement | تابع إلى الدفع
+Order by SMS | Agiza kwa SMS | Gula ku SMS | Commander par SMS | اطلب عبر الرسائل القصيرة
+Shop by USSD | Nunua kwa USSD | Gula ku USSD | Acheter par USSD | تسوّق عبر USSD
 Lowest price in 30 days | Bei ya chini kabisa kwa siku 30 | Ebbeeyi esinga okuba wansi mu nnaku 30 | Prix le plus bas depuis 30 jours | أدنى سعر خلال 30 يوماً
 Below its usual price | Chini ya bei yake ya kawaida | Wansi w'ebbeeyi yaakyo eya bulijjo | En dessous de son prix habituel | أقل من سعره المعتاد
 Fair price: its usual price | Bei ya haki: bei yake ya kawaida | Ebbeeyi ey'obwenkanya: eya bulijjo | Prix juste : son prix habituel | سعر عادل: سعره المعتاد
