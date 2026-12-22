@@ -7,6 +7,9 @@ const memberSchema = new Schema({
   key: { type: String, required: true, maxlength: 128 },
   userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   name: { type: String, required: true, trim: true, maxlength: 40 },
+  // A keyed hash of the phone number that holds this place: one place per
+  // number in a group, and one open group per number for a product.
+  phoneHash: { type: String, default: '', maxlength: 128 },
   joinedAt: { type: Date, default: Date.now },
   pushSubscriptionId: { type: Schema.Types.ObjectId, ref: 'WebPushSubscription', default: null },
   // The member's own one-time group price, made when the group fills.
@@ -37,5 +40,6 @@ const schema = new Schema({
 }, { timestamps: true, optimisticConcurrency: true });
 schema.index({ productPublicId: 1, status: 1, expiresAt: 1 });
 schema.index({ 'members.userId': 1 });
+schema.index({ dealId: 1, 'members.phoneHash': 1 });
 
 export const GroupBuy = mongoose.model('GroupBuy', schema);

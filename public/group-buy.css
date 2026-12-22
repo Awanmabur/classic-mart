@@ -43,3 +43,8 @@
   .cm-group-product { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
   .cm-group-product img { width: 96px; height: 96px; }
 }
+/* One place per phone number: the code field and "Send a new code" appear after the text is sent. */
+[data-group-code][hidden], [data-group-resend][hidden] { display: none !important; }
+.cm-group-name small { flex-basis: 100%; color: #4f5965; font-size: 13px; }
+.cm-group-name .cm-group-resend, #groupJoinForm .cm-group-resend { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #172033; font-weight: 700; text-decoration: underline; cursor: pointer; }
+#groupJoinForm small[data-group-sent] { display: block; }

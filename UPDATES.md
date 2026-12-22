@@ -593,3 +593,11 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - Pay in parts: on items of at least UGX 30,000 (or 1,000 in two-decimal currencies) a signed-in shopper pays a quarter today and the rest in 2, 4, 6 or 8 weekly parts (card or mobile money). Every part goes into their own Classic Wallet, marked for that item, so nothing is lent and nothing is lost. A reminder comes the day before each part; "Pay all that is left" finishes early. When it is all paid, "Choose delivery" puts the item in the cart and checkout pays with the wallet.
 - Pay in parts does not hold stock or fix the price: if the price goes up before the end, the plan page says how much to add; if it goes down, the extra stays in the wallet. A shopper can stop a plan any time; what they paid stays in their wallet to spend on anything. Up to 3 plans at a time; plans whose first payment never arrives close after 3 days. Plans are listed at /pay-in-parts and linked from the wallet page.
 - All the new screens, messages and phone alerts are translated into Kiswahili, Luganda, French and Arabic.
+
+### Phase 5, idea 1: fair group buys
+- Each place in a group now belongs to a phone number, so one person with several browsers can no longer fill a group alone. A number can hold one place in a group, and be in only one open group for a product at a time.
+- Guests prove the number with a 6-digit text code (it lasts 10 minutes and works only in the browser that asked for it; five wrong tries use it up). Signed-in shoppers whose number is already confirmed skip the code.
+- Text messages cost money, so each number gets at most 3 codes an hour, each browser 6, with a short wait before asking again, plus a limit per address. Only keyed hashes of the number and the code are kept, and code records disappear after a day.
+- Codes go out through the SMS service already used for sign-in (`SMS_MODE=yoola` with `YOOLA_API_KEY`). While SMS is switched off, guests are asked to sign in and each account holds one place.
+- The seller's Group Price form says so, and every new message is translated into Kiswahili, Luganda, French and Arabic.
+- Fixed: a member's group price code could come out shorter than ten characters now and then. Codes are now always "GB" and ten letters or digits that are hard to mix up.

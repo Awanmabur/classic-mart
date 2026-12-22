@@ -15,7 +15,7 @@
 <section class="info-hero"><div class="container"><nav aria-label="Breadcrumb" class="catalog-breadcrumb"><a href="/">Home</a><span>›</span><strong>Buy together</strong></nav>
 <% if (group) { %>
 <span class="info-kicker">Buy together, pay less</span><h1><% if (group.status === 'complete') { %>This group is full<% } else if (group.status === 'open') { %><%= leader %> is buying together<% } else { %>This group has closed<% } %></h1>
-<p><% if (group.status === 'open') { %>When <%= group.groupSize %> people join, everyone gets the group price. Joining is free and needs no account.<% } else if (group.status === 'complete') { %>Everyone in this group can buy one at the group price for 48 hours.<% } else { %>It did not fill in time. Start a new group on the product to get the group price.<% } %></p>
+<p><% if (group.status === 'open') { %>When <%= group.groupSize %> people join, everyone gets the group price. Joining is free.<% } else if (group.status === 'complete') { %>Everyone in this group can buy one at the group price for 48 hours.<% } else { %>It did not fill in time. Start a new group on the product to get the group price.<% } %></p>
 <% } else { %>
 <span class="info-kicker">Buy together</span><h1>This group link does not work</h1><p><%= problem || 'Ask your friend for a new link.' %></p>
 <% } %>
@@ -36,7 +36,22 @@
 <aside class="info-form cm-group-actions">
 <input id="groupCsrf" type="hidden" value="<%= csrfToken %>"/>
 <% if (group.status === 'open' && !group.member) { %>
-<form id="groupJoinForm" data-group-join><h2>Join this group</h2><label>Your first name<input name="name" maxlength="40" autocomplete="given-name" required placeholder="So your friends know it is you"/></label><button type="submit">Join for free</button><small>No payment now. You buy only when the group is full.</small></form>
+<% const join = group.join || { mode: 'code' }; %>
+<% if (join.mode === 'sign_in') { %>
+<h2>Join this group</h2><p>Sign in to take a place in this group. Joining is free.</p><a class="button" href="/login?next=<%= encodeURIComponent(`/group/${group.token}`) %>">Sign in to join</a>
+<% } else { %>
+<form id="groupJoinForm" data-group-join data-step="<%= join.mode === 'code' ? 'phone' : 'ready' %>"><h2>Join this group</h2><label>Your first name<input name="name" maxlength="40" autocomplete="given-name" required placeholder="So your friends know it is you"/></label>
+<% if (join.mode === 'code') { %>
+<label>Your phone number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" required placeholder="0772 123 456"/></label>
+<label data-group-code hidden>The 6-digit code we texted you<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"/></label>
+<button type="submit" data-group-next="Join for free">Text me a code</button><button type="button" class="cm-group-resend" data-group-resend hidden>Send a new code</button>
+<small data-group-sent>One place per phone number.</small>
+<% } else { %>
+<button type="submit">Join for free</button>
+<% if (join.mode === 'account') { %><small>Your place uses your confirmed phone number ending <%= join.phoneEnding %>.</small><% } %>
+<% } %>
+<small>No payment now. You buy only when the group is full.</small></form>
+<% } %>
 <% } %>
 <% if (group.status === 'open' && group.member) { %>
 <h2>You are in</h2><p>Share the link: the group price unlocks as soon as <%= left === 1 ? '1 more person joins' : `${left} more people join` %>.</p>

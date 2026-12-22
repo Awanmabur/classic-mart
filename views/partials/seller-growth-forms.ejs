@@ -56,7 +56,7 @@
   <% if (!couponPage && growth.groupDealOptions) { %>
   <section class="panel role-form-section" id="sellerGroupDeals">
     <div class="role-panel-head compact"><div><span class="eyebrow">Buy together</span><h2>Group Price</h2></div><span class="role-required"><%= growth.country %> · <%= growth.currency %></span></div>
-    <p class="form-intro">Shoppers start a group and share it with friends. When enough people join, each of them can buy one item at your group price for 48 hours. Nobody pays to join, and nothing happens if a group does not fill in time.</p>
+    <p class="form-intro">Shoppers start a group and share it with friends. When enough people join, each of them can buy one item at your group price for 48 hours. Nobody pays to join, and nothing happens if a group does not fill in time. Each place needs its own phone number, confirmed by a text code, so one person cannot fill a group alone.</p>
     <form class="role-create-form" method="post" action="/seller/promotions/group-deals">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <div class="role-create-grid">

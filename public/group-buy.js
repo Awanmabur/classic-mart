@@ -27,14 +27,81 @@
   // Phone alerts tell members when the group fills, if this phone has them on.
   const device = async () => (window.ClassicMartPhoneAlerts?.endpoint ? await window.ClassicMartPhoneAlerts.endpoint().catch(() => '') : '');
 
-  // ---------- The box on a product ----------
-  function nameForm(action) {
-    return `<form class="cm-group-name" data-group-name-form="${escapeHtml(action)}"><label>Your first name<input name="name" maxlength="40" autocomplete="given-name" required value="${escapeHtml(store.get(NAME_KEY))}"></label><button type="submit">Continue</button></form>`;
+  // ---------- Taking a place: one per phone number ----------
+  const signInHref = () => `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+  const joinNote = join => (join?.mode === 'code' ? 'Joining is free. We text you a code: one place per phone number.'
+    : join?.mode === 'sign_in' ? 'Joining is free. Sign in to take a place.' : 'Joining is free.');
+  // The same steps on a product and on the group page: name and phone, then
+  // the code from the text message. Signed-in shoppers whose number is
+  // already confirmed skip the code.
+  function placeFields(join, action) {
+    if (join?.mode === 'sign_in') return `<p>Sign in to take a place in a group.</p><a class="cm-group-primary" href="${escapeHtml(signInHref())}">Sign in to join</a>`;
+    const name = `<label>Your first name<input name="name" maxlength="40" autocomplete="given-name" required value="${escapeHtml(store.get(NAME_KEY))}"></label>`;
+    const go = action.startsWith('start:') ? 'Start the group' : 'Join the group';
+    if (join?.mode !== 'code') {
+      const note = join?.mode === 'account' ? `<small>Your place uses your confirmed phone number ending ${escapeHtml(join.phoneEnding)}.</small>` : '';
+      return `${name}<button type="submit">${go}</button>${note}`;
+    }
+    return `${name}<label>Your phone number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" required placeholder="0772 123 456"></label>`
+      + `<label data-group-code hidden>The 6-digit code we texted you<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>`
+      + `<button type="submit" data-group-next="${go}">Text me a code</button><button type="button" class="cm-group-resend" data-group-resend hidden>Send a new code</button><small data-group-sent>One place per phone number.</small>`;
   }
+  function placeForm(action, join) {
+    if (join?.mode === 'sign_in') return `<div class="cm-group-name">${placeFields(join, action)}</div>`;
+    return `<form class="cm-group-name" data-group-name-form="${escapeHtml(action)}" data-step="${join?.mode === 'code' ? 'phone' : 'ready'}">${placeFields(join, action)}</form>`;
+  }
+  function codeStep(form, on) {
+    const code = form.querySelector('[data-group-code]'), submit = form.querySelector('button[type="submit"]'), resend = form.querySelector('[data-group-resend]');
+    if (!code || !submit) return;
+    form.dataset.step = on ? 'code' : 'phone';
+    code.hidden = !on;
+    code.querySelector('input').required = on;
+    if (resend) resend.hidden = !on;
+    if (!submit.dataset.first) submit.dataset.first = submit.textContent;
+    submit.textContent = on ? submit.dataset.groupNext : submit.dataset.first;
+    if (!on) { code.querySelector('input').value = ''; const sent = form.querySelector('[data-group-sent]'); if (sent) sent.textContent = 'One place per phone number.'; }
+  }
+  /** Runs one step of the form: asks for the code, or takes the place. Returns the group once taken. */
+  async function takePlace(form, action) {
+    const value = name => form.querySelector(`[name="${name}"]`)?.value.trim() || '';
+    const name = value('name'), phone = value('phone'), code = value('code');
+    if (name) store.set(NAME_KEY, name);
+    const target = action.startsWith('start:') ? { productId: action.slice(6) } : { token: action.slice(5) };
+    if (form.dataset.step === 'phone') {
+      const result = await send('/api/v1/group-buys/phone-code', { phone, ...target });
+      codeStep(form, true);
+      const sent = form.querySelector('[data-group-sent]');
+      if (sent) {
+        sent.innerHTML = `<span>We texted a code to the number ending ${escapeHtml(result.phoneEnding)}.</span>${result.developmentCode ? ` <span>Development code: ${escapeHtml(result.developmentCode)}</span>` : ''}`;
+      }
+      form.querySelector('[name="code"]')?.focus();
+      return null;
+    }
+    const extra = await device();
+    const body = { name, ...(phone ? { phone } : {}), ...(code ? { code } : {}), ...(extra ? { device: extra } : {}) };
+    const result = target.productId ? await send('/api/v1/group-buys', { productId: target.productId, ...body })
+      : await send(`/api/v1/group-buys/${encodeURIComponent(target.token)}/join`, body);
+    return result.group;
+  }
+  // A changed number needs a new code; "Send a new code" asks again.
+  document.addEventListener('input', event => {
+    const form = event.target.closest?.('form[data-step="code"]');
+    if (form && event.target.name === 'phone') codeStep(form, false);
+  });
+  document.addEventListener('click', event => {
+    const resend = event.target.closest('[data-group-resend]');
+    if (!resend) return;
+    const form = resend.closest('form');
+    codeStep(form, false);
+    form.requestSubmit();
+  });
+
+  // ---------- The box on a product ----------
   function renderOffer(slot, data) {
     const { offer, groups, mine } = data;
     if (!offer) { slot.hidden = true; return; }
-    const head = `<div class="cm-group-offer-head"><span class="cm-group-badge">Buy together</span><strong>${escapeHtml(money(offer.groupPriceMinor, offer.currency))}</strong><del>${escapeHtml(money(offer.regularPriceMinor, offer.currency))}</del></div><p>Save ${escapeHtml(offer.savingPercent)}% when ${escapeHtml(offer.groupSize)} people buy together. Joining is free and needs no account.</p>`;
+    slot.joinMethod = data.join || { mode: 'code' };
+    const head = `<div class="cm-group-offer-head"><span class="cm-group-badge">Buy together</span><strong>${escapeHtml(money(offer.groupPriceMinor, offer.currency))}</strong><del>${escapeHtml(money(offer.regularPriceMinor, offer.currency))}</del></div><p><span>Save ${escapeHtml(offer.savingPercent)}% when ${escapeHtml(offer.groupSize)} people buy together.</span> <span>${joinNote(slot.joinMethod)}</span></p>`;
     let body = '';
     if (mine) {
       body = mine.status === 'complete'
@@ -57,14 +124,6 @@
       if (response.ok) renderOffer(slot, payload); else slot.hidden = true;
     } catch { slot.hidden = true; }
   }
-  async function act(slot, action, name) {
-    store.set(NAME_KEY, name);
-    const extra = await device();
-    const result = action.startsWith('start:')
-      ? await send('/api/v1/group-buys', { productId: action.slice(6), name, ...(extra ? { device: extra } : {}) })
-      : await send(`/api/v1/group-buys/${encodeURIComponent(action.slice(5))}/join`, { name, ...(extra ? { device: extra } : {}) });
-    location.assign(`/group/${encodeURIComponent(result.group.token)}`);
-  }
   document.addEventListener('click', event => {
     const slot = event.target.closest('[data-group-buy]');
     if (!slot) return;
@@ -72,21 +131,21 @@
     if (!start && !join) return;
     const action = start ? `start:${start.dataset.groupStart}` : `join:${join.dataset.groupToken}`;
     slot.querySelector('.cm-group-name')?.remove();
-    (start || join).insertAdjacentHTML('afterend', nameForm(action));
-    slot.querySelector('.cm-group-name input')?.focus();
+    (start || join).insertAdjacentHTML('afterend', placeForm(action, slot.joinMethod));
+    slot.querySelector('.cm-group-name input, .cm-group-name a')?.focus();
   });
   document.addEventListener('submit', async event => {
     const form = event.target.closest('[data-group-name-form]');
     if (!form) return;
     event.preventDefault();
-    const slot = form.closest('[data-group-buy]'), button = form.querySelector('button');
-    const name = form.querySelector('input').value.trim();
-    if (!name) return;
+    const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
-    try { await act(slot, form.dataset.groupNameForm, name); }
-    catch (error) {
+    form.querySelector('[role="alert"]')?.remove();
+    try {
+      const group = await takePlace(form, form.dataset.groupNameForm);
+      if (group) location.assign(`/group/${encodeURIComponent(group.token)}`); else button.disabled = false;
+    } catch (error) {
       button.disabled = false;
-      form.querySelector('[role="alert"]')?.remove();
       form.insertAdjacentHTML('beforeend', `<p class="cm-group-error" role="alert">${escapeHtml(error.message)}</p>`);
     }
   });
@@ -122,13 +181,12 @@
       if (input && !input.value) input.value = store.get(NAME_KEY);
       form.addEventListener('submit', async event => {
         event.preventDefault();
-        const button = form.querySelector('button');
+        const button = form.querySelector('button[type="submit"]');
         button.disabled = true;
+        if (status) status.textContent = '';
         try {
-          store.set(NAME_KEY, input.value.trim());
-          const extra = await device();
-          await send(`/api/v1/group-buys/${encodeURIComponent(token)}/join`, { name: input.value.trim(), ...(extra ? { device: extra } : {}) });
-          location.reload();
+          const group = await takePlace(form, `join:${token}`);
+          if (group) location.reload(); else button.disabled = false;
         } catch (error) { button.disabled = false; if (status) status.textContent = error.message; }
       });
     }
