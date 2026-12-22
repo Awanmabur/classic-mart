@@ -619,3 +619,9 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - Above the results a small line says how the search was read ("“viatu” means shoes", "Prices up to USh 50,000", "Showing results for “samsung”") with "Search for … instead" and "Show all prices" buttons. Every sentence is translated.
 - Fixed: on the search page, results found by meaning or by a corrected word were being hidden again because the page re-checked the typed words. The search page now shows what the server found.
 - The voice assistant and the AI search use the same understanding, and nothing here needs an AI provider. A new price index on product variants keeps price searches fast.
+
+### Phase 5, idea 4: seller share cards
+- A published product's page in the seller workspace now has a "Share card": a picture with the product photo, name, price (and the old price with the saving when there is one), the shop name and a scan code that opens the product page. Buyers scan it and order without an account.
+- Two sizes: "Status and TikTok" (1080 x 1920) and "Facebook post" (1080 x 1080). On a phone, "Share picture" opens the phone's own share sheet, so the seller can pick WhatsApp Status, TikTok, Facebook or any other app. On a computer the picture downloads instead. "Copy caption" copies the name, price, shop and link to paste under the post.
+- The card always shows what shoppers see on the public product page; a product that is not on sale gets no card. The price never gets cut off: it shrinks to fit. The scan code is made by Classic Mart for the store's own published products only.
+- After publishing, the confirmation now points to the share card. All new words, on the page and on the picture, are translated into Kiswahili, Luganda, French and Arabic.

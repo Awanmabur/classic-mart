@@ -152,7 +152,16 @@
         <% if (flow.canArchive) { %><form method="post" action="<%= productPath %>/archive"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= product.__v %>"><button class="outline-button full-button" type="submit">Archive Product</button></form><% } %>
         <% if (flow.publicHref && product.status === 'published') { %><a class="outline-button full-button" href="<%= flow.publicHref %>">View Published Product</a><% } %>
         </div>
-      </section><section class="panel role-tip-card"><span><svg aria-hidden="true"><use href="#i-award"></use></svg></span><div><strong>Keep your listing accurate</strong><p>Changes to product details, variants, or images require a new review. Stock adjustments do not change approved content.</p></div></section></aside>
+      </section>
+      <% if (flow.shareCard) { const card = flow.shareCard; %><section class="panel seller-share-card" id="share-card" data-share-card data-title="<%= card.title %>" data-price="<%= card.price %>" data-old-price="<%= card.oldPrice %>" data-currency="<%= card.currency %>" data-locale="<%= card.locale %>" data-shop="<%= card.shop %>" data-image="<%= card.image %>" data-link="<%= card.link %>" data-qr="<%= card.qr %>">
+        <span class="eyebrow">Sell on social media</span><h2>Share card</h2>
+        <p class="form-intro">A picture with the price, your shop name and a scan code. Post it on WhatsApp Status, TikTok or Facebook. Buyers scan it and order without making an account.</p>
+        <div class="seller-share-sizes" role="group" aria-label="Picture size"><button type="button" data-share-size="story" aria-pressed="true">Status and TikTok</button><button type="button" data-share-size="square" aria-pressed="false">Facebook post</button></div>
+        <canvas class="seller-share-preview" data-share-canvas width="1080" height="1920" role="img" aria-label="Share card preview">Share card preview</canvas>
+        <div class="seller-share-actions"><button class="primary-button full-button" type="button" data-share-send>Share picture</button><button class="outline-button full-button" type="button" data-share-download>Download picture</button><button class="outline-button full-button" type="button" data-share-caption>Copy caption</button></div>
+        <p class="seller-share-status" data-share-status role="status"></p>
+      </section><% } %>
+      <section class="panel role-tip-card"><span><svg aria-hidden="true"><use href="#i-award"></use></svg></span><div><strong>Keep your listing accurate</strong><p>Changes to product details, variants, or images require a new review. Stock adjustments do not change approved content.</p></div></section></aside>
     </div>
   <% } %>
 </section>

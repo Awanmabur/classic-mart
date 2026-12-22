@@ -254,14 +254,38 @@ test('seller products complete authenticated creation, inventory, independent re
     assert.equal((await Product.findById(product._id)).status, 'approved');
     assert.equal(await ProductMedia.countDocuments({ productId: product._id, status: 'approved' }), 3);
     await request(app).get('/media/catalogue/' + media.publicId).expect(404);
-    assert.equal((await ownerPost('publish')).status, 302);
+    // No share card before the product is on sale.
+    assert.doesNotMatch((await owner.agent.get(base).expect(200)).text, /data-share-card/);
+    await owner.agent.get(base + '/share-qr.png').expect(409);
+    const published = await ownerPost('publish');
+    assert.equal(published.status, 302);
     assert.equal((await Product.findById(product._id)).status, 'published');
+    // Published: the seller gets a share card with exactly what shoppers see, and its scan code.
+    const shareView = await owner.agent.get(base).expect(200);
+    assert.match(shareView.text, /Use the share card to post it on WhatsApp, TikTok or Facebook\./);
+    const { env } = await import('../src/config/env.js');
+    const shareLink = new URL('/products/' + product.publicId + '?country=UG', env.baseUrl).href.replaceAll('&', '&amp;');
+    assert.ok(shareView.text.includes(`data-link="${shareLink}"`), 'the card links to the public product page');
+    assert.match(shareView.text, /data-share-card[^>]*data-title="[^"]*Cotton Travel Bag[^"]*"[^>]*data-price="45000" data-old-price="50000" data-currency="UGX" data-locale="en-UG"/);
+    const escaped = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&#34;').replace(/'/g, '&#39;');
+    assert.ok(shareView.text.includes(`data-shop="${escaped(store.name)}"`), store.name);
+    assert.ok(shareView.text.includes(`data-qr="${base}/share-qr.png"`));
+    assert.match(shareView.text, /\/approved-dashboard\/share-card\.js\?v=/);
+    const code = await owner.agent.get(base + '/share-qr.png').buffer(true).parse((response, callback) => {
+      const chunks = []; response.on('data', chunk => chunks.push(chunk)); response.on('end', () => callback(null, Buffer.concat(chunks)));
+    }).expect(200);
+    assert.equal(code.headers['content-type'], 'image/png');
+    assert.match(code.headers['cache-control'], /private/);
+    const codeImage = await sharp(code.body).metadata();
+    assert.deepEqual([codeImage.format, codeImage.width, codeImage.height], ['png', 480, 480]);
+    await request(app).get(base + '/share-qr.png').expect(302);
     const publicProduct = await request(app).get('/products/' + product.publicId).expect(200);
     assert.match(publicProduct.text, /application\/ld\+json/); assert.match(publicProduct.text, /https:\/\/schema\.org/);
     assert.match(publicProduct.text, new RegExp(fields.title));
     const publicImage = await request(app).get('/media/catalogue/' + media.publicId).expect(200);
     assert.match(publicImage.headers['cache-control'], /public/);
     const customer = await actor('customer', 'UG', false);
+    await customer.agent.get(base + '/share-qr.png').expect(403);
     const cart = await customer.agent.get('/api/v1/cart').expect(200);
     const secondWarehouse = await Warehouse.create({ publicId: `wh_second_${suffix}`, storeId: store._id, ownerUserId: owner.user._id, name: 'Second Active Warehouse', country: 'UG', city: 'Kampala', address: 'Second warehouse test address', active: true });
     await StockItem.create({ publicId: `stk_second_${suffix}`, storeId: store._id, warehouseId: secondWarehouse._id, variantId: variant._id, onHand: 5 });

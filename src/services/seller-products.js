@@ -20,6 +20,7 @@ import { productSchema, variantSchema, mediaMetadataSchema, stockAdjustmentSchem
 import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { sellerOperationsAccess } from './seller-operations-access.js';
 import { assertSellerCapacity } from './seller-entitlements.js';
+import { shareCardFor, shareCardQr } from './share-cards.js';
 
 export const SELLER_PRODUCT_LIMITS = Object.freeze({ variants: 50, media: 10, minimumMedia: 3, quality: 45, warehouses: 200 });
 const revision = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -232,10 +233,19 @@ export async function sellerProductDetail(request, publicProductId = request.par
   const warehouses = await Warehouse.find({ storeId: store._id, _id: { $in: stock.map(row => row.warehouseId) } }).select('publicId name country active').limit(SELLER_PRODUCT_LIMITS.warehouses).lean();
   const warehouseById = new Map(warehouses.map(row => [key(row._id), row]));
   const variantById = new Map(variants.map(row => [key(row._id), row]));
-  return { product: product.toObject(), variants, media, category, brand, options, stockPage: stockResult.page,
+  // A picture to share on WhatsApp Status, TikTok or Facebook, for published products.
+  const shareCard = await shareCardFor(product, store);
+  return { product: product.toObject(), variants, media, category, brand, options, stockPage: stockResult.page, shareCard,
     stock: stock.map(row => ({ ...row, variantPublicId: variantById.get(key(row.variantId))?.publicId,
       warehousePublicId: warehouseById.get(key(row.warehouseId))?.publicId, warehouseName: warehouseById.get(key(row.warehouseId))?.name || 'Unavailable warehouse',
       warehouseActive: Boolean(warehouseById.get(key(row.warehouseId))?.active), available: row.onHand - row.reserved - row.damaged - row.quarantined })) };
+}
+
+// The scan code on a share card: the public link of one of the store's own
+// published products.
+export async function sellerShareCardQr(request) {
+  const { product, store } = await ownedProduct(request);
+  return shareCardQr(product, store);
 }
 
 export async function createSellerProduct(request) {

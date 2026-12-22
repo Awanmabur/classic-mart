@@ -15,7 +15,7 @@ import { snapToSellSuggestion } from '../services/snap-to-sell.js';
 import { sellerProductList, sellerProductOptions, sellerProductDetail, createSellerProduct, updateSellerProduct,
   addSellerProductVariant, updateSellerProductVariant, createSellerProductWarehouse, adjustSellerProductStock,
   uploadSellerProductImage, updateSellerProductImage, removeSellerProductImage, reorderSellerProductImages,
-  transitionSellerProduct } from '../services/seller-products.js';
+  transitionSellerProduct, sellerShareCardQr } from '../services/seller-products.js';
 import { reviewProduct } from '../services/product-moderation.js';
 import { loadModerationCataloguePage, streamModerationCatalogueCsv } from '../services/moderation-catalogue-pages.js';
 import { moderationPageGates, renderModerationPage } from '../dashboard/moderation-page-view.js';
@@ -29,6 +29,7 @@ const seller = [...common, (request, _response, next) => canAccessWorkspace(requ
 const reviewer = moderationPageGates();
 const mutationLimit = rateLimit({ scope: 'seller-products:1', windowMs: 15 * 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
 const uploadLimit = rateLimit({ scope: 'seller-products:2', windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
+const shareLimit = rateLimit({ scope: 'seller-products:3', windowMs: 15 * 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
 const productPath = id => '/seller/products/' + encodeURIComponent(id);
 
 function preservedDraft(request) {
@@ -105,6 +106,10 @@ router.get('/seller/products/export.csv', ...seller, uploadLimit, asyncHandler(a
   }
   if (!response.destroyed) response.end();
 }));
+router.get('/seller/products/:publicId/share-qr.png', ...seller, shareLimit, asyncHandler(async (request, response) => {
+  const image = await sellerShareCardQr(request);
+  response.type('png').set('Cache-Control', 'private, max-age=300').send(image);
+}));
 router.get('/seller/products/:publicId', ...seller, asyncHandler((request, response) => sellerPage(request, response)));
 for (const [id, href] of [['seller-products', '/seller/products'], ['seller-add-product', '/seller/products/new']]) {
   router.get('/dashboard/' + id, ...seller.slice(0, 6), (request, response) => response.redirect(308, href + new URL(request.originalUrl, 'http://localhost').search));
@@ -136,7 +141,7 @@ router.post('/seller/products/:publicId/images/:mediaId', ...seller, mutationLim
 }, 'Product image updated.'));
 for (const action of ['submit', 'publish', 'archive', 'reopen']) router.post('/seller/products/:publicId/' + action, ...seller, mutationLimit,
   sellerAction(request => transitionSellerProduct(request, action === 'reopen' ? 'draft' : action),
-    ({ submit: 'Product submitted for independent review.', publish: 'Product published.', archive: 'Product archived.', reopen: 'Product returned to draft. Submit it for review after editing.' })[action]));
+    ({ submit: 'Product submitted for independent review.', publish: 'Product published. Use the share card to post it on WhatsApp, TikTok or Facebook.', archive: 'Product archived.', reopen: 'Product returned to draft. Submit it for review after editing.' })[action]));
 
 async function reviewPage(request, response, error = '') {
   const flow = await loadModerationCataloguePage(request, 'moderator-products', { forPageResponse: ['GET', 'HEAD'].includes(request.method) });

@@ -1208,3 +1208,22 @@ Prices between {low} and {high} | Bei kati ya {low} na {high} | Ebbeeyi wakati w
 Show all prices | Onyesha bei zote | Laga ebbeeyi zonna | Voir tous les prix | عرض كل الأسعار
 No exact price match. Lowest prices first. | Hakuna bei inayolingana. Bei za chini kwanza. | Tewali bbeeyi ekwatagana. Ez'wansi zisooka. | Aucun prix exact. Les moins chers d'abord. | لا يوجد سعر مطابق. الأقل سعراً أولاً.
 Lowest prices first | Bei za chini kwanza | Ebbeeyi entono zisooka | Les moins chers d'abord | الأقل سعراً أولاً
+Sold by {name} | Inauzwa na {name} | Kitundibwa {name} | Vendu par {name} | يبيعه {name}
+Scan to order | Skani uagize | Sikaana olagire | Scannez pour commander | امسح للطلب
+Sell on social media | Uza kwenye mitandao ya kijamii | Tunda ku mikutu gy'empuliziganya | Vendez sur les réseaux sociaux | بِع على وسائل التواصل
+Share card | Kadi ya kushiriki | Kaadi y'okugabana | Carte à partager | بطاقة للمشاركة
+A picture with the price, your shop name and a scan code. Post it on WhatsApp Status, TikTok or Facebook. Buyers scan it and order without making an account. | Picha yenye bei, jina la duka lako na msimbo wa kuskani. Iweke kwenye WhatsApp Status, TikTok au Facebook. Wanunuzi wanaiskani na kuagiza bila kufungua akaunti. | Ekifaananyi ekiriko ebbeeyi, erinnya ly'edduuka lyo ne koodi ey'okusikaana. Kiteeke ku WhatsApp Status, TikTok oba Facebook. Abaguzi bakisikaana ne balagira nga tebeetaaga akawunti. | Une image avec le prix, le nom de votre boutique et un code à scanner. Publiez-la sur WhatsApp Status, TikTok ou Facebook. Les acheteurs la scannent et commandent sans créer de compte. | صورة فيها السعر واسم متجرك ورمز للمسح. انشرها في حالة واتساب أو تيك توك أو فيسبوك. يمسحها المشترون ويطلبون دون إنشاء حساب.
+Picture size | Ukubwa wa picha | Obunene bw'ekifaananyi | Taille de l'image | حجم الصورة
+Status and TikTok | Status na TikTok | Status ne TikTok | Statut et TikTok | الحالة وتيك توك
+Facebook post | Chapisho la Facebook | Ekiwandiiko ku Facebook | Publication Facebook | منشور فيسبوك
+Share card preview | Onyesho la kadi | Okulaba kaadi | Aperçu de la carte | معاينة البطاقة
+Share picture | Shiriki picha | Gabana ekifaananyi | Partager l'image | شارك الصورة
+Download picture | Pakua picha | Wanula ekifaananyi | Télécharger l'image | تنزيل الصورة
+Copy caption | Nakili maelezo | Koppa ebigambo | Copier la légende | انسخ التعليق
+The scan code could not be loaded. Refresh to try again. | Msimbo wa kuskani haukupakia. Onyesha upya ujaribu tena. | Koodi ey'okusikaana tetikidde. Ddamu otikke omukutu ogezeeko nate. | Le code à scanner n'a pas pu être chargé. Actualisez pour réessayer. | تعذّر تحميل رمز المسح. حدّث الصفحة وحاول مجدداً.
+Order here. No account needed. | Agiza hapa. Huhitaji akaunti. | Lagira wano. Tekyetaagisa akawunti. | Commandez ici. Aucun compte requis. | اطلب من هنا. لا حاجة إلى حساب.
+Picture saved. Post it from your phone gallery. | Picha imehifadhiwa. Iweke kutoka kwenye picha za simu yako. | Ekifaananyi kiterekeddwa. Kiteeke ng'oyima mu bifaananyi by'essimu yo. | Image enregistrée. Publiez-la depuis la galerie de votre téléphone. | حُفظت الصورة. انشرها من معرض صور هاتفك.
+Caption copied. Paste it under your post. | Maelezo yamenakiliwa. Yabandike chini ya chapisho lako. | Ebigambo bikoppeddwa. Bisse wansi w'ekiwandiiko kyo. | Légende copiée. Collez-la sous votre publication. | نُسخ التعليق. ألصقه تحت منشورك.
+Shared. Thank you for selling on Classic Mart. | Imeshirikiwa. Asante kwa kuuza kwenye Classic Mart. | Kigabanyiziddwa. Webale okutundira ku Classic Mart. | Partagé. Merci de vendre sur Classic Mart. | تمت المشاركة. شكراً لبيعك على Classic Mart.
+The picture could not be made. Refresh to try again. | Picha haikuweza kutengenezwa. Onyesha upya ujaribu tena. | Ekifaananyi tekisobodde kukolebwa. Ddamu otikke omukutu ogezeeko nate. | L'image n'a pas pu être créée. Actualisez pour réessayer. | تعذّر إنشاء الصورة. حدّث الصفحة وحاول مجدداً.
+Product published. Use the share card to post it on WhatsApp, TikTok or Facebook. | Bidhaa imechapishwa. Tumia kadi ya kushiriki kuiweka kwenye WhatsApp, TikTok au Facebook. | Ekintu kifulumiziddwa. Kozesa kaadi y'okugabana okukiteeka ku WhatsApp, TikTok oba Facebook. | Produit publié. Utilisez la carte à partager pour le publier sur WhatsApp, TikTok ou Facebook. | نُشر المنتج. استخدم بطاقة المشاركة لنشره على واتساب أو تيك توك أو فيسبوك.

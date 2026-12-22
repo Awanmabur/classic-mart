@@ -75,3 +75,15 @@ label.snap-filled > :is(input, select, textarea) { border-color: #fb923c; box-sh
 @media (max-width: 620px) {
   .snap-pick { flex: 1 1 100%; }
 }
+
+/* Share card: a picture to post on WhatsApp Status, TikTok or Facebook. */
+.seller-share-card { display: grid; gap: 12px; }
+.seller-share-card h2 { margin: 0; }
+.seller-share-sizes { display: flex; flex-wrap: wrap; gap: 8px; }
+.seller-share-sizes button { min-height: 38px; border: 1px solid #dfe3e7; border-radius: 999px; padding: 0 14px; background: #fff; color: #4f5967; font: inherit; font-weight: 800; cursor: pointer; }
+.seller-share-sizes button[aria-pressed="true"] { border-color: var(--orange); background: var(--orange-soft); color: var(--orange-dark); }
+.seller-share-sizes button:focus-visible { outline: 3px solid rgba(255,101,0,.3); outline-offset: 2px; }
+.seller-share-preview { display: block; width: 100%; max-width: 300px; height: auto; margin: 0 auto; border-radius: 20px; box-shadow: 0 14px 36px rgba(18,32,51,.16); background: #fff2e8; }
+.seller-share-actions { display: grid; gap: 8px; }
+.seller-share-status { min-height: 1.2em; margin: 0; color: #4f5967; font-weight: 700; overflow-wrap: anywhere; }
+.seller-share-status:empty { display: none; }
