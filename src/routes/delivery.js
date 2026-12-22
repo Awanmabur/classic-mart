@@ -16,6 +16,7 @@ import { assertWarehouseAccess } from '../services/warehouse-operations.js';
 import { advanceDelivery, closeDeliveryException, createDeliveryOffer, deliveryEvidenceImage, loadDeliveryPage, loadWarehouseDeliveryPage, respondDeliveryOffer, reviewCodReceipt, reviewDeliveryProfile, saveDeliveryProfile, setDeliveryAvailability, uploadDeliveryEvidence } from '../services/delivery-workspace.js';
 import { savePayoutAccount, requestPayout } from '../services/payments.js';
 import { shareRiderLocation, stopRiderLocation } from '../services/delivery-live.js';
+import { receiveDoorReturn, recordDoorReturn } from '../services/door-trial.js';
 import { uploadVerificationImage } from '../services/media.js';
 
 const router = Router();
@@ -69,10 +70,12 @@ action('/delivery/profile/evidence', request => uploadDeliveryEvidence(request, 
 action('/delivery/availability', setDeliveryAvailability, 'overview', 'Availability updated.');
 for (const decision of ['accept', 'decline']) action('/delivery/offers/:publicId/' + decision, request => respondDeliveryOffer(request, decision), 'offers', decision === 'accept' ? 'Delivery assigned to you.' : 'Offer declined.');
 action('/delivery/jobs/:publicId/evidence', uploadDeliveryEvidence, 'jobs', 'Private delivery evidence saved.', { multipart: true });
+action('/delivery/jobs/:publicId/door-return', recordDoorReturn, 'jobs', 'Saved what the buyer gave back at the door.');
 action('/delivery/jobs/:publicId/cod-handover', request => uploadDeliveryEvidence(request, { cod: true }), 'jobs', 'Cash receipt recorded for independent Warehouse review.', { multipart: true });
 for (const status of ['picked_up', 'in_transit', 'delivered', 'failed', 'rescheduled', 'return_to_sender', 'returned']) action('/delivery/jobs/:publicId/' + status, request => advanceDelivery(request, status), 'jobs', 'Delivery custody updated.');
 action('/warehouse/carriers/:publicId/review', reviewDeliveryProfile, 'carriers', 'Carrier verification reviewed.', { warehouse: true });
 action('/warehouse/deliveries/:publicId/offer', createDeliveryOffer, 'deliveries', 'Explicit delivery offer created.', { warehouse: true });
+action('/warehouse/deliveries/:publicId/door-return-received', receiveDoorReturn, 'deliveries', 'Items given back at the door received.', { warehouse: true });
 action('/warehouse/deliveries/:publicId/review-cod', reviewCodReceipt, 'deliveries', 'Cash receipt reviewed for Finance.', { warehouse: true });
 action('/warehouse/delivery-exceptions/:publicId/resolve', closeDeliveryException, 'deliveries', 'Delivery exception reviewed.', { warehouse: true });
 // Existing logistics forms use the same current transactional boundaries.

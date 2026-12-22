@@ -74,6 +74,10 @@
     return document.querySelector('input[name="delivery"]:checked')?.value || 'standard';
   }
 
+  function sharedChosen() {
+    return selectedDelivery() === 'standard' && Boolean(document.querySelector('#checkoutShared')?.checked) && !document.querySelector('#checkoutSharedField')?.hidden;
+  }
+
   function selectedPayment() {
     return document.querySelector('input[name="payment"]:checked')?.value || 'mobile';
   }
@@ -123,6 +127,7 @@
           <div class="cart-item-meta"><span>${escapeHtml(product.category || 'product')}</span><b>${escapeHtml(product.brand || 'Classic Mart')}</b></div>
           <a href="/products/${encodeURIComponent(product.id)}"><h3>${escapeHtml(product.name)}</h3></a>
           <p>${escapeHtml(product.shippingInformation || 'Ready for marketplace delivery')}</p>
+          ${product.doorTrial ? '<span class="cm-cart-door-trial">Try at the door</span>' : ''}
           <div class="cart-item-bottom">
             <div class="cart-quantity" aria-label="Quantity for ${escapeHtml(product.name)}"><button data-cart-minus="${escapeHtml(lineId)}" type="button" aria-label="Decrease quantity">−</button><strong>${quantity}</strong><button data-cart-plus="${escapeHtml(lineId)}" type="button" aria-label="Increase quantity">+</button></div>
             <button class="cart-item-action" data-save-later="${escapeHtml(lineId)}" data-product-id="${escapeHtml(product.id)}" type="button">Save for later</button>
@@ -276,10 +281,11 @@
     const data = checkoutData();
     const quotedHours = Number(checkoutReview?.delivery?.slaHours || 0);
     const estimate = quotedHours > 0 ? ` · Estimated within ${quotedHours} hours` : '';
+    const shared = checkoutReview?.delivery?.sharedDelivery;
     const deliveryLabels = {
-      standard: 'Standard delivery' + estimate,
+      standard: shared ? `Shared delivery with neighbours · ${sharedDay(shared.runDate)}` : 'Standard delivery' + estimate,
       express: 'Express delivery' + estimate,
-      pickup: 'Store pickup · Collection notice will be sent'
+      pickup: checkoutReview?.delivery?.pickupPoint?.agent ? `Collect at ${checkoutReview.delivery.pickupPoint.name} · We will send your collection code` : 'Store pickup · Collection notice will be sent'
     };
     renderConfirmItems();
     if (data.gift) {
@@ -498,6 +504,7 @@
     if (on && $('#pickupPointFields')) $('#pickupPointFields').hidden = true;
     checkoutReview = null;
     updateChoiceStyles();
+    renderSharedOffer();
     if (on) $('#checkoutGiftFrom')?.focus();
   }
   $('#checkoutGift')?.addEventListener('change', event => applyGiftMode(event.target.checked));
@@ -536,6 +543,31 @@
     profileLoaded = true;
   }
 
+  // Share the ride with neighbours: offered under standard delivery when the
+  // shopper's area runs a shared trip that costs less than usual delivery.
+  let sharedOffer = null;
+  let paymentsOff = {};
+  function sharedDay(ymd) {
+    const [year, month, date] = String(ymd || '').split('-').map(Number);
+    if (!year || !month || !date) return '';
+    try { return new Intl.DateTimeFormat(displayLocale, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(Date.UTC(year, month - 1, date))); }
+    catch { return ymd; }
+  }
+  function renderSharedOffer() {
+    const field = $('#checkoutSharedField');
+    if (!field) return;
+    const factor = ['UGX', 'RWF'].includes(displayCurrency) ? 1 : 100;
+    const serverTotals = window.ClassicMartCart?.getServerTotals?.();
+    const subtotalMinor = serverTotals ? serverTotals.subtotalMinor - (serverTotals.discountMinor || 0) : calculateTotals().subtotal * factor;
+    const freeFrom = Number(sharedOffer?.freeFromMinor || 0);
+    const show = Boolean(sharedOffer) && selectedDelivery() === 'standard' && !giftOn() && !(freeFrom > 0 && subtotalMinor >= freeFrom);
+    field.hidden = !show;
+    const box = $('#checkoutShared');
+    if (!show) { if (box?.checked) { box.checked = false; checkoutReview = null; } return; }
+    $('#checkoutSharedText').textContent = `Pay ${money(sharedOffer.feeMinor / factor)} instead of ${money(sharedOffer.standardFeeMinor / factor)}. It comes on ${sharedDay(sharedOffer.runDate)}.`;
+    $('#checkoutSharedNeighbours').textContent = sharedOffer.neighbours > 0 ? `${sharedOffer.neighbours} neighbours are already on that trip` : '';
+  }
+
   async function loadCheckoutOptions() {
     const city = $('#checkoutCity')?.value?.trim() || '';
     try {
@@ -545,10 +577,14 @@
       const select = $('#checkoutPickupPoint');
       if (select) {
         const current = select.value;
-        select.innerHTML = '<option value="">Choose a pickup point</option>' + (data.pickupPoints || []).map(point => `<option value="${escapeHtml(point.id)}">${escapeHtml(point.name)} — ${escapeHtml(point.city)}</option>`).join('');
+        select.innerHTML = '<option value="">Choose a pickup point</option>' + (data.pickupPoints || []).map(point => `<option value="${escapeHtml(point.id)}"${point.agent ? ' data-agent="1"' : ''}>${point.agent ? 'Neighbourhood shop: ' : ''}${escapeHtml(point.name)} — ${escapeHtml(point.city)}</option>`).join('');
         if ([...select.options].some(option => option.value === current)) select.value = current;
       }
+      sharedOffer = data.sharedDelivery ? { ...data.sharedDelivery, freeFromMinor: Number(data.freeStandardShippingThresholdMinor || 0) } : null;
+      renderSharedOffer();
+      paymentsOff = Object.fromEntries(Object.entries(data.payments || {}).filter(([, on]) => on === false));
       $$('input[name="payment"]').forEach(input => { input.disabled = data.payments?.[input.value] === false; });
+      updateChoiceStyles();
       // Mobile money is the default. Where a way to pay is switched off, the
       // next one that works is chosen instead.
       const chosen = $('input[name="payment"]:checked');
@@ -588,10 +624,22 @@
   }
 
   function updateChoiceStyles() {
-    $$('.checkout-choice').forEach(choice => choice.classList.toggle('active', choice.querySelector('input')?.checked));
-    $$('.payment-tab').forEach(tab => tab.classList.toggle('active', tab.querySelector('input')?.checked));
     const pickupFields = $('#pickupPointFields');
     if (pickupFields) pickupFields.hidden = selectedDelivery() !== 'pickup';
+    // A neighbourhood shop holds parcels, not cash: pay first, collect with a code.
+    const shopChosen = selectedDelivery() === 'pickup' && $('#checkoutPickupPoint')?.selectedOptions?.[0]?.dataset.agent === '1';
+    const cod = $('input[name="payment"][value="cod"]');
+    if (cod) {
+      cod.disabled = shopChosen || paymentsOff.cod === false;
+      if (cod.disabled && cod.checked) { const mobile = $('input[name="payment"][value="mobile"]'); if (mobile && !mobile.disabled) { mobile.checked = true; checkoutReview = null; } }
+    }
+    const pickupHelp = $('#pickupPointHelp');
+    if (pickupHelp) {
+      pickupHelp.dataset.usual ||= pickupHelp.textContent;
+      pickupHelp.textContent = shopChosen ? 'A shop near you keeps your parcel. Pay now with mobile money or card, then collect it with the code we send you.' : pickupHelp.dataset.usual;
+    }
+    $$('.checkout-choice').forEach(choice => choice.classList.toggle('active', choice.querySelector('input')?.checked));
+    $$('.payment-tab').forEach(tab => tab.classList.toggle('active', tab.querySelector('input')?.checked));
     const payment = selectedPayment();
     $$('[data-payment-panel]').forEach(panel => { panel.hidden = panel.dataset.paymentPanel !== payment; });
     updateTotalElements();
@@ -728,7 +776,7 @@
         method: 'POST', credentials: 'same-origin',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
         body: JSON.stringify({ deliveryMethod: data.delivery, paymentMethod: data.payment, city: data.city, pickupPointId: data.pickupPointId,
-          contact: contactData(data), rewardPublicId: $('#checkoutReward')?.value || '', ...addressSource(), ...(data.gift ? { gift: data.gift } : {}) })
+          sharedDelivery: sharedChosen(), contact: contactData(data), rewardPublicId: $('#checkoutReward')?.value || '', ...addressSource(), ...(data.gift ? { gift: data.gift } : {}) })
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error?.message || 'Checkout review failed.');
@@ -749,7 +797,8 @@
   });
 
   document.addEventListener('change', event => {
-    if (event.target.matches('input[name="delivery"], input[name="payment"]')) { checkoutReview = null; updateChoiceStyles(); }
+    if (event.target.matches('input[name="delivery"], input[name="payment"]')) { checkoutReview = null; updateChoiceStyles(); renderSharedOffer(); }
+    if (event.target.matches('#checkoutShared')) checkoutReview = null;
     if (event.target.matches('#checkoutCity')) loadCheckoutOptions();
     if (event.target.matches('#checkoutSavedAddress')) {
       fillSavedAddress(savedAddresses.find(row => row.id === event.target.value));
@@ -757,6 +806,7 @@
       loadCheckoutOptions();
     }
     if (event.target.matches('#checkoutReward, #checkoutPickupPoint')) checkoutReview = null;
+    if (event.target.matches('#checkoutPickupPoint')) updateChoiceStyles();
   });
   $('#checkoutDetailsForm')?.addEventListener('input', event => {
     checkoutReview = null;
@@ -781,6 +831,7 @@
           idempotencyKey: orderIdempotencyKey,
           deliveryMethod: data.delivery,
           paymentMethod: data.payment,
+          sharedDelivery: sharedChosen(),
           whatsappUpdates: Boolean($('#checkoutWhatsapp')?.checked) && !giftOn(),
           city: data.city,
           pickupPointId: data.pickupPointId,

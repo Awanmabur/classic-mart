@@ -20,3 +20,5 @@
 .cm-delivery-pulse { transform-origin: center; transform-box: fill-box; animation: cm-delivery-pulse 1.8s ease-out infinite; }
 @keyframes cm-delivery-pulse { from { opacity: .55; transform: scale(.6); } to { opacity: 0; transform: scale(1.8); } }
 @media (prefers-reduced-motion: reduce) { .cm-delivery-pulse { animation: none; opacity: .25; } }
+/* Order tracking: collecting from a neighbourhood shop. */
+.tracking-collection-code { font-size: 28px; font-weight: 800; letter-spacing: .2em; color: #8a3a00; margin: 4px 0; }

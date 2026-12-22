@@ -52,7 +52,9 @@ const draft = settings.draft || {};
 const initials = String(profile.name || user?.name || 'Admin').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 const profileFields = [profile.name, profile.teamName, profile.email, profile.phone, profile.registrationCountry, profile.bio];
 const completion = Math.round(profileFields.filter(value => typeof value === 'string' && value.trim()).length / profileFields.length * 100);
-const tabs = [['profile','Personal information'],['business','Workspace details'],['payments','Workspace preferences'],['notifications','Communication'],['security','Password & Security']];
+const tabs = [['profile','Personal information'],['business','Workspace details'],['payments','Workspace preferences'],['notifications','Communication'],['security','Password & Security'],['delivery','Shared delivery']];
+const weekdayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const zoneMoney = (minor, currency) => { let digits = 2; try { digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits; } catch {} return Number(minor || 0) / 10 ** digits; };
 const sectionHref = value => adminPage.href + '?' + new URLSearchParams({ section: value, country: selectedCountry });
 const settingsPostHref = value => value + '?' + new URLSearchParams({ country: selectedCountry });
 const eventDate = value => { const date = new Date(value); if (!value || !Number.isFinite(date.getTime())) return 'Not specified'; try { return new Intl.DateTimeFormat(user?.locale || 'en', { timeZone: settings.timeZone || 'UTC', dateStyle: 'medium', timeStyle: 'short' }).format(date); } catch { return date.toISOString(); } };
@@ -127,6 +129,45 @@ const checked = value => [true, 'true', 'on', '1'].includes(value);
         <h2>Password &amp; Security</h2><p class="form-intro">Protect the account and review signed-in sessions.</p>
         <div class="role-security-row"><span><svg aria-hidden="true"><use href="#i-shield"></use></svg></span><div><strong>Two-factor authentication</strong><small><%= settings.security?.mfaEnabled ? 'Authenticator enabled for this account.' : 'Authenticator enrollment is required for privileged administrative actions.' %></small></div><a class="soft-button" href="/account/security"><%= settings.security?.mfaEnabled ? 'Manage' : 'Enable' %></a></div>
         <div class="role-security-row"><span><svg aria-hidden="true"><use href="#i-eye"></use></svg></span><div><strong>Active sessions</strong><small><%= settings.security?.activeSessions ?? '—' %> signed-in devices</small></div><a class="outline-button" href="/account/security">Review</a></div>
+      </section>
+      <% } else if (section === 'delivery') { %>
+      <section class="panel form-panel role-settings-panel active" data-role-settings-panel="delivery" id="shared-delivery">
+        <h2>Share delivery with neighbours</h2><p class="form-intro">On the days you choose, one rider trip carries every shared order in an area, so each buyer pays a lower fee. Orders placed before the cut-off hour join the next day's trip. The lower fee is fixed when the buyer orders, so nobody pays more later.</p>
+        <% const zones = settings.deliveryZones || []; %>
+        <% if (!zones.length) { %><p class="form-intro">No delivery areas are set up for this market yet.</p><% } %>
+        <% for (const zone of zones) { %>
+        <form class="role-form-grid shared-delivery-zone" method="post" action="<%= settingsPostHref('/operations/logistics/zones/' + encodeURIComponent(zone.publicId) + '/shared-delivery') %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= zone.version %>">
+          <h3 class="wide"><%= zone.name %> <small>· <%= zone.country %> · <%= zone.cities.slice(0, 6).join(', ') %><%= zone.cities.length > 6 ? '…' : '' %><%= zone.active ? '' : ' · inactive' %></small></h3>
+          <label class="wide checkbox-row"><input type="checkbox" name="enabled" value="on" <%= zone.shared.enabled ? 'checked' : '' %>> Offer a shared trip in this area</label>
+          <label>Shared trip fee (<%= zone.currency %>)<input name="fee" inputmode="decimal" value="<%= zoneMoney(zone.shared.feeMinor, zone.currency) %>" maxlength="20"><small>Usual delivery: <%= formatMoney(zone.standardFeeMinor, zone.currency) %></small></label>
+          <label>Cut-off hour<select name="cutoffHour"><% for (let hour = 0; hour < 24; hour++) { %><option value="<%= hour %>" <%= Number(zone.shared.cutoffHour) === hour ? 'selected' : '' %>><%= String(hour).padStart(2, '0') %>:00</option><% } %></select></label>
+          <fieldset class="wide"><legend>Days of the shared trip</legend><% weekdayNames.forEach((name, index) => { %><label class="checkbox-row"><input type="checkbox" name="day<%= index %>" value="on" <%= zone.shared.weekdays.includes(index) ? 'checked' : '' %>> <%= name %></label><% }) %></fieldset>
+          <button class="primary-button" type="submit">Save <%= zone.name %></button>
+        </form>
+        <% } %>
+        <div class="pickup-agents-block" id="pickup-agents">
+        <h2>Neighbourhood pickup agents</h2><p class="form-intro">Shops near buyers that hold parcels for collection. Approve a shop and set what it earns for each parcel a buyer collects. Buyers pay online or with mobile money for these parcels; shops never hold cash.</p>
+        <% const agents = settings.pickupAgents || []; %>
+        <% if (!agents.length) { %><p class="form-intro">No shops have applied yet. Shop owners apply from the "Become a pickup agent" page.</p><% } %>
+        <% for (const agent of agents) { %>
+        <form class="role-form-grid pickup-agent-decision" method="post" action="<%= settingsPostHref('/operations/pickup-agents/' + encodeURIComponent(agent.publicId) + '/decision') %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= agent.version %>">
+          <h3 class="wide"><%= agent.name %> <small>· <%= agent.status %> · <%= agent.country %><%= agent.shopType ? ' · ' + agent.shopType : '' %></small></h3>
+          <p class="wide"><%= agent.address %>, <%= agent.city %> · <a class="plain-link" href="tel:<%= agent.phone %>"><%= agent.phone %></a> · <%= agent.openingHours %><% if (agent.status === 'approved') { %> · Earns <%= formatMoney(agent.feeMinor, agent.currency) %> per parcel<% } %></p>
+          <% if (agent.decisionNote) { %><p class="wide"><small><%= agent.decisionNote %></small></p><% } %>
+          <% if (agent.status !== 'rejected') { %>
+          <label>Fee per parcel<input name="fee" inputmode="decimal" maxlength="20" value="<%= agent.status === 'approved' ? zoneMoney(agent.feeMinor, agent.currency) : '' %>"></label>
+          <label>Note to the shop<input name="note" maxlength="500" placeholder="Needed when pausing a shop"></label>
+          <div class="wide role-form-actions">
+            <button class="primary-button" type="submit" name="decision" value="approve"><%= agent.status === 'approved' ? 'Save fee' : agent.status === 'suspended' ? 'Approve again' : 'Approve' %></button>
+            <% if (agent.status === 'pending') { %><button class="outline-button" type="submit" name="decision" value="reject">Turn down</button><% } %>
+            <% if (agent.status === 'approved') { %><button class="outline-button" type="submit" name="decision" value="suspend">Pause</button><% } %>
+          </div>
+          <% } %>
+        </form>
+        <% } %>
+        </div>
       </section>
       <% } %>
     </div>

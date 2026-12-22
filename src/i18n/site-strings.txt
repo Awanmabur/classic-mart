@@ -1257,6 +1257,62 @@ Check the items, add where to deliver, then pay with Mobile Money or card. No ac
 Continue to pay | Endelea kulipa | Weeyongere osasule | Continuer vers le paiement | تابع إلى الدفع
 Order by SMS | Agiza kwa SMS | Gula ku SMS | Commander par SMS | اطلب عبر الرسائل القصيرة
 Shop by USSD | Nunua kwa USSD | Gula ku USSD | Acheter par USSD | تسوّق عبر USSD
+Try it at the door. | Ijaribu mlangoni. | Kigezese ku mulyango. | Essayez-le à la porte. | جرّبه عند الباب.
+Give back what you do not want to the rider and pay only for what you keep. | Rudisha usichotaka kwa msafirishaji, na ulipe tu kwa unachobaki nacho. | Ddiza ky'otayagala eri omuvuzi, osasule ku by'osigaza byokka. | Rendez au livreur ce que vous ne voulez pas et payez seulement ce que vous gardez. | أعد ما لا تريده إلى المندوب وادفع فقط ثمن ما تحتفظ به.
+Try at the door | Jaribu mlangoni | Gezesa ku mulyango | Essayer à la porte | جرّب عند الباب
+Let buyers try this at the door | Ruhusu wanunuzi kujaribu hii mlangoni | Kkiriza abaguzi okukigezesa ku mulyango | Laisser les acheteurs l'essayer à la porte | اسمح للمشترين بتجربته عند الباب
+Share the ride with neighbours | Shiriki safari na majirani | Gabana olugendo ne baliraanwa | Partagez la livraison avec vos voisins | شارك التوصيل مع جيرانك
+Share the ride with neighbours tomorrow: {price} | Shiriki safari na majirani kesho: {price} | Gabana olugendo ne baliraanwa enkya: {price} | Partagez la livraison avec vos voisins demain : {price} | شارك التوصيل مع جيرانك غدًا: {price}
+Share the ride with neighbours on {day}: {price} | Shiriki safari na majirani siku ya {day}: {price} | Gabana olugendo ne baliraanwa ku {day}: {price} | Partagez la livraison avec vos voisins le {day} : {price} | شارك التوصيل مع جيرانك يوم {day}: {price}
+{n} neighbours are already on that trip | Majirani {n} tayari wako kwenye safari hiyo | Baliraanwa {n} bali dda ku lugendo olwo | {n} voisins sont déjà sur cette tournée | {n} من الجيران على هذه الرحلة بالفعل
+Pay {price} instead of {was}. It comes on {day}. | Lipa {price} badala ya {was}. Kitafika siku ya {day}. | Sasula {price} mu kifo kya {was}. Kijja ku {day}. | Payez {price} au lieu de {was}. Livraison le {day}. | ادفع {price} بدلًا من {was}. يصل يوم {day}.
+Shared delivery with neighbours · {day} | Usafirishaji wa pamoja na majirani · {day} | Okuleeta okugabana ne baliraanwa · {day} | Livraison partagée avec les voisins · {day} | توصيل مشترك مع الجيران · {day}
+Shared delivery with neighbours on {day} | Usafirishaji wa pamoja na majirani siku ya {day} | Okuleeta okugabana ne baliraanwa ku {day} | Livraison partagée avec les voisins le {day} | توصيل مشترك مع الجيران يوم {day}
+Ask people who bought it | Waulize walionunua | Buuza abaakigula | Demandez à ceux qui l'ont acheté | اسأل من اشتروه
+No answers yet. Ask, and people who bought it will be asked to help. | Bado hakuna majibu. Uliza, na walionunua wataombwa kusaidia. | Tewannaba kuddibwamu. Buuza, abaakigula bajja kusabibwa okuyamba. | Pas encore de réponse. Posez votre question, et ceux qui l'ont acheté seront invités à aider. | لا توجد إجابات بعد. اسأل، وسيُطلب ممن اشتروه المساعدة.
+Seller | Muuzaji | Omutunzi | Vendeur | البائع
+Bought this | Alinunua | Yakigula | L'a acheté | اشتراه
+Report | Ripoti | Loopa | Signaler | إبلاغ
+Reported | Imeripotiwa | Kiroopeddwa | Signalé | تم الإبلاغ
+You bought this. Can you help? | Ulinunua hiki. Unaweza kusaidia? | Wakigula. Oyinza okuyamba? | Vous l'avez acheté. Pouvez-vous aider ? | لقد اشتريته. هل يمكنك المساعدة؟
+Share what you found after buying it | Eleza ulichogundua baada ya kununua | Gamba ky'ozudde ng'omaze okukigula | Partagez ce que vous avez constaté après l'achat | شارك ما وجدته بعد شرائه
+Answer | Jibu | Ddamu | Répondre | أجب
+Thank you. Your answer now shows as "Bought this". | Asante. Jibu lako sasa linaonekana kama "Alinunua". | Webale. Eky'okuddamu kyo kati kirabika nga "Yakigula". | Merci. Votre réponse s'affiche maintenant avec « L'a acheté ». | شكرًا. تظهر إجابتك الآن بعلامة "اشتراه".
+Add photos or a short video | Ongeza picha au video fupi | Gattako ebifaananyi oba vidiyo ennyimpi | Ajoutez des photos ou une courte vidéo | أضف صورًا أو فيديو قصيرًا
+Up to 4 photos and 1 video of up to 60 seconds. Shown after the review is checked. | Hadi picha 4 na video 1 ya sekunde 60 au chini. Huonyeshwa baada ya maoni kukaguliwa. | Ebifaananyi okutuuka ku 4 ne vidiyo 1 etasukka sikonda 60. Birabika ng'endowooza ekeberiddwa. | Jusqu'à 4 photos et 1 vidéo de 60 secondes maximum. Affichées après vérification de l'avis. | حتى 4 صور وفيديو واحد لا يزيد عن 60 ثانية. تظهر بعد مراجعة التقييم.
+Question sent. The seller and people who bought it will be asked. | Swali limetumwa. Muuzaji na walionunua wataulizwa. | Ekibuuzo kiweereddwa. Omutunzi n'abaakigula bajja kubuuzibwa. | Question envoyée. Le vendeur et ceux qui l'ont acheté seront sollicités. | أُرسل السؤال. سيُسأل البائع ومن اشتروه.
+Adding your photos and video… | Inaongeza picha na video zako… | Ebifaananyi byo ne vidiyo bigattibwako… | Ajout de vos photos et de votre vidéo… | جارٍ إضافة صورك والفيديو…
+Photo from the buyer | Picha kutoka kwa mnunuzi | Ekifaananyi okuva eri omuguzi | Photo de l'acheteur | صورة من المشتري
+Video from the buyer | Video kutoka kwa mnunuzi | Vidiyo okuva eri omuguzi | Vidéo de l'acheteur | فيديو من المشتري
+With photos and videos ({n}) | Zenye picha na video ({n}) | Ezirina ebifaananyi ne vidiyo ({n}) | Avec photos et vidéos ({n}) | مع صور وفيديوهات ({n})
+Become a Pickup Agent | Kuwa Wakala wa Vifurushi | Fuuka Omukozi w'Ebipapula | Devenir point relais | كن وكيل استلام الطرود
+Become a pickup agent | Kuwa wakala wa vifurushi | Fuuka omukozi w'ebipapula | Devenir point relais | كن وكيل استلام الطرود
+Neighbourhood pickup agents | Mawakala wa vifurushi mtaani | Abakozi b'ebipapula mu kitundu | Points relais de quartier | وكلاء استلام الطرود في الحي
+Hold Classic Mart parcels at your shop for buyers who live nearby. They collect with a code, you hand the parcel over, and you earn a fee for every parcel. | Hifadhi vifurushi vya Classic Mart dukani kwako kwa wanunuzi wanaoishi karibu. Wanachukua kwa msimbo, unawakabidhi kifurushi, na unapata ada kwa kila kifurushi. | Tereka ebipapula bya Classic Mart mu dduuka lyo ku lw'abaguzi ababeera okumpi. Babikima nga bakozesa koodi, obawa ekipapula, era ofuna ssente ku buli kipapula. | Gardez les colis Classic Mart dans votre boutique pour les acheteurs du quartier. Ils les retirent avec un code, vous remettez le colis et vous touchez une commission pour chaque colis. | احتفظ بطرود Classic Mart في متجرك للمشترين القريبين. يستلمونها برمز، وتسلّمهم الطرد، وتحصل على أجر عن كل طرد.
+How it works | Jinsi inavyofanya kazi | Engeri gye kikola | Comment ça marche | كيف يعمل
+Apply with your shop | Tuma ombi kwa duka lako | Saba ng'okozesa edduuka lyo | Postulez avec votre boutique | قدّم طلباً باسم متجرك
+Shop name | Jina la duka | Erinnya ly'edduuka | Nom de la boutique | اسم المتجر
+Town | Mji | Ekibuga | Ville | المدينة
+Where it is | Mahali lilipo | Gye liri | Adresse | الموقع
+Shop phone | Simu ya duka | Essimu y'edduuka | Téléphone de la boutique | هاتف المتجر
+Opening hours | Saa za kufungua | Essaawa z'okuggulawo | Heures d'ouverture | ساعات العمل
+Sign in to apply | Ingia ili kutuma ombi | Yingira osobole okusaba | Connectez-vous pour postuler | سجّل الدخول للتقديم
+Create an account | Fungua akaunti | Kola akawunti | Créer un compte | أنشئ حساباً
+We are checking your shop | Tunakagua duka lako | Tukebera edduuka lyo | Nous vérifions votre boutique | نحن نراجع متجرك
+Waiting for buyers ({n}) | Inasubiri wanunuzi ({n}) | Birindiridde abaguzi ({n}) | En attente des acheteurs ({n}) | بانتظار المشترين ({n})
+On their way to you ({n}) | Viko njiani kuja kwako ({n}) | Biri mu kkubo okujja gy'oli ({n}) | En route vers vous ({n}) | في الطريق إليك ({n})
+Hand over | Kabidhi | Kwasa | Remettre | سلّم
+Buyer's collection code | Msimbo wa mnunuzi wa kuchukua | Koodi y'omuguzi ey'okukima | Code de retrait de l'acheteur | رمز استلام المشتري
+This month | Mwezi huu | Omwezi guno | Ce mois-ci | هذا الشهر
+Collect from a neighbourhood shop | Chukua kutoka duka la mtaani | Kima okuva ku dduuka ery'omu kitundu | Retrait dans une boutique du quartier | الاستلام من متجر في الحي
+Your order is ready to collect. | Agizo lako liko tayari kuchukuliwa. | Order yo yetegefu okukimibwa. | Votre commande est prête à être retirée. | طلبك جاهز للاستلام.
+Show this code at the shop: | Onyesha msimbo huu dukani: | Laga koodi eno ku dduuka: | Montrez ce code à la boutique : | أظهر هذا الرمز في المتجر:
+Only give this code to the shop when you have your parcel in your hands. | Toa msimbo huu kwa duka tu ukiwa na kifurushi chako mkononi. | Wa edduuka koodi eno nga ekipapula kyo kiri mu mikono gyo. | Ne donnez ce code à la boutique qu'une fois votre colis en main. | لا تعطِ هذا الرمز للمتجر إلا عندما يكون طردك بين يديك.
+We will send you a collection code when your parcel reaches the shop. | Tutakutumia msimbo wa kuchukua kifurushi chako kikifika dukani. | Tujja kukuweereza koodi ey'okukima ekipapula kyo bwe kinaatuuka ku dduuka. | Nous vous enverrons un code de retrait quand votre colis arrivera à la boutique. | سنرسل إليك رمز الاستلام عندما يصل طردك إلى المتجر.
+A shop near you keeps your parcel. Pay now with mobile money or card, then collect it with the code we send you. | Duka lililo karibu nawe litahifadhi kifurushi chako. Lipa sasa kwa pesa za simu au kadi, kisha ukichukue kwa msimbo tutakaokutumia. | Edduuka eriri okumpi naawe lijja kukutereka ekipapula kyo. Sasula kati ne mobile money oba kaadi, olwo okikime ne koodi gye tukuweereza. | Une boutique près de chez vous garde votre colis. Payez maintenant par mobile money ou carte, puis retirez-le avec le code que nous vous envoyons. | يحتفظ متجر قريب منك بطردك. ادفع الآن عبر المال عبر الهاتف أو البطاقة، ثم استلمه بالرمز الذي نرسله إليك.
+Verify above to see your collection code. | Thibitisha hapo juu ili kuona msimbo wako wa kuchukua. | Kakasa waggulu olabe koodi yo ey'okukima. | Vérifiez ci-dessus pour voir votre code de retrait. | تحقّق أعلاه لرؤية رمز الاستلام الخاص بك.
+Collected. | Imechukuliwa. | Kikimiddwa. | Retiré. | تم الاستلام.
+Thank you for shopping with Classic Mart. | Asante kwa kununua kupitia Classic Mart. | Webale okugula ku Classic Mart. | Merci d'avoir fait vos achats sur Classic Mart. | شكراً لتسوقك من Classic Mart.
 Lowest price in 30 days | Bei ya chini kabisa kwa siku 30 | Ebbeeyi esinga okuba wansi mu nnaku 30 | Prix le plus bas depuis 30 jours | أدنى سعر خلال 30 يوماً
 Below its usual price | Chini ya bei yake ya kawaida | Wansi w'ebbeeyi yaakyo eya bulijjo | En dessous de son prix habituel | أقل من سعره المعتاد
 Fair price: its usual price | Bei ya haki: bei yake ya kawaida | Ebbeeyi ey'obwenkanya: eya bulijjo | Prix juste : son prix habituel | سعر عادل: سعره المعتاد

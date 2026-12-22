@@ -22,7 +22,7 @@ import {
 const MAX_PRODUCTS = 300;
 // Catalogue cards/previews do not need private moderation history, internal
 // variant costs or category form definitions. Keep wire reads explicit.
-const PRODUCT_FIELDS = 'publicId storeId ownerUserId categoryId brandId title slug description countries tags attributes videoUrl status qualityScore publishedAt moderation.riskLevel moderation.secondReviewRequired moderation.firstApprovalByUserId moderation.reviewedByUserId';
+const PRODUCT_FIELDS = 'publicId storeId ownerUserId categoryId brandId title slug description countries tags attributes videoUrl doorTrial status qualityScore publishedAt moderation.riskLevel moderation.secondReviewRequired moderation.firstApprovalByUserId moderation.reviewedByUserId';
 const VARIANT_FIELDS = 'publicId productId storeId sku barcode title options priceMinor compareAtMinor currency active weightGrams';
 const MEDIA_FIELDS = 'publicId productId source originalName altText position createdAt status';
 const CATEGORY_FIELDS = 'publicId name slug description active restricted countries';
@@ -216,6 +216,7 @@ export function assembleStorefront({
           : primaryVariant.title,
       description: product.description,
       videoUrl: product.videoUrl || '',
+      doorTrial: product.doorTrial === true,
       category: category.slug,
       categoryName: category.name,
       brand: brand?.name || 'Independent',

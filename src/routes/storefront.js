@@ -36,6 +36,7 @@ import { optionalProcessingUser } from '../services/optional-processing.js';
 import { currentCustomerAccess, customerTransaction } from '../services/customer-access.js';
 import { activeSponsoredProducts } from '../services/seller-growth.js';
 import { decoratePromotedProduct, publicProductDetail } from '../services/public-product-detail.js';
+import { answerAsBuyer, answeredQuestionsFilter, askPeopleWhoBought, buyerQuestionsFor, publicQuestionView, reportBuyerAnswer } from '../services/buyer-answers.js';
 import { writerLanguage } from '../services/chat-language.js';
 import { publicPromoter, publicPromoters } from '../services/promoters.js';
 import { scanUpload } from '../services/malware.js';
@@ -93,6 +94,8 @@ const searchSchema = z.object({
 
 const alertSchema = z.object({ type: z.enum(['price_drop','restock']), targetPriceMinor: z.coerce.number().int().min(0).optional() });
 const questionSchema = z.object({ question: z.string().trim().min(5).max(1000) });
+const buyerAnswerSchema = z.object({ answer: z.string().trim().min(2).max(1000) });
+const buyerAnswerLimit = rateLimit({ scope: 'storefront:buyer-answers', windowMs: 60 * 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false });
 const answerSchema = z.object({ answer: z.string().trim().min(2).max(2000) });
 
 function browsingSessionKey(request) {
@@ -878,10 +881,10 @@ router.get('/api/v1/storefront/products/:productId/price-history', priceHistoryL
 router.get('/api/v1/storefront/products/:productId/questions', async (request, response, next) => {
   try {
     const { product } = await resolveProduct(request);
-    const base={productId:product._id,country:request.country.code,status:'answered'},limit=Math.min(Math.max(Number(request.query.limit)||50,10),100);
-    const [rows,total]=await Promise.all([ProductQuestion.find(cursorScope(base,request.query.after)).select('publicId question answer createdAt').sort({createdAt:-1,_id:-1}).limit(limit+1).lean(),ProductQuestion.countDocuments(base)]);
+    const base=answeredQuestionsFilter(product._id,request.country.code),limit=Math.min(Math.max(Number(request.query.limit)||50,10),100);
+    const [rows,total]=await Promise.all([ProductQuestion.find(cursorScope(base,request.query.after)).select('publicId question answer buyerAnswers createdAt').sort({createdAt:-1,_id:-1}).limit(limit+1).lean(),ProductQuestion.countDocuments(base)]);
     const questionPage=pageResult(rows,{limit,total});
-    noStoreMarketJson(response).json({ questions:questionPage.items, page:questionPage.page });
+    noStoreMarketJson(response).json({ questions:questionPage.items.map(publicQuestionView), page:questionPage.page });
   } catch (error) { next(error); }
 });
 
@@ -891,8 +894,25 @@ router.post('/api/v1/storefront/products/:productId/questions', requireAuth, req
     const { product } = await resolveProduct(request);
     if (product.ownerUserId?.equals(request.user._id) || await StoreMember.exists({ storeId: product.storeId, userId: request.user._id, status: 'active' })) throw new AppError('Store owners and staff cannot ask questions on their own listing.',403,'SELF_QUESTION_BLOCKED');
     const row = await ProductQuestion.create({ publicId:publicId('que'), productId:product._id, productPublicId:product.publicId, storeId:product.storeId, customerUserId:request.user._id, country:request.country.code, question:input.question });
-    response.status(201).json({ question:{ id:row.publicId,status:row.status } });
+    // Ask people who bought it. A failure here never loses the question.
+    const asked = await askPeopleWhoBought(row, product).catch(error => { request.log?.warn?.({ err: error }, 'buyer question notifications failed'); return 0; });
+    response.status(201).json({ question:{ id:row.publicId,status:row.status, buyersAsked: asked } });
   } catch (error) { next(error); }
+});
+
+// Ask people who bought it: whether this shopper can answer, and the
+// questions still waiting for someone who received the product.
+router.get('/api/v1/storefront/products/:productId/buyer-questions', async (request, response, next) => {
+  try { noStoreMarketJson(response).json(await buyerQuestionsFor(request, request.params.productId)); } catch (error) { next(error); }
+});
+router.post('/api/v1/storefront/questions/:questionId/answers', requireAuth, requireVerified, buyerAnswerLimit, async (request, response, next) => {
+  try {
+    const input = buyerAnswerSchema.parse(request.body);
+    response.status(201).json({ answer: await answerAsBuyer(request, request.params.questionId, input.answer) });
+  } catch (error) { next(error); }
+});
+router.post('/api/v1/storefront/questions/:questionId/answers/:answerId/report', requireAuth, requireVerified, buyerAnswerLimit, async (request, response, next) => {
+  try { response.json(await reportBuyerAnswer(request, request.params.questionId, request.params.answerId)); } catch (error) { next(error); }
 });
 
 router.post('/api/v1/seller/questions/:questionId/answer', requireAuth, requireVerified, async (request, response, next) => {

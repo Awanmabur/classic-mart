@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
-import { Device, Notification, User } from '../models/index.js';
+import { Device, Notification, ShippingZone, User } from '../models/index.js';
 import { assertCountryAdminReadAccess, fenceCountryAdminAccess, countryAdminAccess, countryAdminPublicContext } from './country-admin-workspace-access.js';
 import { writeAudit } from './audit.js';
+import { pickupAgentsForAdmin } from './pickup-agents.js';
 import { DASHBOARD_PAGES, defaultPageFor } from '../dashboard/registry.js';
 import { COUNTRY_ADMIN_LIVE_ROUTES } from '../dashboard/country-admin-routes.js';
 
@@ -23,7 +24,7 @@ function preferencesFor(actor) {
 }
 export async function loadCountryAdminSettingsPage(request) {
   const context = await countryAdminAccess(request);
-  const section = z.enum(['profile', 'business', 'payments', 'notifications', 'security']).parse(request.query?.section || 'profile');
+  const section = z.enum(['profile', 'business', 'payments', 'notifications', 'security', 'delivery']).parse(request.query?.section || 'profile');
   const activeSessions = await Device.countDocuments({ userId: context.actor._id, revokedAt: null });
   const unreadAlerts = await Notification.countDocuments({ userId: context.actor._id, ...context.countryScope, type:'country_admin_work', readAt:null,
     $or:[{expiresAt:null},{expiresAt:mongoose.trusted({$gt:new Date()})}] });
@@ -34,8 +35,16 @@ export async function loadCountryAdminSettingsPage(request) {
     { id: row.code + '-currency', cells: ['Market currency', row.code, row.currency] },
     { id: row.code + '-status', cells: ['Operational market', row.code, 'Active and assigned'] },
   ]);
+  // Shared delivery with neighbours, set for each delivery area.
+  const deliveryZones = section === 'delivery' ? (await ShippingZone.find({ country: { $in: countries.map(row => row.code) } })
+    .select('publicId country name cities currency standardFeeMinor active sharedDelivery updatedAt').sort({ country: 1, name: 1 }).limit(200).lean())
+    .map(zone => ({ publicId: zone.publicId, country: zone.country, name: zone.name, cities: zone.cities || [], currency: zone.currency, active: zone.active !== false,
+      standardFeeMinor: Number(zone.standardFeeMinor || 0), version: new Date(zone.updatedAt || 0).toISOString(),
+      shared: { enabled: zone.sharedDelivery?.enabled === true, feeMinor: Number(zone.sharedDelivery?.feeMinor || 0), weekdays: zone.sharedDelivery?.weekdays || [], cutoffHour: zone.sharedDelivery?.cutoffHour ?? 18 } })) : [];
+  // Neighbourhood shops that applied to hold parcels for buyers.
+  const pickupAgents = section === 'delivery' ? await pickupAgentsForAdmin(countries.map(row => row.code)) : [];
   await assertCountryAdminReadAccess(request, context);
-  return { kind: 'settings', pageId: 'admin-settings', context: countryAdminPublicContext(context), country: context.country, timeZone: context.timeZone,
+  return { kind: 'settings', deliveryZones, pickupAgents, pageId: 'admin-settings', context: countryAdminPublicContext(context), country: context.country, timeZone: context.timeZone,
     section, preferences, profile: { name: context.actor.name, teamName: context.actor.roleProfile?.businessName || '', email: context.actor.email,
       phone: context.actor.phone, registrationCountry: context.actor.country, bio: context.actor.roleProfile?.bio || '', version: context.actorVersion },
     coverage: context.grant ? { startsAt: context.grant.startsAt, expiresAt: context.grant.expiresAt } : null,

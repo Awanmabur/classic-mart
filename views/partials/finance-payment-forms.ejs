@@ -67,6 +67,23 @@
   <% if (returnContext.status === 'refunded') { %><p class="form-intro">The linked refund is confirmed and posted to the ledger.</p><% } else if (selectedFinanceRecord && ['failed','cancelled'].includes(selectedFinanceRecord.status)) { %><p class="form-intro">The linked refund did not complete. Review its recorded provider outcome and reconcile this case before taking further financial action.</p><a class="soft-button" href="/finance/reconciliation">Review reconciliation</a><% } else if (returnContext.status === 'refund_processing') { %><p class="form-intro">The linked refund has been recorded. Confirm the actual disbursement before completing it.</p><% } else { %><p class="form-intro">The amount and order lines come from the received goods and completed Warehouse inspection.</p><% } %>
 </section>
 <% } %>
+<% if (paymentFlow.pageId === 'finance-refunds' && paymentFlow.doorRefunds && paymentFlow.doorRefunds.length) { %>
+<section class="panel role-form-section" id="finance-door-refunds" aria-labelledby="finance-door-heading">
+  <div class="role-panel-head"><h2 id="finance-door-heading">Given back at the door</h2></div>
+  <p class="form-intro">The buyer tried these items at the door and gave them back to the rider, and the warehouse has received them. For a cash order the buyer never paid for them, so a second Finance operator completes the refund with a reference such as "not collected at the door". For a paid order this refunds the buyer.</p>
+  <% for (const door of paymentFlow.doorRefunds) { %>
+  <form method="post" action="/finance/refunds" class="role-form-grid">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="idempotencyKey" value="<%= door.idempotencyKey %>">
+    <input type="hidden" name="orderId" value="<%= door.orderPublicId %>"><input type="hidden" name="version" value="<%= door.paymentVersion %>"><input type="hidden" name="amountMinor" value="<%= door.amountMinor %>">
+    <input type="hidden" name="reason" value="Given back at the door (<%= door.shipmentPublicId %>)">
+    <div><span>Order</span><strong><%= door.orderPublicId %> · <%= door.cash ? 'Cash on delivery' : 'Paid in advance' %></strong></div>
+    <div><span>Amount</span><strong><%= formatMoney(door.amountMinor, door.currency) %></strong></div>
+    <% for (const line of door.lines) { %><div><span><%= line.title %> × <%= line.quantity %></span><strong><%= formatMoney(line.grossMinor, door.currency) %></strong><input type="hidden" name="line:<%= line.linePublicId %>" value="<%= line.grossMinor %>"></div><% } %>
+    <div class="wide"><button class="primary-button" type="submit">Refund these items</button></div>
+  </form>
+  <% } %>
+</section>
+<% } %>
 <% if (paymentFlow.pageId === 'finance-refunds' && (!paymentFlow.returnContext || paymentFlow.refundOrder)) { const refundOrder = paymentFlow.refundOrder; %>
 <section class="panel role-form-section" id="finance-refund-request" aria-labelledby="finance-refund-heading">
   <div class="role-panel-head"><h2 id="finance-refund-heading">Record refund</h2></div>

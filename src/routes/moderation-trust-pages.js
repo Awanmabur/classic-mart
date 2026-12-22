@@ -4,8 +4,9 @@ import { AppError, asyncHandler } from '../core/errors.js';
 import { moderationPageGates, renderModerationPage } from '../dashboard/moderation-page-view.js';
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
 import { setFlash } from '../middleware/view.js';
-import { loadModerationTrustPage, moderationTrustAction, streamModerationTrustCsv, authorizeModerationTrustEvidence, recordModerationTrustEvidenceAccess } from '../services/moderation-trust-pages.js';
+import { loadModerationTrustPage, moderationTrustAction, streamModerationTrustCsv, authorizeModerationTrustEvidence, recordModerationTrustEvidenceAccess, moderationReviewMediaScope } from '../services/moderation-trust-pages.js';
 import { readMediaObject } from '../services/object-storage.js';
+import { reviewMediaFile, sendReviewMedia } from '../services/review-media.js';
 
 const router = Router();
 const limiter = rateLimit({ scope: 'moderation-trust-pages:1', windowMs: 15 * 60_000, limit: 80, standardHeaders: 'draft-8', legacyHeaders: false });
@@ -18,6 +19,11 @@ router.get('/moderation/evidence/:id', ...moderationPageGates(), limiter, asyncH
   await recordModerationTrustEvidenceAccess(request, request.params.id, evidence.storageKey);
   if (response.destroyed || response.writableEnded) return;
   return response.set({ 'Cache-Control': 'private, no-store', 'Content-Type': 'image/webp', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' }).send(stored.body);
+}));
+router.get('/moderation/reviews/:id/media/:mediaId', ...moderationPageGates(), limiter, asyncHandler(async (request, response) => {
+  const scope = await moderationReviewMediaScope(request);
+  const file = await reviewMediaFile(request, request.params.id, request.params.mediaId, { moderationScope: scope });
+  return sendReviewMedia(request, response, { ...file, published: false });
 }));
 for (const [path, pageId] of [['/moderation/reviews', 'moderator-reviews'], ['/moderation/risk-cases', 'moderator-disputes']]) {
   router.get(path, ...moderationPageGates(), asyncHandler(async (request, response) => renderModerationPage(request, response, pageId, await loadModerationTrustPage(request, pageId))));

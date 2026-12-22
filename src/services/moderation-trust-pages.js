@@ -513,7 +513,15 @@ function moderatorDto(row, actor) {
     sellerResponses: asArray(row.sellerResponses).map(entry => ({ action: entry.action, message: entry.message, at: entry.at })), sellerAppealCount: Number(row.sellerAppealCount || 0),
     appealMessage: row.appealMessage || '', appealCount: Number(row.appealCount || 0), qaReviewPublicId: row.qaReviewPublicId || '', reviewPublicId: row.reviewPublicId || '',
     assignmentHistory: history(row.assignmentHistory), decisionHistory: history(row.decisionHistory),
-    publicMessages: asArray(row.publicMessages).map(message => ({ author: message.author, message: message.message, at: message.at })) };
+    publicMessages: asArray(row.publicMessages).map(message => ({ author: message.author, message: message.message, at: message.at })),
+    // Photos and video from the buyer, checked with the review before it is published.
+    media: asArray(row.media).map(media => ({ id: media.publicId, kind: media.kind, href: `/moderation/reviews/${encodeURIComponent(row.publicId)}/media/${encodeURIComponent(media.publicId)}` })) };
+}
+
+// Review photos and video for moderators in the review's market.
+export async function moderationReviewMediaScope(request) {
+  const context = await moderationAccess(request);
+  return context.countryScope;
 }
 async function caseEvidence(doc, session = null) {
   const clauses = [{ ownerUserId: doc.reporterUserId, contextType: 'trust_case', contextPublicId: doc.publicId, documentType: { $ne: 'seller_policy_response' } }, ...asArray(doc.sellerResponses).flatMap(entry => entry.evidenceDocumentIds?.length ? [{ ownerUserId: entry.actorUserId, contextType: 'trust_case', contextPublicId: doc.publicId, documentType: 'seller_policy_response', _id: { $in: entry.evidenceDocumentIds.filter(id => asArray(doc.sellerEvidenceDocumentIds).some(value => same(value, id))) } }] : [])];

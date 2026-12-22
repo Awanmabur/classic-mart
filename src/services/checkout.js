@@ -15,6 +15,7 @@ import { normalizedCheckoutContact } from './checkout-contact.js';
 import { assertGiftCheckout, createGiftForOrder } from './gifts.js';
 import { quoteCheckoutBenefits, allocateRewardGoodsMinor } from './checkout-benefits.js';
 import { reserveOrderReward, releaseOrderReward } from './customer-rewards.js';
+import { sharedDeliveryQuote, sharedRunNeighbours, shownNeighbours } from './shared-delivery.js';
 import {
   Brand,
   BusinessInvoice,
@@ -65,7 +66,7 @@ function currencyFactor(currency) {
 
 function escapeRegex(value) { return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
-async function deliveryQuote({ countryCode, currency, city, method, subtotalMinor, pickupPointId, paymentMethod, forceFreeShipping = false, session = null }) {
+async function deliveryQuote({ countryCode, currency, city, method, subtotalMinor, pickupPointId, paymentMethod, forceFreeShipping = false, shared = false, session = null }) {
   const setting = await CountrySetting.findOne({ code: countryCode, active: true }).session(session).lean();
   if (!setting) throw new AppError('Checkout is unavailable in this country.', 409, 'COUNTRY_UNAVAILABLE');
   if (setting.currency !== currency) throw new AppError('Cart currency does not match the selected country.', 409, 'CURRENCY_CONFLICT');
@@ -77,10 +78,15 @@ async function deliveryQuote({ countryCode, currency, city, method, subtotalMino
   let zone = null;
   let pickupPoint = null;
   let slaHours = 0;
+  let sharedDelivery = null;
   if (method === 'pickup') {
     if (!pickupPointId) throw new AppError('Choose a pickup point.', 422, 'PICKUP_POINT_REQUIRED');
     pickupPoint = await PickupPoint.findOne({ publicId: pickupPointId, country: countryCode, active: true }).session(session).lean();
     if (!pickupPoint) throw new AppError('The selected pickup point is unavailable.', 409, 'PICKUP_POINT_UNAVAILABLE');
+    // A neighbourhood shop holds parcels, not cash.
+    if (pickupPoint.kind === 'agent' && (pickupPoint.agent?.status !== 'approved' || paymentMethod === 'cod')) {
+      throw new AppError(pickupPoint.agent?.status !== 'approved' ? 'The selected pickup point is unavailable.' : 'Pay with mobile money or card to collect from a neighbourhood shop.', 409, pickupPoint.agent?.status !== 'approved' ? 'PICKUP_POINT_UNAVAILABLE' : 'PICKUP_AGENT_COD_UNAVAILABLE');
+    }
   } else {
     const cityName = String(city || '').trim();
     if (!cityName) throw new AppError('Enter the delivery city before reviewing checkout.', 422, 'DELIVERY_CITY_REQUIRED');
@@ -94,6 +100,13 @@ async function deliveryQuote({ countryCode, currency, city, method, subtotalMino
     shippingMinor = method === 'express' ? Number(zone.expressFeeMinor || 0) : Number(zone.standardFeeMinor || 0);
     slaHours = method === 'express' ? Number(zone.expressSlaHours || 0) : Number(zone.standardSlaHours || 0);
     if (method === 'standard' && ((setting.freeStandardShippingThresholdMinor > 0 && subtotalMinor >= setting.freeStandardShippingThresholdMinor) || forceFreeShipping)) shippingMinor = 0;
+    // Shared delivery with neighbours: the lower fee and the day of the
+    // shared trip. Where standard delivery already costs no more (free
+    // delivery), the shopper keeps the usual delivery instead.
+    if (method === 'standard' && shared) {
+      sharedDelivery = sharedDeliveryQuote({ zone, timeZone: setting.timeZone, standardFeeMinor: shippingMinor });
+      if (sharedDelivery) { shippingMinor = sharedDelivery.feeMinor; slaHours = sharedDelivery.slaHours; }
+    }
   }
   const taxableMinor = Math.max(0, subtotalMinor + shippingMinor);
   const taxMinor = Number(BigInt(taxableMinor) * BigInt(setting.taxBps || 0) / 10000n);
@@ -105,8 +118,9 @@ async function deliveryQuote({ countryCode, currency, city, method, subtotalMino
     taxMinor,
     zonePublicId: zone?.publicId || '',
     pickupPointPublicId: pickupPoint?.publicId || '',
-    pickupPoint: pickupPoint ? { id: pickupPoint.publicId, name: pickupPoint.name, city: pickupPoint.city, address: pickupPoint.address, openingHours: pickupPoint.openingHours } : null,
+    pickupPoint: pickupPoint ? { id: pickupPoint.publicId, name: pickupPoint.name, city: pickupPoint.city, address: pickupPoint.address, openingHours: pickupPoint.openingHours, agent: pickupPoint.kind === 'agent' } : null,
     slaHours,
+    sharedDelivery: sharedDelivery ? { runDate: sharedDelivery.runDate, feeMinor: sharedDelivery.feeMinor, standardFeeMinor: sharedDelivery.standardFeeMinor } : null,
     policy: { returnWindowDays: setting.returnWindowDays ?? 30, policyVersion: setting.policyVersion || '2026-07', platformFeeBps: Number(setting.platformFeeBps || 0), taxBps: Number(setting.taxBps || 0) },
   };
 }
@@ -117,13 +131,23 @@ export async function checkoutOptions(request, city = '') {
   const pickupPoints = await PickupPoint.find({ country: request.country.code, active: true }).sort({ city: 1, name: 1 }).lean();
   const zones = await ShippingZone.find({ country: request.country.code, active: true }).sort({ name: 1 }).lean();
   const normalizedCity = String(city || '').trim().toLowerCase();
+  // The shared trip for the shopper's town, when the area runs one.
+  let sharedDelivery = null;
+  const sharedZone = normalizedCity && setting.delivery?.standardEnabled !== false
+    ? zones.find(zone => zone.currency === setting.currency && zone.cities.some(value => value.toLowerCase() === normalizedCity)) : null;
+  const sharedQuote = sharedZone ? sharedDeliveryQuote({ zone: sharedZone, timeZone: setting.timeZone, standardFeeMinor: Number(sharedZone.standardFeeMinor || 0) }) : null;
+  if (sharedQuote) {
+    const neighbours = await sharedRunNeighbours({ country: request.country.code, zonePublicId: sharedZone.publicId, runDate: sharedQuote.runDate });
+    sharedDelivery = { zone: sharedZone.name, runDate: sharedQuote.runDate, feeMinor: sharedQuote.feeMinor, standardFeeMinor: sharedQuote.standardFeeMinor, neighbours: shownNeighbours(neighbours) };
+  }
   return {
     country: request.country.code,
     currency: setting.currency,
     payments: { ...setting.payments, wallet: Boolean(request.user) },
     freeStandardShippingThresholdMinor: setting.freeStandardShippingThresholdMinor,
-    pickupPoints: pickupPoints.map(point => ({ id: point.publicId, name: point.name, city: point.city, address: point.address, openingHours: point.openingHours })),
+    pickupPoints: pickupPoints.filter(point => point.kind !== 'agent' || point.agent?.status === 'approved').map(point => ({ id: point.publicId, name: point.name, city: point.city, address: point.address, openingHours: point.openingHours, agent: point.kind === 'agent' })),
     zones: zones.map(zone => ({ id: zone.publicId, name: zone.name, cities: zone.cities, standardFeeMinor: zone.standardFeeMinor, expressFeeMinor: zone.expressFeeMinor, standardSlaHours: zone.standardSlaHours, expressSlaHours: zone.expressSlaHours, matchesCity: normalizedCity ? zone.cities.some(value => value.toLowerCase() === normalizedCity) : false })),
+    sharedDelivery,
   };
 }
 
@@ -603,7 +627,7 @@ async function checkoutPricing(request, input, rows, promotionCodes, session = n
     base: await promotionQuote({ rows, country: request.country.code, codes: promotionCodes || [], session }) });
   const quote = await deliveryQuote({ countryCode: request.country.code, currency, city: input.contact.city,
     method: input.deliveryMethod, subtotalMinor: subtotalMinor - promo.discountMinor, pickupPointId: input.pickupPointId,
-    paymentMethod: input.paymentMethod, forceFreeShipping: promo.freeShipping, session });
+    paymentMethod: input.paymentMethod, forceFreeShipping: promo.freeShipping, shared: input.sharedDelivery === true, session });
   const lineDiscounts = new Map();
   for (const storeId of new Set(rows.map(row => row.storeId))) {
     const items = rows.filter(row => row.storeId === storeId).map(row => ({ ...row, storePublicId: row.storeId,
@@ -641,6 +665,8 @@ export async function reviewCheckout(request, input) {
   const actor = await checkoutActor(request);
   input = { ...input, contact: normalizedCheckoutContact(input.contact, request.country) };
   assertGiftCheckout(input);
+  // A gift's receiver picks the delivery time, so it never rides a shared trip.
+  input.sharedDelivery = input.sharedDelivery === true && !input.gift;
   await validateCheckoutAddress(request, input);
   if (input.city && input.city.trim().toLowerCase() !== input.contact.city.toLowerCase()) throw new AppError('Delivery details changed. Review checkout again.', 409, 'CHECKOUT_CONTACT_CHANGED');
   if (input.paymentMethod === 'wallet' && !request.user) throw new AppError('Sign in to use Classic Wallet.', 401, 'WALLET_AUTH_REQUIRED');
@@ -669,6 +695,8 @@ export async function reviewCheckout(request, input) {
     addressVersion: input.addressVersion ?? null,
     deliveryMethod: input.deliveryMethod,
     paymentMethod: input.paymentMethod,
+    sharedDelivery: input.sharedDelivery,
+    sharedRunDate: quote.sharedDelivery?.runDate || '',
     city: input.contact.city,
     pickupPointId: input.pickupPointId || '',
     zonePublicId: quote.zonePublicId,
@@ -686,6 +714,7 @@ export async function placeOrder(request, input) {
   input = { ...input, contact: normalizedCheckoutContact(input.contact, request.country) };
   if (input.paymentMethod === 'wallet' && !request.user) throw new AppError('Sign in to use Classic Wallet.', 401, 'WALLET_AUTH_REQUIRED');
   const gift = assertGiftCheckout(input);
+  input.sharedDelivery = input.sharedDelivery === true && !gift;
   const key = sessionKey(request);
   const existing = await Order.findOne({ idempotencyKey: input.idempotencyKey, sessionKey: key }).lean();
   const replay = order => {
@@ -705,6 +734,7 @@ export async function placeOrder(request, input) {
   if (!savedReview || savedReview.checkoutId !== input.checkoutId || savedReview.cartPublicId !== cart.publicId
     || savedReview.userId !== checkoutOwner(request) || (request.user && savedReview.tokenVersion !== request.user.security.tokenVersion)
     || savedReview.deliveryMethod !== input.deliveryMethod || savedReview.paymentMethod !== input.paymentMethod
+    || Boolean(savedReview.sharedDelivery) !== input.sharedDelivery
     || savedReview.contactDigest !== reviewDigest(input.contact) || (savedReview.rewardPublicId || '') !== (input.rewardPublicId || '')
     || (savedReview.addressPublicId || '') !== (input.addressPublicId || '') || savedReview.addressVersion !== (input.addressVersion ?? null)
     || (savedReview.pickupPointId || '') !== (input.pickupPointId || '') || savedReview.expiresAt <= Date.now()) {
@@ -741,7 +771,7 @@ export async function placeOrder(request, input) {
         for (const warehouse of warehouses) await fenceCheckoutSource(Warehouse, warehouse, session, { storeId: store._id, active: true, country: request.country.code });
         warehouseIdsByVariant.set(String(variant._id), warehouses.map(warehouse => warehouse._id));
         const reservationPublicId = publicId('rsv');
-        orderItems.push({ linePublicId: publicId('oli'), productId: product._id, variantId: variant._id, storeId: store._id, reservationPublicId, productPublicId: product.publicId, variantPublicId: variant.publicId, storePublicId: store.publicId, title: product.title, variantTitle: variant.title, sku: variant.sku, quantity: item.quantity, unitPriceMinor: variant.priceMinor, unitCostMinor: Number(variant.costMinor || 0), costSnapshotStatus: 'captured', minimumPriceMinor: Number(variant.minimumPriceMinor || 0), lineTotalMinor: variant.priceMinor * item.quantity, currency: variant.currency });
+        orderItems.push({ linePublicId: publicId('oli'), productId: product._id, variantId: variant._id, storeId: store._id, reservationPublicId, productPublicId: product.publicId, variantPublicId: variant.publicId, storePublicId: store.publicId, title: product.title, variantTitle: variant.title, sku: variant.sku, quantity: item.quantity, unitPriceMinor: variant.priceMinor, unitCostMinor: Number(variant.costMinor || 0), costSnapshotStatus: 'captured', minimumPriceMinor: Number(variant.minimumPriceMinor || 0), lineTotalMinor: variant.priceMinor * item.quantity, currency: variant.currency, doorTrial: product.doorTrial === true });
       }
       if (savedReview.cartDigest !== reviewDigest(reviewedCart(orderItems, request.country.code, freshCart.promotionCodes))) {
         throw new AppError('The cart changed after review. Review the order again.', 409, 'CHECKOUT_CART_CHANGED');
@@ -749,7 +779,8 @@ export async function placeOrder(request, input) {
       const promoRows = orderItems.map(item => ({ productId: item.productPublicId, variantId: item.variantPublicId, storeId: item.storePublicId,
         priceMinor: item.unitPriceMinor, minimumPriceMinor: Number(item.minimumPriceMinor || 0), quantity: item.quantity, currency: item.currency }));
       const { promo, quote, benefits, totals, lineDiscounts, lineFunding } = await checkoutPricing(request, input, promoRows, freshCart.promotionCodes, session);
-      if (savedReview.pricingDigest !== reviewDigest({ totals, policy: quote.policy, funding: benefits.fundingSnapshot, loyalty: benefits.loyaltySnapshot, promotions: promo.applications }) || quote.zonePublicId !== savedReview.zonePublicId) {
+      if (savedReview.pricingDigest !== reviewDigest({ totals, policy: quote.policy, funding: benefits.fundingSnapshot, loyalty: benefits.loyaltySnapshot, promotions: promo.applications }) || quote.zonePublicId !== savedReview.zonePublicId
+        || (quote.sharedDelivery?.runDate || '') !== (savedReview.sharedRunDate || '')) {
         throw new AppError('Delivery, discount, rewards or tax changed. Review checkout again.', 409, 'CHECKOUT_TOTAL_CHANGED');
       }
       // All catalogue and delivery policy fences precede inventory/coupon/reward
@@ -774,7 +805,7 @@ export async function placeOrder(request, input) {
         if (!source) throw new AppError('A coupon order line changed. Review checkout again.', 409, 'COUPON_LINE_CHANGED');
         return { ...allocation, orderLineId: source.linePublicId };
       }) }));
-      const [order] = await Order.create([{ publicId: publicId('ord'), ...currentTraceFields(), ...(input.whatsappUpdates && !gift ? { whatsappUpdates: { optIn: true, open: true } } : {}), idempotencyKey: input.idempotencyKey, checkoutId: input.checkoutId, cartPublicId: freshCart.publicId, sessionKey: freshCart.sessionKey, userId: request.user?._id, country: request.country.code, status: 'pending_payment', paymentState: 'pending', fulfillmentState: 'unfulfilled', cancellationState: 'none', returnState: 'none', refundState: 'none', deliveryMethod: input.deliveryMethod, shippingZonePublicId: quote.zonePublicId, pickupPointPublicId: quote.pickupPointPublicId, paymentMethod: input.paymentMethod, contact: input.contact, totals, items: orderItems, policySnapshot: quote.policy, fundingSnapshot: benefits.fundingSnapshot, loyaltySnapshot: benefits.loyaltySnapshot, couponPublicIds, couponApplications, timeline: [{ type: 'order.created', message: 'Order created and stock reserved.' }, { type: 'payment.pending', message: 'Payment has not yet been verified.' }], reservationExpiresAt: expiresAt }], { session });
+      const [order] = await Order.create([{ publicId: publicId('ord'), ...currentTraceFields(), ...(input.whatsappUpdates && !gift ? { whatsappUpdates: { optIn: true, open: true } } : {}), idempotencyKey: input.idempotencyKey, checkoutId: input.checkoutId, cartPublicId: freshCart.publicId, sessionKey: freshCart.sessionKey, userId: request.user?._id, country: request.country.code, status: 'pending_payment', paymentState: 'pending', fulfillmentState: 'unfulfilled', cancellationState: 'none', returnState: 'none', refundState: 'none', deliveryMethod: input.deliveryMethod, shippingZonePublicId: quote.zonePublicId, ...(quote.sharedDelivery ? { sharedDelivery: quote.sharedDelivery } : {}), pickupPointPublicId: quote.pickupPointPublicId, paymentMethod: input.paymentMethod, contact: input.contact, totals, items: orderItems, policySnapshot: quote.policy, fundingSnapshot: benefits.fundingSnapshot, loyaltySnapshot: benefits.loyaltySnapshot, couponPublicIds, couponApplications, timeline: [{ type: 'order.created', message: 'Order created and stock reserved.' }, { type: 'payment.pending', message: 'Payment has not yet been verified.' }], reservationExpiresAt: expiresAt }], { session });
       await reserveOrderReward(order, session);
       if (gift) await createGiftForOrder(order, gift, session);
 
@@ -837,10 +868,11 @@ export function orderView(order) {
     paymentMethod: order.paymentMethod,
     shippingZonePublicId: order.shippingZonePublicId || '',
     pickupPointPublicId: order.pickupPointPublicId || '',
+    sharedDelivery: order.sharedDelivery?.runDate ? { runDate: order.sharedDelivery.runDate, feeMinor: order.sharedDelivery.feeMinor, standardFeeMinor: order.sharedDelivery.standardFeeMinor } : null,
     sellerOrderIds: order.sellerOrderPublicIds || [],
     policy: order.policySnapshot || {},
     totals: order.totals,
-    items: order.items.map(item => ({ lineId: item.linePublicId, title: item.title, variant: item.variantTitle, sku: item.sku, quantity: item.quantity, deliveredQuantity: Number(item.deliveredQuantity || 0), returnReservedQuantity: Number(item.returnReservedQuantity || 0), returnedQuantity: Number(item.returnedQuantity || 0), refundedQuantity: Number(item.refundedQuantity || 0), lineTotalMinor: item.lineTotalMinor, currency: item.currency })),
+    items: order.items.map(item => ({ lineId: item.linePublicId, title: item.title, variant: item.variantTitle, sku: item.sku, quantity: item.quantity, deliveredQuantity: Number(item.deliveredQuantity || 0), returnReservedQuantity: Number(item.returnReservedQuantity || 0), returnedQuantity: Number(item.returnedQuantity || 0), refundedQuantity: Number(item.refundedQuantity || 0), doorTrial: item.doorTrial === true, doorReturnedQuantity: Number(item.doorReturnedQuantity || 0), lineTotalMinor: item.lineTotalMinor, currency: item.currency })),
     reservationExpiresAt: order.reservationExpiresAt,
     timeline: order.timeline,
   };

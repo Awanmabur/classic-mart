@@ -282,6 +282,19 @@ export async function updateSellerProduct(request) {
   });
 }
 
+// Try at the door is the seller's promise about delivery, not a catalogue
+// detail, so turning it on or off does not send the product back to review.
+export async function setSellerProductDoorTrial(request) {
+  const version = revision.parse(request.body.version);
+  const enabled = ['true', 'on', '1'].includes(String(request.body.doorTrial || ''));
+  return transaction(async session => {
+    const { product, store } = await ownedProduct(request, session, { version });
+    if (['archived', 'suspended'].includes(product.status)) throw new AppError('Reopen this product before changing how it is delivered.', 409, 'PRODUCT_LOCKED');
+    product.doorTrial = enabled;
+    return saveProduct(request, product, store, session, 'catalogue.product_door_trial_changed', { doorTrial: enabled });
+  });
+}
+
 export async function addSellerProductVariant(request) {
   const version = revision.parse(request.body.version);
   return transaction(async session => {

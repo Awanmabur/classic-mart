@@ -12,7 +12,7 @@ import { sellerNavigation, SELLER_LIVE_ROUTES } from '../dashboard/seller-naviga
 import { uploadProductImage } from '../services/media.js';
 import { scanUpload } from '../services/malware.js';
 import { snapToSellSuggestion } from '../services/snap-to-sell.js';
-import { sellerProductList, sellerProductOptions, sellerProductDetail, createSellerProduct, updateSellerProduct,
+import { sellerProductList, sellerProductOptions, sellerProductDetail, createSellerProduct, updateSellerProduct, setSellerProductDoorTrial,
   addSellerProductVariant, updateSellerProductVariant, createSellerProductWarehouse, adjustSellerProductStock,
   uploadSellerProductImage, updateSellerProductImage, removeSellerProductImage, reorderSellerProductImages,
   transitionSellerProduct, sellerShareCardQr } from '../services/seller-products.js';
@@ -127,6 +127,7 @@ for (const [suffix, handler, message] of [
   ['update', updateSellerProduct, 'Product details saved.'], ['variants', addSellerProductVariant, 'Variant added.'],
   ['variants/:variantId', updateSellerProductVariant, 'Variant saved.'], ['warehouses', createSellerProductWarehouse, 'Warehouse created.'],
   ['stock', adjustSellerProductStock, 'Stock adjustment recorded.'], ['images/reorder', reorderSellerProductImages, 'Image order saved.'],
+  ['door-trial', setSellerProductDoorTrial, 'Try at the door setting saved.'],
 ]) router.post('/seller/products/:publicId/' + suffix, ...seller, mutationLimit, sellerAction(handler, message));
 router.post('/seller/products/:publicId/images', ...seller, uploadLimit, sellerAction(async (request, response) => {
   await parseUpload(request, response); return uploadSellerProductImage(request);

@@ -85,6 +85,12 @@
       const by = day(estimate.express.by);
       lines.push(by === say('tomorrow') ? say(`Express tomorrow: ${money(estimate.express.fee)}`) : say(`Express by ${by}: ${money(estimate.express.fee)}`));
     }
+    // The area's shared trip with neighbours: one rider trip, a lower fee.
+    if (city && estimate.known && estimate.shared && !free(price)) {
+      const by = day(estimate.shared.by);
+      lines.push(by === say('tomorrow') ? say(`Share the ride with neighbours tomorrow: ${money(estimate.shared.fee)}`) : say(`Share the ride with neighbours on ${by}: ${money(estimate.shared.fee)}`));
+      if (estimate.shared.neighbours > 0) lines.push(say(`${estimate.shared.neighbours} neighbours are already on that trip`));
+    }
     const standardOffered = estimate.known ? Boolean(estimate.standard) : estimate.cheapestStandardFee !== null && estimate.cheapestStandardFee !== undefined;
     if (standardOffered && !free(price) && Number(estimate.freeStandardThreshold) > 0) lines.push(say(`Free delivery on orders over ${money(estimate.freeStandardThreshold)}`));
     if (city && estimate.pickupPoints > 0) lines.push(estimate.pickupPoints === 1 ? say(`1 pickup point in ${city}`) : say(`${estimate.pickupPoints} pickup points in ${city}`));

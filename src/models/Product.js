@@ -66,6 +66,8 @@ const productSchema = new Schema(
       default: () => new Map(),
     },
     videoUrl: { type: String, trim: true, maxlength: 800, default: '' },
+    // Buyers may try it at the door and give it back to the rider unpaid.
+    doorTrial: { type: Boolean, default: false },
     status: {
       type: String,
       enum: [

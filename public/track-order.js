@@ -37,12 +37,35 @@
     if (order.cancellationState && order.cancellationState !== 'none') parts.push(`Cancellation: ${String(order.cancellationState).replaceAll('_', ' ')}`);
     return parts.map(escapeHtml).join(' · ');
   }
+  // Shared delivery with neighbours: the day of the shared trip.
+  function sharedTrip(order) {
+    const day = String(order.sharedDelivery?.runDate || '');
+    const [year, month, date] = day.split('-').map(Number);
+    if (!year || !month || !date) return '';
+    let label = day;
+    try { label = new Intl.DateTimeFormat(document.documentElement.lang || 'en', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(Date.UTC(year, month - 1, date))); } catch { /* The plain date is shown. */ }
+    return `<p class="tracking-shared-trip"><img alt="" src="/assets/icons/truck-fast.svg"/> <span>Shared delivery with neighbours on ${escapeHtml(label)}</span></p>`;
+  }
+  // Collection at a neighbourhood shop: where to go, and the buyer's code once the parcel is there.
+  function collectionCard(order) {
+    const collection = order.collection;
+    if (!collection?.agent) return '';
+    const shop = collection.agent;
+    const where = `<strong>${escapeHtml(shop.name)}</strong><br>${escapeHtml(shop.address)}, ${escapeHtml(shop.city)}${shop.openingHours ? `<br><small>Open ${escapeHtml(shop.openingHours)}</small>` : ''}${shop.phone ? `<br><a class="plain-link" href="tel:${escapeHtml(shop.phone)}">${escapeHtml(shop.phone)}</a>` : ''}`;
+    let state;
+    if (collection.collectedAt) state = '<p><strong>Collected.</strong> Thank you for shopping with Classic Mart.</p>';
+    else if (collection.readyAt && collection.code) state = `<p><strong>Your order is ready to collect.</strong> Show this code at the shop:</p><p class="tracking-collection-code" translate="no">${escapeHtml(collection.code)}</p><p><small>Only give this code to the shop when you have your parcel in your hands.</small></p>`;
+    else if (collection.readyAt) state = '<p><strong>Your order is ready to collect.</strong> Verify above to see your collection code.</p>';
+    else state = '<p>We will send you a collection code when your parcel reaches the shop.</p>';
+    return `<div class="tracking-detail-block tracking-collection"><h3>Collect from a neighbourhood shop</h3><p>${where}</p>${state}</div>`;
+  }
   function itemProgress(order) {
     const rows = (order.items || []).map(item => {
       const delivered = Number(item.deliveredQuantity || 0);
       const returned = Number(item.returnedQuantity || 0);
       const refunded = Number(item.refundedQuantity || 0);
-      return `<li><strong>${escapeHtml(item.title)}</strong>${item.variant ? ` · ${escapeHtml(item.variant)}` : ''}${item.sku ? ` · ${escapeHtml(item.sku)}` : ''}<br><small>ordered ${escapeHtml(item.quantity)} · delivered ${escapeHtml(delivered)} · returned ${escapeHtml(returned)} · refunded ${escapeHtml(refunded)}</small></li>`;
+      const givenBack = Number(item.doorReturnedQuantity || 0);
+      return `<li><strong>${escapeHtml(item.title)}</strong>${item.variant ? ` · ${escapeHtml(item.variant)}` : ''}${item.sku ? ` · ${escapeHtml(item.sku)}` : ''}<br><small>ordered ${escapeHtml(item.quantity)} · delivered ${escapeHtml(delivered)} · returned ${escapeHtml(returned)} · refunded ${escapeHtml(refunded)}${givenBack ? ` · given back at the door ${escapeHtml(givenBack)}` : ''}</small>${item.doorTrial && !givenBack ? '<br><span class="cm-cart-door-trial">Try at the door</span>' : ''}</li>`;
     }).join('');
     return rows ? `<div class="tracking-detail-block"><h3>Item progress</h3><ul>${rows}</ul></div>` : '';
   }
@@ -198,7 +221,7 @@
       }
       const order = payload.order;
       const stateLabel = order.displayStatus || String(order.status).replaceAll('_', ' ');
-      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${giftCard(order)}${deliveryLive(order)}${phoneAlerts(order)}${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${whatsappActions(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
+      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${sharedTrip(order)}${collectionCard(order)}${giftCard(order)}${deliveryLive(order)}${phoneAlerts(order)}${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${whatsappActions(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
       window.ClassicMartPhoneAlerts?.mountAll?.(result);
       liveOrder = order.id;
       refreshLive(order.id);

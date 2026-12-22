@@ -94,6 +94,7 @@ import giftRoutes from './routes/gifts.js';
 import chatTranslationRoutes from './routes/chat-translation.js';
 import whatsappRoutes from './routes/whatsapp.js';
 import smsShopRoutes from './routes/sms-shop.js';
+import pickupAgentRoutes from './routes/pickup-agents.js';
 import aiRoutes from './routes/ai.js';
 import stage11Routes from './routes/stage11.js';
 import { featureContext } from './middleware/feature-context.js';
@@ -316,6 +317,7 @@ export function createApp(redisClient) {
   app.use(chatTranslationRoutes);
   app.use(whatsappRoutes);
   app.use(smsShopRoutes);
+  app.use(pickupAgentRoutes);
   app.use(aiRoutes);
   app.use(stage11Routes);
   app.use(mediaRoutes);

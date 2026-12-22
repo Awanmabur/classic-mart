@@ -10,6 +10,7 @@ import { createRefund, completeManualRefund, recordRefundNonDisbursementReview, 
 import { writeAudit } from './audit.js';
 import { exportAccessCheck } from '../core/export-access.js';
 import { csvCell } from '../core/csv.js';
+import { readyDoorRefunds } from './door-trial.js';
 
 const PAYMENT_STATUSES = ['created','requires_action','pending','succeeded','failed','cancelled','pending_collection','refunded','partially_refunded','reversed'];
 const REFUND_STATUSES = ['pending','processing','completed','failed','cancelled'];
@@ -138,7 +139,8 @@ export async function loadFinancePaymentPage(request,pageId, { forPageResponse =
   const statuses=paymentPage?PAYMENT_STATUSES:REFUND_STATUSES;
   const filteredQuery={country:context.country,search:filters.search,status:filters.status};
   if (!pageContext) await assertFinanceExportAccess(request, context);
-  return {kind:'payments',pageId,country:context.country,countries:context.countries.map(row=>({code:row.code,name:row.name,currency:row.currency})),market:context.market,currency:context.market?.currency||null,timeZone:context.market?.timeZone||'UTC',items,selected,refundOrder,returnContext,referredDisputes,idempotencyKey:refundOrder?.returnPublicId?'return-refund:'+refundOrder.returnPublicId:crypto.randomUUID(),
+  const doorRefunds=paymentPage?[]:await readyDoorRefunds(context.countries.map(row=>row.code));
+  return {kind:'payments',pageId,doorRefunds,country:context.country,countries:context.countries.map(row=>({code:row.code,name:row.name,currency:row.currency})),market:context.market,currency:context.market?.currency||null,timeZone:context.market?.timeZone||'UTC',items,selected,refundOrder,returnContext,referredDisputes,idempotencyKey:refundOrder?.returnPublicId?'return-refund:'+refundOrder.returnPublicId:crypto.randomUUID(),
     metrics:paymentPage?[{label:'Captured value',value:totalsLabel(summary,['succeeded','partially_refunded','refunded'],locale),detail:'Recorded captured intents, separated by currency'},
       {label:'Successful payments',value:String(count(['succeeded','partially_refunded','refunded'])),detail:'Captured payment records'},
       {label:'Awaiting payment',value:String(count(['created','requires_action','pending','pending_collection'])),detail:'Open intents and COD collections'},

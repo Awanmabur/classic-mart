@@ -21,6 +21,7 @@ const statusLabel = value => String(value || '').replaceAll('_', ' ');
     <% if (signal) { %><div><dt>Subject</dt><dd><%= statusLabel(record.subjectType) %> · <%= record.subjectPublicId %></dd></div><div><dt>Recorded risk</dt><dd><%= statusLabel(record.severity) %> · <%= record.score %>/100</dd></div><% } %>
   </dl>
   <% if (record.body || record.description) { %><p class="form-intro"><%= record.body || record.description %></p><% } %>
+  <% if (review && (record.media || []).length) { %><div class="moderation-review-media" aria-label="Photos and video from the buyer"><% for (const media of record.media) { %><% if (media.kind === 'video') { %><video controls preload="metadata" src="<%= media.href %>"></video><% } else { %><a href="<%= media.href %>" target="_blank" rel="noopener"><img src="<%= media.href %>" alt="Buyer photo" loading="lazy"></a><% } %><% } %></div><% } %>
   <% if (record.disputeReason) { %><p class="form-intro"><strong>Seller dispute:</strong> <%= record.disputeReason %></p><% } %>
   <% if (record.appealMessage) { %><p class="form-intro"><strong>Customer appeal:</strong> <%= record.appealMessage %></p><% } %>
   <% for (const entry of record.sellerResponses || []) { %><article class="role-security-row"><div><strong>Private Seller <%= entry.action %></strong><small><%= formatDate(entry.at) %></small><p><%= entry.message %></p></div></article><% } %>

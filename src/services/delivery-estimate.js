@@ -1,4 +1,5 @@
 import { CountrySetting, CustomerAddress, PickupPoint, ShippingZone } from '../models/index.js';
+import { sharedDeliveryQuote, sharedRunNeighbours, shownNeighbours } from './shared-delivery.js';
 
 // Arrival date and delivery cost before checkout. The same zones, fees, free
 // delivery threshold and delivery promises that checkout charges are used
@@ -46,7 +47,7 @@ export async function deliveryEstimate(request, rawCity = '', { now = new Date()
     .select('code currency locale timeZone delivery freeStandardShippingThresholdMinor').lean();
   if (!setting) return { country, city: '', cities: [], available: false, known: false, standard: null, express: null };
   const currency = setting.currency;
-  const zones = await ShippingZone.find({ country, active: true, currency }).select('cities standardFeeMinor expressFeeMinor standardSlaHours expressSlaHours').lean();
+  const zones = await ShippingZone.find({ country, active: true, currency }).select('publicId cities standardFeeMinor expressFeeMinor standardSlaHours expressSlaHours sharedDelivery').lean();
   const cities = [...new Set(zones.flatMap(zone => zone.cities || []).map(city => String(city).trim()).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b)).slice(0, CITY_LIMIT);
   const typed = String(rawCity || '').trim().slice(0, 120);
@@ -68,6 +69,7 @@ export async function deliveryEstimate(request, rawCity = '', { now = new Date()
     known: false,
     standard: null,
     express: null,
+    shared: null,
     pickupPoints: 0,
   };
   if (!city) return result;
@@ -79,6 +81,12 @@ export async function deliveryEstimate(request, rawCity = '', { now = new Date()
   result.city = (zone.cities || []).find(name => sameCity(name, city)) || city;
   if (delivery.standardEnabled !== false) {
     result.standard = { fee: major(zone.standardFeeMinor, currency), slaHours: Number(zone.standardSlaHours || 0), by: arrivalDay(zone.standardSlaHours, setting.timeZone, now) };
+    // The area's shared trip with neighbours, at its lower fee.
+    const shared = sharedDeliveryQuote({ zone, timeZone: setting.timeZone, standardFeeMinor: Number(zone.standardFeeMinor || 0), now });
+    if (shared) {
+      const neighbours = await sharedRunNeighbours({ country, zonePublicId: zone.publicId, runDate: shared.runDate });
+      result.shared = { fee: major(shared.feeMinor, currency), by: shared.runDate, neighbours: shownNeighbours(neighbours) };
+    }
   }
   if (delivery.expressEnabled !== false && Number(zone.expressSlaHours) > 0) {
     result.express = { fee: major(zone.expressFeeMinor, currency), slaHours: Number(zone.expressSlaHours || 0), by: arrivalDay(zone.expressSlaHours, setting.timeZone, now) };

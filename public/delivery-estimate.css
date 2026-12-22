@@ -16,3 +16,12 @@
 /* Catalogue cards: the delivery line takes the room, the stock count stays on one line. */
 .catalog-card-meta [data-delivery-line] { min-width: 0; }
 .catalog-card-meta [data-delivery-line] + span { flex: none; white-space: nowrap; }
+/* Try at the door */
+.cm-door-trial { margin: -5px 0 13px; border-radius: 14px; padding: 9px 12px; display: flex; align-items: flex-start; gap: 9px; background: #eef8f1; color: #1f5134; font-size: 9.5px; line-height: 1.45; }
+.cm-door-trial img { width: 14px; margin-top: 1px; opacity: .8; }
+.cm-door-trial strong { font-weight: 800; }
+.cm-cart-door-trial { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; border-radius: 999px; padding: 2px 8px; background: #eef8f1; color: #1f5134; font-size: 11px; font-weight: 700; }
+/* Share the ride with neighbours, under the delivery choices at checkout. */
+.checkout-shared { margin-top: 12px; border: 1px dashed #b9d8c3; border-radius: 16px; padding: 10px 14px; background: #f5fbf7; align-items: flex-start; }
+.checkout-shared strong { color: #1f5134; }
+.checkout-shared #checkoutSharedNeighbours:not(:empty) { display: block; margin-top: 2px; color: #1f5134; font-weight: 600; }
