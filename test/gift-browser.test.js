@@ -8,7 +8,7 @@ const styles = await fs.readFile(new URL('../public/gift.css', import.meta.url),
 // The receiver's form as views/gift.ejs draws it.
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gift</title><link rel="stylesheet" href="/gift.css"></head><body>
 <main><div class="cm-gift-page"><section class="cm-gift-items"><h2>What is coming</h2></section><aside class="cm-gift-actions">
-<form id="giftForm" data-gift-form data-token="tok_gift_1234567890abcd" novalidate><input id="giftCsrf" type="hidden" value="csrf-9"/>
+<form id="giftForm" data-gift-form data-token="gift-link-for-tests-only" novalidate><input id="giftCsrf" type="hidden" value="csrf-9"/>
 <label>Address<input name="address" maxlength="240"/></label><label>Nearest landmark<input name="landmark" maxlength="120"/></label>
 <div class="cm-gift-locate"><button type="button" data-gift-locate><span>Share my location</span></button><small data-gift-location role="status"></small></div>
 <label>Best day to receive it<input name="day" type="date" required min="2026-01-01" max="2099-12-31"/></label>
@@ -39,7 +39,7 @@ test('the receiver chooses where and when; a landmark is enough, and a map pin t
     const tab = await ctx.newPage();
     const errors = [];
     tab.on('pageerror', error => errors.push(error.message));
-    await tab.goto('https://shop.example/gift/tok_gift_1234567890abcd');
+    await tab.goto('https://shop.example/gift/gift-link-for-tests-only');
     const form = tab.locator('#giftForm'), status = form.locator('[data-gift-status]');
     // An address or a landmark is needed, and a day.
     await form.getByRole('button', { name: 'Confirm delivery' }).click();
@@ -59,7 +59,7 @@ test('the receiver chooses where and when; a landmark is enough, and a map pin t
     await expect(form.getByRole('button', { name: 'Confirm delivery' })).toBeEnabled();
     await form.getByRole('button', { name: 'Confirm delivery' }).click();
     await expect.poll(() => reloads).toBe(2);
-    assert.deepEqual(posts[1], { path: '/api/v1/gifts/tok_gift_1234567890abcd', csrf: 'csrf-9', body: { address: '', landmark: 'Opposite the church, blue gate', day: '2099-02-14',
+    assert.deepEqual(posts[1], { path: '/api/v1/gifts/gift-link-for-tests-only', csrf: 'csrf-9', body: { address: '', landmark: 'Opposite the church, blue gate', day: '2099-02-14',
       window: 'morning', otherPhone: '', riderNote: '', optionRequest: 'Size M if you have it', pin: { lat: 0.3476, lng: 32.58252, accuracy: 18 } } });
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing overflows on a phone');
     assert.deepEqual(errors, []);

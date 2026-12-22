@@ -16,6 +16,8 @@ paths = [
   # The published RFC 8291 (Web Push encryption) Appendix A test vector
   # (app-alerts-browser used it in one earlier commit).
   '''^test/(web-push|app-alerts-browser)\.test\.js$''',
+  # A made-up gift link token in a browser test (one commit, 22 December 2026).
+  '''^test/gift-browser\.test\.js$''',
   '''^scripts/(seed|audit-integration)\.js$''',
   '''^src/services/ai\.js$''',
 ]
