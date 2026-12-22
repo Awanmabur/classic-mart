@@ -6,7 +6,10 @@ import { chromium, expect } from '@playwright/test';
 
 const script = await fs.readFile(new URL('../public/app-alerts.js', import.meta.url), 'utf8');
 const styles = await fs.readFile(new URL('../public/app-alerts.css', import.meta.url), 'utf8');
-const serverKey = (() => { const keys = crypto.createECDH('prime256v1'); keys.generateKeys(); return keys.getPublicKey().toString('base64url'); })();
+const newKey = () => { const keys = crypto.createECDH('prime256v1'); keys.generateKeys(); return keys.getPublicKey().toString('base64url'); };
+const serverKey = newKey();
+// What the browser would hand over for this phone, made fresh for each run.
+const deviceKeys = { p256dh: newKey(), auth: crypto.randomBytes(16).toString('base64url') };
 
 const page = (slot = '<div data-phone-alerts data-order-id="ord_test1234" hidden></div>') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Track order</title>
 <link rel="stylesheet" href="/app-alerts.css"></head><body><header class="site-header"><a href="/">Classic Mart</a></header>
@@ -18,7 +21,7 @@ const fakePush = ({ permission = 'default', grant = 'granted', push = true, user
   window.__calls = [];
   const subscription = {
     endpoint: 'https://fcm.googleapis.com/fcm/send/test-device', options: { applicationServerKey: null },
-    toJSON() { return { endpoint: this.endpoint, expirationTime: null, keys: { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' } }; },
+    toJSON() { return { endpoint: this.endpoint, expirationTime: null, keys: ${JSON.stringify(deviceKeys)} }; },
     async unsubscribe() { current = null; window.__calls.push('unsubscribe'); return true; },
   };
   const registration = { pushManager: {
