@@ -116,6 +116,8 @@ for(const file of files){
         // src/routes/public.js may be emitted raw in these two pages.
         if (['sellers.ejs','promoters.ejs'].some(name => file === path.join('views', name)) && expression === 'initialPeopleJson') allowed.add(expression);
         if (['seller-profile.ejs','promoter-profile.ejs'].some(name => file === path.join('views',name)) && expression === 'include("partials/profile-products")') allowed.add(expression);
+        // The seller trust card partial escapes every value it prints.
+        if (file === path.join('views','seller-profile.ejs') && expression === "include('partials/seller-trust', { trust: initialProfile.trust })") allowed.add(expression);
         if (file === path.join('views','index.ejs') && expression === "include('partials/product-details-readable')") allowed.add(expression);
         if (/^include\('partials\/approved-account-(security|messages|privacy|returns|rewards|apps|invitation)'\)$/.test(expression) && file === path.join('views','approved-dashboard.ejs')) allowed.add(expression);
         if (expression === "include('partials/seller-store-live')" && file === path.join('views','approved-dashboard.ejs')) allowed.add(expression);

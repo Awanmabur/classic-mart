@@ -131,7 +131,21 @@
     panels.filter(panel => !panel.dataset.communityReady).forEach(panel => { enhance(panel); });
   }
 
-  window.ClassicMartCommunity = { reviewMedia, question, uploadReviewFiles };
+  // Seller trust score: the number, its level and the facts behind it.
+  // New sellers show "New seller" and whatever facts exist, never a score.
+  function sellerTrust(trust, { months = null } = {}) {
+    if (!trust || typeof trust !== 'object') return '';
+    const level = ['excellent', 'very_good', 'good', 'fair', 'new'].includes(trust.level) ? trust.level : 'new';
+    const score = Number.isFinite(Number(trust.score)) && trust.score !== null ? Math.max(0, Math.min(100, Math.round(Number(trust.score)))) : null;
+    const selling = Number.isFinite(Number(trust.monthsSelling ?? months)) && (trust.monthsSelling ?? months) !== null ? Number(trust.monthsSelling ?? months) : null;
+    const facts = (Array.isArray(trust.facts) ? trust.facts : []).slice(0, 4).map(fact => `<li>${escapeHtml(fact.text)}</li>`);
+    if (selling !== null) facts.push(`<li>${escapeHtml(selling < 1 ? 'Selling on Classic Mart for less than a month' : selling === 1 ? 'Selling on Classic Mart for 1 month' : `Selling on Classic Mart for ${selling} months`)}</li>`);
+    const badge = score === null ? '<span class="cm-trust-score is-new" aria-hidden="true">New</span>' : `<span class="cm-trust-score is-${level}" aria-hidden="true">${score}</span>`;
+    const heading = score === null ? '<strong>New seller</strong><small>Not enough delivered orders yet for a trust score.</small>' : `<strong>${escapeHtml(trust.label || 'Seller trust')}</strong><small>Seller trust score ${score} of 100</small>`;
+    return `<div class="cm-trust" data-trust-level="${level}">${badge}<div class="cm-trust-head">${heading}</div>${facts.length ? `<ul class="cm-trust-facts">${facts.join('')}</ul>` : ''}</div>`;
+  }
+
+  window.ClassicMartCommunity = { reviewMedia, question, uploadReviewFiles, sellerTrust };
   const start = () => {
     mount(document.body);
     new MutationObserver(records => {

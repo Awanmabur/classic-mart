@@ -15,6 +15,7 @@ import { remindPayPlans } from './pay-in-parts.js';
 import { remindGifts } from './gifts.js';
 import { recordPriceHistoryBatch } from './price-history.js';
 import { sendWhatsAppOrderUpdates } from './whatsapp-shop.js';
+import { refreshStaleStoreTrust } from './seller-trust.js';
 import { deliverWebhookBatch, processPushOutbox, queuePushNotification } from './stage11.js';
 import { processSiemQueue, securityRetention } from './security.js';
 import { processPesapalEvents } from './payments.js';
@@ -121,9 +122,10 @@ export async function runMaintenanceCycle() {
   const gifts = await remindGifts();
   const priceHistory = await recordPriceHistoryBatch();
   const whatsappUpdates = await sendWhatsAppOrderUpdates();
+  const sellerTrust = await refreshStaleStoreTrust();
   const siem = await processSiemQueue();
   const securityRetentionResult = await securityRetention();
   let invariants=null;
   if(Date.now()-lastInvariantScanAt>=5*60_000){invariants=await scanBusinessInvariants();lastInvariantScanAt=Date.now();}
-  return { priceHistory, whatsappUpdates, alerts, guestAlerts, repeatReminders, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, webPush, groupBuys, payPlans, gifts, siem, securityRetention: securityRetentionResult, invariants };
+  return { priceHistory, whatsappUpdates, sellerTrust, alerts, guestAlerts, repeatReminders, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, webPush, groupBuys, payPlans, gifts, siem, securityRetention: securityRetentionResult, invariants };
 }

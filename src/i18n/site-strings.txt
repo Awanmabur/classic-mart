@@ -1313,6 +1313,24 @@ A shop near you keeps your parcel. Pay now with mobile money or card, then colle
 Verify above to see your collection code. | Thibitisha hapo juu ili kuona msimbo wako wa kuchukua. | Kakasa waggulu olabe koodi yo ey'okukima. | Vérifiez ci-dessus pour voir votre code de retrait. | تحقّق أعلاه لرؤية رمز الاستلام الخاص بك.
 Collected. | Imechukuliwa. | Kikimiddwa. | Retiré. | تم الاستلام.
 Thank you for shopping with Classic Mart. | Asante kwa kununua kupitia Classic Mart. | Webale okugula ku Classic Mart. | Merci d'avoir fait vos achats sur Classic Mart. | شكراً لتسوقك من Classic Mart.
+New seller | Muuzaji mpya | Omutunzi omupya | Nouveau vendeur | بائع جديد
+Not enough delivered orders yet for a trust score. | Bado hakuna maagizo ya kutosha yaliyowasilishwa kwa alama ya uaminifu. | Tebannaba kutuusa biragiro bimala okufuna obubonero bw'obwesigwa. | Pas encore assez de commandes livrées pour un score de confiance. | لا توجد طلبات مُسلّمة كافية بعد لحساب درجة الثقة.
+Excellent | Bora sana | Kirungi nnyo ddala | Excellent | ممتاز
+Very good | Nzuri sana | Kirungi nnyo | Très bien | جيد جداً
+Good | Nzuri | Kirungi | Bien | جيد
+Mixed record | Rekodi mchanganyiko | Ebyafaayo ebitabuliddwa | Bilan mitigé | سجل متفاوت
+Seller trust score {score} of 100 | Alama ya uaminifu wa muuzaji {score} kati ya 100 | Obubonero bw'obwesigwa bw'omutunzi {score} ku 100 | Score de confiance du vendeur {score} sur 100 | درجة ثقة البائع {score} من 100
+Ships within 2 days: {pct}% | Hutuma ndani ya siku 2: {pct}% | Asindika mu nnaku 2: {pct}% | Expédie sous 2 jours : {pct}% | يشحن خلال يومين: {pct}%
+Rated {rating} of 5 by {count} buyers | Imepewa {rating} kati ya 5 na wanunuzi {count} | Aweereddwa {rating} ku 5 abaguzi {count} | Noté {rating} sur 5 par {count} acheteurs | تقييم {rating} من 5 من {count} مشترين
+Rated {rating} of 5 by 1 buyer | Imepewa {rating} kati ya 5 na mnunuzi 1 | Aweereddwa {rating} ku 5 omuguzi 1 | Noté {rating} sur 5 par 1 acheteur | تقييم {rating} من 5 من مشترٍ واحد
+Returns for problems: {pct}% | Marejesho kwa sababu ya matatizo: {pct}% | Ebizzibwayo olw'obuzibu: {pct}% | Retours pour problème : {pct}% | مرتجعات بسبب مشكلات: {pct}%
+Answers questions within 2 days: {pct}% | Hujibu maswali ndani ya siku 2: {pct}% | Addamu ebibuuzo mu nnaku 2: {pct}% | Répond aux questions sous 2 jours : {pct}% | يجيب عن الأسئلة خلال يومين: {pct}%
+Selling on Classic Mart for {n} months | Anauza Classic Mart kwa miezi {n} | Atunda ku Classic Mart okumala emyezi {n} | Vend sur Classic Mart depuis {n} mois | يبيع على Classic Mart منذ {n} أشهر
+Selling on Classic Mart for 1 month | Anauza Classic Mart kwa mwezi 1 | Atunda ku Classic Mart okumala omwezi 1 | Vend sur Classic Mart depuis 1 mois | يبيع على Classic Mart منذ شهر واحد
+Selling on Classic Mart for less than a month | Anauza Classic Mart kwa chini ya mwezi mmoja | Atunda ku Classic Mart okumala wansi w'omwezi gumu | Vend sur Classic Mart depuis moins d'un mois | يبيع على Classic Mart منذ أقل من شهر
+Seller trust | Uaminifu wa muuzaji | Obwesigwa bw'omutunzi | Confiance vendeur | ثقة البائع
+How this seller does | Jinsi muuzaji huyu anavyofanya | Omutunzi ono bw'akola | Les résultats de ce vendeur | أداء هذا البائع
+Measured over the last 180 days from parcels handed over within 2 days, ratings from buyers who received their order, returns for problems, and questions answered within 2 days. | Imepimwa kwa siku 180 zilizopita kutokana na vifurushi vilivyokabidhiwa ndani ya siku 2, tathmini za wanunuzi waliopokea agizo lao, marejesho kwa sababu ya matatizo, na maswali yaliyojibiwa ndani ya siku 2. | Kipimiddwa mu nnaku 180 eziyise okuva ku bipapula ebyaweebwayo mu nnaku 2, obubonero okuva eri abaguzi abaafuna order zaabwe, ebizzibwayo olw'obuzibu, n'ebibuuzo ebyaddibwamu mu nnaku 2. | Mesuré sur les 180 derniers jours à partir des colis remis sous 2 jours, des notes des acheteurs ayant reçu leur commande, des retours pour problème et des questions répondues sous 2 jours. | يُقاس خلال آخر 180 يوماً من الطرود المسلّمة خلال يومين، وتقييمات المشترين الذين استلموا طلباتهم، والمرتجعات بسبب مشكلات، والأسئلة المُجاب عنها خلال يومين.
 Lowest price in 30 days | Bei ya chini kabisa kwa siku 30 | Ebbeeyi esinga okuba wansi mu nnaku 30 | Prix le plus bas depuis 30 jours | أدنى سعر خلال 30 يوماً
 Below its usual price | Chini ya bei yake ya kawaida | Wansi w'ebbeeyi yaakyo eya bulijjo | En dessous de son prix habituel | أقل من سعره المعتاد
 Fair price: its usual price | Bei ya haki: bei yake ya kawaida | Ebbeeyi ey'obwenkanya: eya bulijjo | Prix juste : son prix habituel | سعر عادل: سعره المعتاد

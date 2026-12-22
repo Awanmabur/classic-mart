@@ -88,6 +88,7 @@
         description: String(seller.description || 'Verified Classic Mart marketplace seller.'),
         verified: seller.verified !== false,
         verifiedAt: seller.verifiedAt || '',
+        trust: seller.trust && typeof seller.trust === 'object' ? seller.trust : null,
       },
     };
   }
@@ -435,7 +436,7 @@
               <dl class="preview-buying-grid">
                 <div><dt>Product ID</dt><dd>${escapeHtml(product.id)}</dd></div>
                 <div><dt>Product media</dt><dd>${escapeHtml(mediaSummary)}</dd></div>
-                <div><dt>Seller verification</dt><dd>${escapeHtml(sellerVerifiedLabel)}</dd></div>
+                <div><dt>Seller verification</dt><dd>${escapeHtml(sellerVerifiedLabel)}</dd></div>${product.seller?.trust ? `<div><dt>Seller trust</dt><dd>${product.seller.trust.score === null || product.seller.trust.score === undefined ? 'New seller' : `${escapeHtml(product.seller.trust.score)} of 100 · ${escapeHtml(product.seller.trust.label || '')}`}</dd></div>` : ''}
                 ${Number(product.qualityScore) > 0 ? `<div><dt>Listing completeness</dt><dd>${Math.round(Number(product.qualityScore))}%</dd></div>` : ''}
                 ${product.policyVersion ? `<div><dt>Marketplace policy</dt><dd>${escapeHtml(product.policyVersion)}</dd></div>` : ''}
               </dl>
@@ -459,7 +460,7 @@
             <dl class="spec-list"><div><dt>Brand</dt><dd>${escapeHtml(product.brand)}</dd></div><div><dt>SKU</dt><dd>${escapeHtml(product.sku)}</dd></div>${product.barcode ? `<div><dt>Barcode</dt><dd>${escapeHtml(product.barcode)}</dd></div>` : ''}<div><dt>Category</dt><dd>${escapeHtml(categoryLabel(product.category))}</dd></div><div><dt>Dimensions</dt><dd>${escapeHtml(dimensions)}</dd></div><div><dt>Weight</dt><dd>${escapeHtml(product.weight)}</dd></div><div><dt>Minimum order</dt><dd>${product.minimumOrderQuantity} unit</dd></div><div><dt>Published</dt><dd>${escapeHtml(publishedLabel)}</dd></div>${attributeMarkup}</dl>
           </section>
           <section class="preview-panel seller-panel">
-            <div class="seller-logo">${escapeHtml(product.seller.name.charAt(0).toUpperCase())}</div><div><span>Sold by</span><h3>${escapeHtml(product.seller.name)}</h3><p>${escapeHtml(product.seller.description)}</p><div><b>${escapeHtml(product.seller.country)}</b><b>${product.stock} available</b><b>Verified seller</b></div><div class="seller-panel-links">${product.seller.slug ? `<a href="/sellers/${encodeURIComponent(product.seller.slug)}">Seller profile</a><a href="/products?seller=${encodeURIComponent(product.seller.slug)}">Seller products</a>` : ''}</div></div>
+            <div class="seller-logo">${escapeHtml(product.seller.name.charAt(0).toUpperCase())}</div><div><span>Sold by</span><h3>${escapeHtml(product.seller.name)}</h3><p>${escapeHtml(product.seller.description)}</p><div><b>${escapeHtml(product.seller.country)}</b><b>${product.stock} available</b><b>Verified seller</b></div>${window.ClassicMartCommunity?.sellerTrust(product.seller.trust) || ''}<div class="seller-panel-links">${product.seller.slug ? `<a href="/sellers/${encodeURIComponent(product.seller.slug)}">Seller profile</a><a href="/products?seller=${encodeURIComponent(product.seller.slug)}">Seller products</a>` : ''}</div></div>
           </section>
         </div>
 

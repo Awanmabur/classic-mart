@@ -7,6 +7,7 @@ import { assembleSellerDirectoryCards } from './seller-directory-cards.js';
 import { cursorScope, decodeCursor, pageResult } from './pagination.js';
 import { createStorefrontCache } from './storefront-cache.js';
 import { clearSearchVocabulary, searchVocabulary, understandQuery, understoodSummary } from './search-understanding.js';
+import { compactTrust, publicTrust } from './seller-trust.js';
 import {
   Brand,
   Category,
@@ -27,7 +28,7 @@ const VARIANT_FIELDS = 'publicId productId storeId sku barcode title options pri
 const MEDIA_FIELDS = 'publicId productId source originalName altText position createdAt status';
 const CATEGORY_FIELDS = 'publicId name slug description active restricted countries';
 const BRAND_FIELDS = 'publicId name slug status';
-const STORE_FIELDS = 'publicId ownerUserId slug name description country currency status verifiedAt';
+const STORE_FIELDS = 'publicId ownerUserId slug name description country currency status verifiedAt trust.score trust.level trust.computedAt';
 const sellerDirectoryCache = createBoundedPublicDirectoryCache({ ttlMs: 10_000, maxEntries: 48 });
 const currencyFractionDigits = new Map();
 const storefrontCache = createStorefrontCache({
@@ -270,6 +271,7 @@ export function assembleStorefront({
         currency: store.currency,
         verified: store.status === 'verified',
         verifiedAt: store.verifiedAt || '',
+        trust: compactTrust(store.trust),
       },
     });
   }
@@ -769,7 +771,7 @@ export async function publishedSeller(slug, country, { after = '', limit = 50 } 
   const productPage=pageResult(rows,{field:'publishedAt',direction:-1,type:'date',limit:pageSize,total});
   const hydrated=await hydrateProducts(productPage.items,country);
   const seller=hydrated.sellers.find(item=>item.slug===store.slug)||{id:store.publicId,slug:store.slug,name:store.name,description:store.description,country:store.country,currency:store.currency,verified:true,image:'/assets/product-placeholder.svg',productImages:[],productCount:total,categories:[],rating:0,reviews:0,sold:0};
-  return {...seller,productCount:total,products:hydrated.products,productPage:productPage.page};
+  return {...seller,trust:publicTrust(store.trust,store.verifiedAt),productCount:total,products:hydrated.products,productPage:productPage.page};
 }
 
 export async function publicIdsForMongoIds(productIds) {
