@@ -75,7 +75,7 @@
   }
 
   function selectedPayment() {
-    return document.querySelector('input[name="payment"]:checked')?.value || 'card';
+    return document.querySelector('input[name="payment"]:checked')?.value || 'mobile';
   }
 
   function calculateTotals() {
@@ -476,7 +476,7 @@
     const hide = [$('#checkoutAddress')?.closest('label'), $('.checkout-landmark-row'), $('#checkoutNote')?.closest('label'), $('#savedAddressField'), $('#checkoutRememberField')];
     hide.forEach(element => { if (!element) return; if (on) { element.dataset.giftHidden = element.hidden ? 'was' : 'yes'; element.hidden = true; } else if (element.dataset.giftHidden) { element.hidden = element.dataset.giftHidden === 'was'; delete element.dataset.giftHidden; } });
     $('#checkoutAddress').required = !on;
-    for (const [name, blocked, fallback] of [['payment', 'cod', 'card'], ['delivery', 'pickup', 'standard']]) {
+    for (const [name, blocked, fallback] of [['payment', 'cod', 'mobile'], ['delivery', 'pickup', 'standard']]) {
       const option = $(`input[name="${name}"][value="${blocked}"]`);
       const choice = option?.closest('label');
       if (choice) choice.hidden = on;
@@ -536,6 +536,14 @@
         if ([...select.options].some(option => option.value === current)) select.value = current;
       }
       $$('input[name="payment"]').forEach(input => { input.disabled = data.payments?.[input.value] === false; });
+      // Mobile money is the default. Where a way to pay is switched off, the
+      // next one that works is chosen instead.
+      const chosen = $('input[name="payment"]:checked');
+      if (!chosen || chosen.disabled) {
+        const next = ['mobile', 'card', 'cod', 'wallet'].map(value => $(`input[name="payment"][value="${value}"]`))
+          .find(input => input && !input.disabled && !input.closest('label')?.hidden);
+        if (next) { next.checked = true; checkoutReview = null; updateChoiceStyles(); }
+      }
     } catch (error) { showToast(error.message || 'Checkout options could not be loaded.', { type: 'error' }); }
   }
 

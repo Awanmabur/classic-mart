@@ -645,3 +645,8 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - Your own messages, and messages already in your language, are never translated. Older messages with no known language get a "Translate" button instead of being translated automatically.
 - Translation uses the AI service. When it is switched off or busy, the page says so once and shows the messages as written. A person who has restricted optional processing in their privacy settings keeps their words out of AI, and the other side sees their messages as written.
 - The seller's message page, the shopper's message page and the "Contact the seller" form all say "Write in your own language".
+
+### Storefront fixes: movable buttons, delivery in one row, MoMo first
+- The voice assistant and Easy view (Aa) buttons can be dragged anywhere on the screen, on phones and computers, and stay where they were put on every page. A short tap still opens them, and their panels open beside them. Shift and the arrow keys move them from the keyboard, and Easy view has "Put them back in the corners".
+- At checkout the delivery choices (standard, express, pickup) sit side by side in one row, like the payment choices. On phones, each section's label and heading share one line.
+- Mobile money is now chosen by default. If a market has it switched off, the next available way to pay is chosen instead.

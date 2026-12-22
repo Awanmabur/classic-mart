@@ -1245,6 +1245,9 @@ Free delivery on orders over {price} | Kufikisha bure kwa oda zaidi ya {price} |
 By {day} · Free delivery | Kufikia {day} · Kufikisha bure | Nga {day} · Okutuusa ku bwereere | D'ici {day} · Livraison gratuite | بحلول {day} · توصيل مجاني
 By {day} · {price} | Kufikia {day} · {price} | Nga {day} · {price} | D'ici {day} · {price} | بحلول {day} · {price}
 Free delivery | Kufikisha bure | Okutuusa ku bwereere | Livraison gratuite | توصيل مجاني
+Drag the voice and Aa buttons anywhere on the screen. They stay where you put them. | Buruta vitufe vya sauti na Aa popote kwenye skrini. Vitabaki pale ulipoviweka. | Walula obutambi bw'eddoboozi ne Aa obuteeke wonna ku ssirini. Bujja kusigala we wabuteeka. | Faites glisser les boutons voix et Aa n'importe où sur l'écran. Ils restent là où vous les posez. | اسحب زرّي الصوت وAa إلى أي مكان على الشاشة. سيبقيان حيث تضعهما.
+Put them back in the corners | Virudishe kwenye pembe | Bizzeeyo mu nsonda | Les remettre dans les coins | أعدهما إلى الزوايا
+The voice and Aa buttons are back in their corners. | Vitufe vya sauti na Aa vimerudi kwenye pembe zake. | Obutambi bw'eddoboozi ne Aa buzzeeyo mu nsonda zaabwo. | Les boutons voix et Aa sont de retour dans leurs coins. | عاد زرّا الصوت وAa إلى زاويتيهما.
 Lowest price in 30 days | Bei ya chini kabisa kwa siku 30 | Ebbeeyi esinga okuba wansi mu nnaku 30 | Prix le plus bas depuis 30 jours | أدنى سعر خلال 30 يوماً
 Below its usual price | Chini ya bei yake ya kawaida | Wansi w'ebbeeyi yaakyo eya bulijjo | En dessous de son prix habituel | أقل من سعره المعتاد
 Fair price: its usual price | Bei ya haki: bei yake ya kawaida | Ebbeeyi ey'obwenkanya: eya bulijjo | Prix juste : son prix habituel | سعر عادل: سعره المعتاد

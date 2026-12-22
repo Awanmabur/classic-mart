@@ -1599,3 +1599,26 @@ body:not(.home-page) :where(main, .onboarding-shell) textarea,
 .confirm-items { gap: 10px; }
 .checkout-mini-item > span, .confirm-item > span { overflow: visible; background: #fff; }
 .checkout-mini-item > span > img, .confirm-item > span > img { border-radius: inherit; }
+
+/* Delivery choices sit side by side in one row, like the payment choices. */
+.checkout-choice-list { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.checkout-choice { position: relative; min-height: 0; padding: 14px 10px 12px; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 6px; text-align: center; border-radius: 20px; }
+.checkout-choice[hidden] { display: none !important; }
+.checkout-choice input { position: absolute; top: 10px; left: 10px; margin: 0; }
+.checkout-choice:focus-within { outline: 3px solid rgba(255, 101, 0, .35); outline-offset: 2px; }
+.checkout-choice > b { grid-column: auto; }
+@media (max-width: 760px) {
+  .checkout-choice-list { gap: 7px; }
+  .checkout-choice { grid-template-columns: minmax(0, 1fr); padding: 12px 6px 10px; border-radius: 17px; }
+  .checkout-choice > b { grid-column: auto; }
+  .checkout-choice small { display: none; }
+  .checkout-choice strong { font-size: 11.5px; line-height: 1.3; }
+  /* The section label and its heading share one line; the note runs full width below. */
+  .checkout-panel-head { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; row-gap: 6px; }
+  .checkout-panel-head > div { display: contents; }
+  .checkout-panel-head h2 { margin: 0; font-size: 17px; line-height: 1.25; }
+  .checkout-panel-head > div > p { grid-column: 1 / -1; }
+}
+/* Four ways to pay (with Classic Wallet) also fit one row on wider screens. */
+.payment-tabs { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+@media (max-width: 760px) { .payment-tabs { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); } }

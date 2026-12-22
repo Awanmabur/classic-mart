@@ -90,7 +90,7 @@
     panel.setAttribute('aria-label', 'Easy view settings');
     const site = window.ClassicMartLanguage;
     const languageRow = site ? `<label class="cm-ease-language"><b>Language</b><select data-site-language-select translate="no">${Object.entries(site.languages).map(([code, language]) => `<option value="${code}" lang="${code}"${code === site.current ? ' selected' : ''}>${language.name}</option>`).join('')}</select></label>` : '';
-    panel.innerHTML = `<div class="cm-ease-head"><strong>Easy view</strong><button type="button" class="cm-ease-close" aria-label="Close easy view">×</button></div>${languageRow}${SETTINGS.map(([key, title, help]) => `<label class="cm-ease-row"><input type="checkbox" data-ease="${key}"><span><b>${title}</b><small>${help}</small></span></label>`).join('')}<p class="cm-ease-tip">You can also say "bigger text" or "high contrast" to Classic, the voice assistant.</p>`;
+    panel.innerHTML = `<div class="cm-ease-head"><strong>Easy view</strong><button type="button" class="cm-ease-close" aria-label="Close easy view">×</button></div>${languageRow}${SETTINGS.map(([key, title, help]) => `<label class="cm-ease-row"><input type="checkbox" data-ease="${key}"><span><b>${title}</b><small>${help}</small></span></label>`).join('')}<p class="cm-ease-tip">You can also say "bigger text" or "high contrast" to Classic, the voice assistant.</p><div class="cm-ease-move"><p>Drag the voice and Aa buttons anywhere on the screen. They stay where you put them.</p><button type="button" data-floating-reset>Put them back in the corners</button></div>`;
     button.setAttribute('data-floating-tool', '');
     panel.setAttribute('data-floating-tool', '');
     document.body.append(button, panel);
