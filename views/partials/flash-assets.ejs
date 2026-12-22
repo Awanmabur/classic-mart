@@ -26,3 +26,5 @@
 <% if (!ownPageScripts.includes('group-buy')) { %><script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/group-buy.js') : '/group-buy.js' %>"></script><% } %>
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/pay-in-parts.css') : '/pay-in-parts.css' %>">
 <% if (!ownPageScripts.includes('pay-in-parts')) { %><script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/pay-in-parts.js') : '/pay-in-parts.js' %>"></script><% } %>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/delivery-estimate.css') : '/delivery-estimate.css' %>">
+<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/delivery-estimate.js') : '/delivery-estimate.js' %>"></script>

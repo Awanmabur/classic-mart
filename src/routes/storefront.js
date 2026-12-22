@@ -44,6 +44,7 @@ import { visualSearchProducts } from '../services/visual-search.js';
 import { storefrontNavigation } from '../services/storefront-navigation.js';
 import { cursorScope, pageResult } from '../services/pagination.js';
 import { noStoreMarketJson } from '../middleware/market-json-cache.js';
+import { deliveryEstimate } from '../services/delivery-estimate.js';
 
 const router = Router();
 
@@ -758,6 +759,19 @@ router.post(
   },
 );
 
+
+// Arrival date and delivery cost for the shopper's town, shown on products
+// before checkout.
+const deliveryEstimateLimit = rateLimit({ scope: 'storefront:delivery-estimate', windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
+router.get('/api/v1/delivery/estimate', deliveryEstimateLimit, async (request, response, next) => {
+  try {
+    const city = z.string().trim().max(120).optional().default('').parse(request.query.city);
+    noStoreMarketJson(response);
+    response.json(await deliveryEstimate(request, city));
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.get('/api/v1/storefront/autocomplete', async (request, response, next) => {
   try {

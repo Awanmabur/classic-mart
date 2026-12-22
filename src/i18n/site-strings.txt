@@ -1227,3 +1227,21 @@ Caption copied. Paste it under your post. | Maelezo yamenakiliwa. Yabandike chin
 Shared. Thank you for selling on Classic Mart. | Imeshirikiwa. Asante kwa kuuza kwenye Classic Mart. | Kigabanyiziddwa. Webale okutundira ku Classic Mart. | Partagé. Merci de vendre sur Classic Mart. | تمت المشاركة. شكراً لبيعك على Classic Mart.
 The picture could not be made. Refresh to try again. | Picha haikuweza kutengenezwa. Onyesha upya ujaribu tena. | Ekifaananyi tekisobodde kukolebwa. Ddamu otikke omukutu ogezeeko nate. | L'image n'a pas pu être créée. Actualisez pour réessayer. | تعذّر إنشاء الصورة. حدّث الصفحة وحاول مجدداً.
 Product published. Use the share card to post it on WhatsApp, TikTok or Facebook. | Bidhaa imechapishwa. Tumia kadi ya kushiriki kuiweka kwenye WhatsApp, TikTok au Facebook. | Ekintu kifulumiziddwa. Kozesa kaadi y'okugabana okukiteeka ku WhatsApp, TikTok oba Facebook. | Produit publié. Utilisez la carte à partager pour le publier sur WhatsApp, TikTok ou Facebook. | نُشر المنتج. استخدم بطاقة المشاركة لنشره على واتساب أو تيك توك أو فيسبوك.
+tomorrow | kesho | enkya | demain | غداً
+Choose your town | Chagua mji wako | Londa ekibuga kyo | Choisissez votre ville | اختر مدينتك
+Choose your town to see the delivery cost and date | Chagua mji wako uone gharama na tarehe ya kufikishiwa | Londa ekibuga kyo olabe ssente n'olunaku lw'okutuusa | Choisissez votre ville pour voir le prix et la date de livraison | اختر مدينتك لترى تكلفة التوصيل وموعده
+Delivery from {price} | Kufikisha kuanzia {price} | Okutuusa okuva ku {price} | Livraison à partir de {price} | التوصيل ابتداءً من {price}
+We do not deliver to {city} yet. Choose a nearby town. | Bado hatufikishi {city}. Chagua mji wa karibu. | Tetunnatuusa {city}. Londa ekibuga ekiri okumpi. | Nous ne livrons pas encore à {city}. Choisissez une ville proche. | لا نوصل إلى {city} بعد. اختر مدينة قريبة.
+Arrives tomorrow | Inafika kesho | Kituuka enkya | Arrive demain | يصل غداً
+Arrives by {day} | Inafika kufikia {day} | Kituuka nga {day} | Arrive d'ici {day} | يصل بحلول {day}
+Free delivery to {city} | Kufikisha bure hadi {city} | Okutuusa ku bwereere e {city} | Livraison gratuite à {city} | توصيل مجاني إلى {city}
+Delivery to {city}: {price} | Kufikisha hadi {city}: {price} | Okutuusa e {city}: {price} | Livraison à {city} : {price} | التوصيل إلى {city}: {price}
+Express delivery to {city} | Kufikisha haraka hadi {city} | Okutuusa amangu e {city} | Livraison express à {city} | توصيل سريع إلى {city}
+Express tomorrow: {price} | Haraka kesho: {price} | Amangu enkya: {price} | Express demain : {price} | سريع غداً: {price}
+Express by {day}: {price} | Haraka kufikia {day}: {price} | Amangu nga {day}: {price} | Express d'ici {day} : {price} | سريع بحلول {day}: {price}
+Free delivery on orders over {price} | Kufikisha bure kwa oda zaidi ya {price} | Okutuusa ku bwereere ku biragiro ebisukka {price} | Livraison gratuite dès {price} d'achat | توصيل مجاني للطلبات فوق {price}
+1 pickup point in {city} | Kituo 1 cha kuchukulia {city} | Ekifo 1 eky'okunonerako e {city} | 1 point de retrait à {city} | نقطة استلام واحدة في {city}
+{n} pickup points in {city} | Vituo {n} vya kuchukulia {city} | Ebifo {n} eby'okunonerako e {city} | {n} points de retrait à {city} | {n} نقاط استلام في {city}
+By {day} · Free delivery | Kufikia {day} · Kufikisha bure | Nga {day} · Okutuusa ku bwereere | D'ici {day} · Livraison gratuite | بحلول {day} · توصيل مجاني
+By {day} · {price} | Kufikia {day} · {price} | Nga {day} · {price} | D'ici {day} · {price} | بحلول {day} · {price}
+Free delivery | Kufikisha bure | Okutuusa ku bwereere | Livraison gratuite | توصيل مجاني

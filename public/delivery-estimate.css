@@ -1,0 +1,18 @@
+/* Arrival date and delivery cost on product previews. */
+.cm-delivery-box { margin: -3px 0 13px; border: 1px solid #e6e9ed; border-radius: 16px; padding: 10px 12px; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; background: #fafbfc; color: #4f5967; font-size: 9.5px; }
+.cm-delivery-box[hidden] { display: none; }
+.cm-delivery-box > img { width: 15px; opacity: .75; }
+.cm-delivery-copy { min-width: 0; display: grid; gap: 2px; }
+.cm-delivery-copy strong { color: #122033; font-size: 11px; font-weight: 800; }
+.cm-delivery-copy span { color: #6f7885; line-height: 1.35; }
+.cm-delivery-city { display: grid; gap: 3px; color: #6f7885; font-size: 8.5px; font-weight: 700; }
+.cm-delivery-city select { min-height: 32px; max-width: 150px; border: 1px solid #dfe3e7; border-radius: 999px; padding: 0 10px; background: #fff; color: #122033; font: inherit; font-size: 9.5px; font-weight: 800; }
+.cm-delivery-city select:focus-visible { outline: 3px solid rgba(255,101,0,.25); outline-offset: 1px; border-color: #ff6500; }
+@media (max-width: 520px) {
+  .cm-delivery-box { grid-template-columns: 16px minmax(0, 1fr); }
+  .cm-delivery-city { grid-column: 1 / -1; }
+  .cm-delivery-city select { max-width: none; width: 100%; }
+}
+/* Catalogue cards: the delivery line takes the room, the stock count stays on one line. */
+.catalog-card-meta [data-delivery-line] { min-width: 0; }
+.catalog-card-meta [data-delivery-line] + span { flex: none; white-space: nowrap; }

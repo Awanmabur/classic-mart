@@ -625,3 +625,9 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - Two sizes: "Status and TikTok" (1080 x 1920) and "Facebook post" (1080 x 1080). On a phone, "Share picture" opens the phone's own share sheet, so the seller can pick WhatsApp Status, TikTok, Facebook or any other app. On a computer the picture downloads instead. "Copy caption" copies the name, price, shop and link to paste under the post.
 - The card always shows what shoppers see on the public product page; a product that is not on sale gets no card. The price never gets cut off: it shrinks to fit. The scan code is made by Classic Mart for the store's own published products only.
 - After publishing, the confirmation now points to the share card. All new words, on the page and on the picture, are translated into Kiswahili, Luganda, French and Arabic.
+
+### Phase 5, idea 5: arrival date and delivery cost on every product
+- Every product preview and product page now has a delivery box: "Arrives by Sun, 27 Dec", "Delivery to Kampala: USh 5,000", "Express tomorrow: USh 10,000", "Free delivery on orders over …" and how many pickup points the town has. The shopper picks their town once in "Deliver to".
+- Catalogue cards say "By 27 Dec · USh 5,000" (or "Free delivery") instead of "Delivery at checkout". Before a town is chosen they show the lowest delivery fee.
+- The numbers come from the same delivery zones, fees, free-delivery threshold and delivery promises checkout charges, and the day is counted in the country's own time zone. Closed zones, zones in another currency and switched-off delivery types are never promised; a town with no zone is told "We do not deliver to … yet".
+- The town is remembered on the device and starts the checkout city. Signed-in shoppers see their saved address town until they pick another. Everything is translated into Kiswahili, Luganda, French and Arabic.

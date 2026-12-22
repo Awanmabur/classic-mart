@@ -353,6 +353,12 @@
     try { const value = JSON.parse(localStorage.getItem(rememberKey) || 'null'); return value && typeof value === 'object' ? value : null; } catch { return null; }
   }
   function prefillCheckout() {
+    // The town chosen on a product ("Deliver to") starts the checkout city.
+    try {
+      const city = $('#checkoutCity');
+      const chosen = localStorage.getItem('classic-mart:delivery-city:v1');
+      if (city && !city.value && chosen) city.value = chosen.slice(0, 120);
+    } catch { /* Storage is optional. */ }
     const saved = readRemembered();
     if (!saved) return;
     for (const [field, key] of rememberedFields) {
