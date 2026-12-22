@@ -21,6 +21,7 @@ import { queueWeeklyFinanceReports } from './finance-weekly-reports.js';
 import { queueWeeklySupportReports } from './support-weekly-reports.js';
 import { optionalNotificationRecipient } from './customer-notification-policy.js';
 import { evaluateGuestProductAlerts } from './guest-alerts.js';
+import { sendDueRepeatReminders } from './buy-again.js';
 
 let lastInvariantScanAt=0;
 
@@ -103,6 +104,7 @@ export async function runMaintenanceCycle() {
   const pesapal = await processPesapalEvents();
   const financeReports = await queueWeeklyFinanceReports();
   const supportReports = await queueWeeklySupportReports();
+  const repeatReminders = await sendDueRepeatReminders();
   const notifications = await processNotificationOutbox();
   const stage10 = await stage10Maintenance();
   const webhooks = await deliverWebhookBatch();
@@ -111,5 +113,5 @@ export async function runMaintenanceCycle() {
   const securityRetentionResult = await securityRetention();
   let invariants=null;
   if(Date.now()-lastInvariantScanAt>=5*60_000){invariants=await scanBusinessInvariants();lastInvariantScanAt=Date.now();}
-  return { alerts, guestAlerts, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, siem, securityRetention: securityRetentionResult, invariants };
+  return { alerts, guestAlerts, repeatReminders, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, siem, securityRetention: securityRetentionResult, invariants };
 }

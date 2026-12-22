@@ -4,7 +4,7 @@ const REFERENCE_NAMES = Object.freeze({
   str: 'Store', prd: 'Product', var: 'Product option', cat: 'Category',
   pgr: 'Staff assignment', apr: 'Review request',
   shp: 'Shipment', sshp: 'Seller shipment', pyo: 'Payout',
-  ntf: 'Notification', cmp: 'Campaign',
+  ntf: 'Notification', rmd: 'Reminder', cmp: 'Campaign',
   adr: 'Address', binv: 'Company invitation', biz: 'Company',
   bmem: 'Company member', bpo: 'Purchase order', bpr: 'Procurement request',
   bprun: 'Procurement run', bpt: 'Procurement template', bqr: 'Quote request',

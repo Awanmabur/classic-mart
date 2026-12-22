@@ -10,6 +10,8 @@ import { canAccessWorkspace, allowedWorkspacesFor } from '../dashboard/access.js
 import { liveSellerAccountHeader as liveAccountHeader } from '../dashboard/live-account-header.js';
 import { sellerNavigation, SELLER_LIVE_ROUTES } from '../dashboard/seller-navigation.js';
 import { uploadProductImage } from '../services/media.js';
+import { scanUpload } from '../services/malware.js';
+import { snapToSellSuggestion } from '../services/snap-to-sell.js';
 import { sellerProductList, sellerProductOptions, sellerProductDetail, createSellerProduct, updateSellerProduct,
   addSellerProductVariant, updateSellerProductVariant, createSellerProductWarehouse, adjustSellerProductStock,
   uploadSellerProductImage, updateSellerProductImage, removeSellerProductImage, reorderSellerProductImages,
@@ -108,6 +110,14 @@ for (const [id, href] of [['seller-products', '/seller/products'], ['seller-add-
   router.get('/dashboard/' + id, ...seller.slice(0, 6), (request, response) => response.redirect(308, href + new URL(request.originalUrl, 'http://localhost').search));
 }
 router.post('/seller/products', ...seller, mutationLimit, sellerAction(createSellerProduct, 'Product draft created.', 'create'));
+// Snap to sell: one photo in, a suggested listing out. Nothing is saved until the seller presses Save.
+router.post('/seller/products/snap', ...seller, uploadLimit, asyncHandler(async (request, response) => {
+  await parseUpload(request, response);
+  if (!request.file?.buffer) throw new AppError('Take or choose a photo of your item.', 422, 'SNAP_IMAGE_REQUIRED');
+  await scanUpload(request.file.buffer);
+  response.set('Cache-Control', 'private, no-store');
+  response.json(await snapToSellSuggestion(request, request.file.buffer));
+}));
 for (const [suffix, handler, message] of [
   ['update', updateSellerProduct, 'Product details saved.'], ['variants', addSellerProductVariant, 'Variant added.'],
   ['variants/:variantId', updateSellerProductVariant, 'Variant saved.'], ['warehouses', createSellerProductWarehouse, 'Warehouse created.'],

@@ -4007,3 +4007,22 @@ body { font-size: 15px; line-height: 1.55; }
 .card-buy-row > .add-cart, .card-buy-row > .compact-add { flex: 1 1 0; min-width: 0; width: auto; margin-top: 0; padding-left: 4px; padding-right: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-buy-row > .add-cart.buy-now-card, .card-buy-row > .compact-add.buy-now-card { margin-top: 0; }
 .product-card:hover .card-buy-row .add-cart { opacity: 1; transform: none; }
+
+/* Buy Again row on the home page (signed-in shoppers with past orders). */
+.buy-again-all {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--orange, #ff6500);
+  border-radius: 999px;
+  background: #fff;
+  color: #b84a00;
+  font: inherit;
+  font-weight: 700;
+  font-size: 11px;
+  cursor: pointer;
+}
+.buy-again-all:hover, .buy-again-all:focus-visible { background: #fff3eb; }
+.buy-again-all:disabled { opacity: .6; cursor: progress; }
+@media (max-width: 560px) {
+  .buy-again-section .section-heading { flex-wrap: wrap; gap: 8px; }
+}

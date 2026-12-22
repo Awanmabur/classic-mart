@@ -127,6 +127,7 @@
   }
 
   async function hydrateOnlineCatalog() {
+    loadBuyAgain();
     try {
       if (serverCatalogue) {
         // The server has already read and serialized this public catalogue,
@@ -204,8 +205,10 @@
     return `<span class="rating-star" aria-hidden="true">★</span><strong>${Number(product.rating).toFixed(1)}</strong><span>(${reviewCount(product.reviews)})</span>`;
   }
 
+  // Products shown in personal rows (like Buy Again) that are not in the home catalogue.
+  const personalProducts = new Map();
   function productById(id) {
-    return products.find(product => String(product.id) === String(id));
+    return products.find(product => String(product.id) === String(id)) || personalProducts.get(String(id));
   }
 
   function variantById(product, variantId) {
@@ -609,6 +612,49 @@
 
   function showToast(message, options) {
     window.ClassicMartFlash.show(message, options);
+  }
+
+  async function loadBuyAgain() {
+    const section = qs('#buyAgainSection');
+    const target = qs('#buyAgainGrid');
+    if (!section || !target || !authenticatedStorefront) return;
+    try {
+      const response = await fetch('/api/v1/account/buy-again?limit=12', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (!response.ok) return;
+      const payload = await response.json();
+      const cards = [];
+      for (const item of Array.isArray(payload.items) ? payload.items : []) {
+        if (!item?.product?.id || cards.some(card => card.id === item.product.id)) continue;
+        const product = normalizeProduct(item.product);
+        personalProducts.set(String(product.id), product);
+        cards.push(product);
+      }
+      section.hidden = cards.length === 0;
+      target.innerHTML = cards.map(productCard).join('');
+    } catch {
+      // Buy Again is a shortcut; the rest of the page works without it.
+    }
+  }
+
+  async function buyLastOrderAgain(button) {
+    button.disabled = true;
+    try {
+      let token = state.csrfToken;
+      if (!token) token = (await fetch('/api/v1/cart', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(response => response.json())).csrfToken;
+      const response = await fetch('/api/v1/account/buy-again/last-order', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': token || '' },
+        body: '{}',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error?.message || 'Your last order could not be added.');
+      showToast(payload.message || 'Added to your cart.', { type: payload.count ? 'success' : 'error' });
+      if (payload.count) window.setTimeout(() => window.location.assign('/cart'), 900);
+    } catch (error) {
+      showToast(error.message || 'Your last order could not be added.', { type: 'error' });
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function addToCart(id, quantity = 1, variantId = '', source = null) {
@@ -1470,6 +1516,8 @@
       return;
     }
 
+    const buyAgainButton = event.target.closest('[data-buy-again-last]');
+    if (buyAgainButton) { buyLastOrderAgain(buyAgainButton); return; }
     const addButton = event.target.closest('[data-add-cart]');
     if (addButton) {
       if (addButton.disabled) return;

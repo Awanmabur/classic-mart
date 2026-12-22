@@ -69,6 +69,15 @@
   <% } else if (flow.mode === 'create') { %>
     <form class="role-editor" method="post" action="/seller/products"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <div class="role-editor-main">
+        <section class="panel role-form-section snap-to-sell" data-snap-to-sell data-snap-currency="<%= currency %>" data-snap-locale="en-<%= store.country %>" hidden aria-labelledby="snapToSellTitle">
+          <div class="snap-head"><span class="snap-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg></span><div><h2 id="snapToSellTitle">Snap to sell</h2><p>Take a photo of your item. Classic fills in the name, category, price and description. You check them, then save.</p></div></div>
+          <div class="snap-body">
+            <label class="primary-button snap-pick"><input class="sr-only" type="file" accept="image/*" capture="environment" data-snap-input><span data-snap-label>Take or choose a photo</span></label>
+            <img class="snap-preview" data-snap-preview alt="Your item photo" hidden>
+          </div>
+          <p class="snap-status" data-snap-status role="status" aria-live="polite"></p>
+          <div class="snap-similar" data-snap-similar hidden></div>
+        </section>
         <section class="panel role-form-section"><div class="role-panel-head compact"><div><span class="role-section-number">1</span><h2>Basic product information</h2></div><span class="role-required">Required</span></div><div class="role-form-grid">
           <label class="wide">Product name<input name="title" value="<%= draft.title || '' %>" required minlength="3" maxlength="180" placeholder="Enter your product name"></label>
           <label>Category<select name="categoryPublicId" required><option value="">Choose category</option><% for (const category of categories) { %><option value="<%= category.publicId %>" <%= draft.categoryPublicId === category.publicId ? 'selected' : '' %>><%= category.name %><%= category.restricted ? ' · restricted' : '' %></option><% } %></select></label>

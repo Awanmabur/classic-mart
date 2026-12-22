@@ -151,3 +151,4 @@ export { SupportDigest } from './SupportDigest.js';
 export { CustomerReward } from './CustomerReward.js';
 export { SharedCart } from './SharedCart.js';
 export { GuestProductAlert } from './GuestProductAlert.js';
+export { RepeatReminder, REPEAT_REMINDER_INTERVALS } from './RepeatReminder.js';

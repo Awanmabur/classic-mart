@@ -170,3 +170,18 @@ test('sellers ask for their shop coach by voice, and anyone can ask to invite a 
   assert.deepEqual((await run('invite a friend')).actions, [{ type: 'navigate', href: '/signup' }]);
   assert.deepEqual((await run('invite a friend', { signedIn: true })).actions, [{ type: 'navigate', href: '/account/rewards' }]);
 });
+
+test('shoppers buy their last order again by voice in their language', async () => {
+  for (const text of ['buy it again', 'reorder', 'order my last order again', 'nunua tena', 'agiza tena', 'racheter ma commande', 'commander à nouveau', 'أعد الطلب']) {
+    assert.equal(parseCommand(text).intent, 'buy_again', text);
+  }
+  assert.equal(parseCommand('my orders').intent, 'orders', 'opening orders is not reordering');
+  const guest = await run('buy it again');
+  assert.deepEqual(guest.actions, [{ type: 'navigate', href: '/login?next=%2Forders' }]);
+  assert.match(guest.say, /Sign in/);
+  const shopper = await run('buy it again', { signedIn: true });
+  assert.deepEqual(shopper.actions, [{ type: 'buy_again' }]);
+  assert.match(shopper.templates.buy_again_done, /\{count\}/);
+  const swahili = await run('nunua tena', { signedIn: true });
+  assert.match(swahili.templates.buy_again_done, /kikapu/);
+});

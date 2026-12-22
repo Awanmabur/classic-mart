@@ -570,3 +570,9 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - Saving to the wishlist flies the product picture to the heart, like adding to the cart, and the heart stays filled after a reload.
 - Pop-up messages are new: a bigger card at the top with a check or warning, green or red, with a countdown bar. They leave after 2.5 seconds (4 for problems), or with one tap.
 - The voice and Aa buttons have a deeper shadow and a soft breathing halo so they clearly float above the page.
+
+### Phase 4, batch 1: buy again and snap to sell
+- Buy again: every order on My Orders has a "Buy again" button that puts its items back in the cart (only what is still on sale; when fewer are left, one is added; anything skipped is named). Signed-in shoppers see a "Buy Again" row on the home page with "Order my last order again". Saying "buy it again" or "reorder" to Classic does the same.
+- Restock reminders: the "Buy again" panel on My Orders lists things bought before, how often, and suggests a reminder interval from real purchase gaps. A reminder (every week, 2 weeks, month or 2 months) sends an in-app notification, a phone alert and an email, follows the "Order updates" preference, and pauses itself when the item is no longer sold. Reminders are included in privacy export and deletion.
+- Snap to sell: on Add product a seller takes or picks one photo. Classic matches it against this market's catalogue and fills in the name, category, price (the middle of similar items, with their range), description, tags, variant and SKU. It never overwrites what the seller typed. After saving, the same photo is ready in the image upload. A configured vision model only improves the suggested name; nothing else needs an outside service.
+- Photo matching (used by shopper photo search and Snap to sell) now compares shape after trimming plain borders and colour, so the same item is found even when framed or lit differently.

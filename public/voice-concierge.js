@@ -205,7 +205,7 @@
     });
     const payload = await response.json().catch(() => ({}));
     if (response.status === 403 && !body.__retried) { session = null; return post(path, { ...body, __retried: true }); }
-    if (!response.ok) throw new Error(payload.error?.message || 'Classic could not do that.');
+    if (!response.ok) throw Object.assign(new Error(payload.error?.message || 'Classic could not do that.'), { code: payload.error?.code || '' });
     return payload;
   }
   async function setLanguage(code, { announce = false } = {}) {
@@ -653,6 +653,15 @@
           return say(message);
         }
         case 'coach': return shopCoach(action.focus, templates);
+        case 'buy_again': {
+          let result;
+          try { result = await post('/api/v1/account/buy-again/last-order', {}); }
+          catch (error) { return say(error.code === 'BUY_AGAIN_NONE' ? (templates.buy_again_none || error.message) : error.message); }
+          if (!result.count) return say(result.message || templates.buy_again_none);
+          await say(fill(templates.buy_again_done || 'I added {count} items from your last order to your cart.', { count: result.count }), { listenAfter: false });
+          navigate('/cart');
+          return;
+        }
         case 'fill_form': { const form = mainForm(); if (form) return formFlow(form); return say(t('not_understood')); }
         case 'scroll': window.scrollBy({ top: (action.direction === 'up' ? -0.8 : 0.8) * window.innerHeight, behavior: 'smooth' }); if (conversation) listen(); return;
         case 'back': await say(response.say, { listenAfter: false }); history.back(); return;

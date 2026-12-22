@@ -7,6 +7,7 @@ import { customerLoyalty, customerWallet, customerCatalogue, customerUnread, cus
 import { getCountries } from '../services/country.js';
 import { getStorefront, publishedProductsByPublicIds, publicEligibilityStages } from '../services/storefront.js';
 import { cartView, getOrCreateCart } from '../services/checkout.js';
+import { buyAgainItems } from '../services/buy-again.js';
 import { supportTicketCustomerDto } from '../services/support-ticket-pages.js';
 import { customerReturnDto, customerRefundDto } from '../services/customer-case-projections.js';
 import { customerTrustCaseDto } from '../services/moderation-trust-pages.js';
@@ -43,8 +44,8 @@ async function loadOrders(request){
   if(typeof status!=='string'||!['all','processing','shipped','delivered'].includes(status))throw new AppError('Choose a valid order status.',422,'ORDER_FILTER_INVALID');
   const processing=['unfulfilled','processing','partially_ready','ready'],shipped=['partially_shipped','shipped','partially_delivered'];
   const scope={userId:request.user._id},filter={...scope,...(status==='processing'?{fulfillmentState:{$in:processing},status:{$nin:['cancelled','expired']}}:status==='shipped'?{fulfillmentState:{$in:shipped}}:status==='delivered'?{fulfillmentState:'delivered'}:{})};
-  const [page,counts]=await Promise.all([
-    customerHistoryPage(Order,filter,request,'ordersCursor',{binding:status,select:'publicId status paymentState fulfillmentState cancellationState returnState refundState totals items paymentMethod deliveryMethod createdAt updatedAt'}),
+  const [page,counts,buyAgain]=await Promise.all([
+    customerHistoryPage(Order,filter,request,'ordersCursor',{binding:status,select:'publicId status paymentState fulfillmentState cancellationState returnState refundState totals items paymentMethod deliveryMethod country createdAt updatedAt'}),
     Order.aggregate([{$match:scope},{$group:{
       _id:null,all:{$sum:1},
       processing: { $sum: { $cond: [
@@ -61,8 +62,10 @@ async function loadOrders(request){
         ] }, 1, 0,
       ] } },
     }}]),
+    // Past purchases are a convenience: a failure here must not hide the orders.
+    buyAgainItems(request,{limit:8}).catch(()=>[]),
   ]);
-  return {orders:page.items,pagination:page.pagination,filter:status,counts:counts[0]||{all:0,processing:0,shipped:0,returns:0}};
+  return {orders:page.items,pagination:page.pagination,filter:status,counts:counts[0]||{all:0,processing:0,shipped:0,returns:0},buyAgain};
 }
 async function loadAddresses(request){
   const addresses=await listCustomerAddresses(request.user._id),edit=request.query?.edit;

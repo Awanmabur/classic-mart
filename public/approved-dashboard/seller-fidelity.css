@@ -42,3 +42,36 @@ body[data-dashboard-workspace="seller"] .seller-standard-live .form-panel > form
   body[data-dashboard-workspace="seller"] .seller-standard-live .role-form-grid :is(input, select, textarea) { min-width: 0; max-width: 100%; }
   body[data-dashboard-workspace="seller"] .seller-standard-live .role-table td { white-space: normal; }
 }
+
+/* Snap to sell: one photo fills in a new listing. */
+.snap-to-sell { border: 1px dashed #fdba8c; background: linear-gradient(135deg, #fff7f0, #ffffff 70%); }
+.snap-head { display: flex; gap: 14px; align-items: flex-start; }
+.snap-head h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.snap-head p { margin: 0; color: #475569; font-size: .9rem; line-height: 1.45; }
+.snap-icon { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: #ff6500; color: #fff; }
+.snap-icon svg { width: 24px; height: 24px; }
+.snap-body { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 14px; }
+.snap-pick { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: 14px; background: #ff6500; color: #fff; font-weight: 700; cursor: pointer; }
+.snap-pick span { color: #fff; }
+.snap-pick:hover { background: #e85d00; }
+.snap-pick:focus-within { outline: 3px solid #172033; outline-offset: 2px; }
+.snap-to-sell[data-busy="true"] .snap-pick { opacity: .7; cursor: progress; }
+.snap-preview { width: 88px; height: 88px; object-fit: cover; border-radius: 14px; border: 1px solid #fde2cf; background: #fff; }
+.snap-status { margin: 12px 0 0; min-height: 1.2em; color: #334155; font-size: .9rem; line-height: 1.45; }
+.snap-status[data-state="busy"] { color: #b45309; }
+.snap-status[data-state="done"] { color: #166534; font-weight: 600; }
+.snap-status[data-state="warning"] { color: #b45309; font-weight: 600; }
+.snap-status[data-state="error"] { color: #b91c1c; font-weight: 600; }
+.snap-similar { margin-top: 10px; }
+.snap-similar-heading { margin: 0 0 6px; font-size: .8rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: .04em; }
+.snap-similar ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.snap-similar li { display: flex; gap: 8px; align-items: center; padding: 6px 10px 6px 6px; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; max-width: 240px; }
+.snap-similar img { width: 36px; height: 36px; object-fit: cover; border-radius: 8px; }
+.snap-similar span { display: grid; min-width: 0; }
+.snap-similar strong { font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snap-similar small { color: #475569; font-size: .78rem; }
+label.snap-filled > :is(input, select, textarea) { border-color: #fb923c; box-shadow: 0 0 0 3px rgba(255, 101, 0, .14); background-color: #fffaf5; }
+.snap-ready-note { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: #ecfdf5; color: #166534; font-weight: 600; font-size: .9rem; }
+@media (max-width: 620px) {
+  .snap-pick { flex: 1 1 100%; }
+}

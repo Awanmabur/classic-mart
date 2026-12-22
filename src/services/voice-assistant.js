@@ -25,7 +25,7 @@ export const INTENTS = Object.freeze([
   'greet', 'help', 'search', 'cheaper', 'more', 'open_result', 'add_to_cart', 'buy_now', 'open_cart', 'checkout',
   'track_order', 'orders', 'sell', 'list_product', 'wishlist', 'compare', 'support', 'home', 'back', 'read_page',
   'fill_form', 'set_language', 'yes', 'no', 'stop', 'scroll_down', 'scroll_up', 'share_cart', 'price_alert',
-  'stock_alert', 'bigger_text', 'high_contrast', 'data_saver', 'normal_view', 'seller_summary', 'seller_tips', 'invite_friend', 'unknown',
+  'stock_alert', 'bigger_text', 'high_contrast', 'data_saver', 'normal_view', 'seller_summary', 'seller_tips', 'invite_friend', 'buy_again', 'unknown',
 ]);
 
 // Phrases the browser speaks or shows. {name}-style slots are filled in by the
@@ -56,6 +56,9 @@ const PHRASES = {
     coach_tips: "Here is what I would do next:",
     seller_only: "The shop coach is for sellers. Say \"I want to sell\" and I will help you open a shop.",
     invite: "Opening your invite link. Share it on WhatsApp. When a friend joins and their first order arrives, you both get points.",
+    buy_again_done: "I added {count} items from your last order to your cart.",
+    buy_again_none: "You have no past orders to buy again yet. Search for something and I will help you buy it.",
+    buy_again_guest: "Sign in to buy your past orders again. Your orders are saved in your account.",
     invite_guest: "Create a free account first, then you get a link to invite friends. You both earn points after their first order.",
     which_product: 'Which product? Search first, or open a product, then say "add it to my cart".',
     cart: 'Here is your cart.',
@@ -63,7 +66,7 @@ const PHRASES = {
     track: 'Opening order tracking. Have your order number ready.',
     orders: 'Opening your orders.',
     sell: 'Wonderful! Let us set up your seller account. I will ask a few questions and fill the form for you.',
-    list_product: 'Let us list a product. Describe it in one sentence with the price and how many you have.',
+    list_product: 'Let us list a product. Tap Snap to sell and take a photo, or describe it in one sentence with the price and how many you have.',
     wishlist: 'Opening your wishlist.',
     compare: 'Opening product comparison.',
     support: 'Opening the help centre. You can also say what went wrong and I will guide you.',
@@ -125,6 +128,9 @@ const PHRASES = {
     coach_tips: "Haya ndiyo ningefanya kwanza:",
     seller_only: "Mshauri wa duka ni kwa wauzaji. Sema \"nataka kuuza\" nami nitakusaidia kufungua duka.",
     invite: "Nafungua kiungo chako cha mwaliko. Kitume kwa WhatsApp. Rafiki akijiunga na oda yake ya kwanza ikifika, nyote mnapata pointi.",
+    buy_again_done: "Nimeweka bidhaa {count} kutoka oda yako ya mwisho kwenye kikapu chako.",
+    buy_again_none: "Bado huna oda za zamani za kununua tena. Tafuta kitu na nitakusaidia kukinunua.",
+    buy_again_guest: "Ingia kwenye akaunti yako ili kununua tena oda zako za zamani. Oda zako zimehifadhiwa kwenye akaunti yako.",
     invite_guest: "Fungua akaunti ya bure kwanza, kisha utapata kiungo cha kualika marafiki. Nyote mnapata pointi baada ya oda yao ya kwanza.",
     which_product: 'Bidhaa gani? Tafuta kwanza au fungua bidhaa, kisha sema "weka kwenye kikapu".',
     cart: 'Hiki ndicho kikapu chako.',
@@ -132,7 +138,7 @@ const PHRASES = {
     track: 'Ninafungua ufuatiliaji wa oda. Weka namba ya oda tayari.',
     orders: 'Ninafungua oda zako.',
     sell: 'Vizuri sana! Tuanzishe akaunti yako ya muuzaji. Nitakuuliza maswali machache na kujaza fomu kwa ajili yako.',
-    list_product: 'Tuweke bidhaa. Ielezee kwa sentensi moja pamoja na bei na idadi uliyo nayo.',
+    list_product: 'Tuweke bidhaa. Gusa Snap to sell upige picha, au ielezee kwa sentensi moja pamoja na bei na idadi uliyo nayo.',
     wishlist: 'Ninafungua orodha yako ya matamanio.',
     compare: 'Ninafungua ulinganisho wa bidhaa.',
     support: 'Ninafungua kituo cha msaada.',
@@ -194,6 +200,9 @@ const PHRASES = {
     coach_tips: "Voici ce que je ferais ensuite :",
     seller_only: "Le coach de boutique est pour les vendeurs. Dites \"je veux vendre\" et je vous aide à ouvrir une boutique.",
     invite: "J'ouvre votre lien d'invitation. Partagez-le sur WhatsApp. Quand un ami s'inscrit et reçoit sa première commande, vous gagnez tous les deux des points.",
+    buy_again_done: "J'ai ajouté {count} articles de votre dernière commande à votre panier.",
+    buy_again_none: "Vous n'avez pas encore de commande à racheter. Cherchez un produit et je vous aide à l'acheter.",
+    buy_again_guest: "Connectez-vous pour racheter vos commandes passées. Elles sont enregistrées dans votre compte.",
     invite_guest: "Créez d'abord un compte gratuit, puis vous aurez un lien pour inviter vos amis. Vous gagnez tous les deux des points après leur première commande.",
     which_product: 'Quel produit ? Cherchez d’abord ou ouvrez un produit, puis dites « ajoute au panier ».',
     cart: 'Voici votre panier.',
@@ -201,7 +210,7 @@ const PHRASES = {
     track: 'J’ouvre le suivi de commande. Préparez votre numéro de commande.',
     orders: 'J’ouvre vos commandes.',
     sell: 'Parfait ! Créons votre compte vendeur. Je vous pose quelques questions et je remplis le formulaire.',
-    list_product: 'Ajoutons un produit. Décrivez-le en une phrase avec le prix et la quantité.',
+    list_product: 'Ajoutons un produit. Touchez Snap to sell et prenez une photo, ou décrivez-le en une phrase avec le prix et la quantité.',
     wishlist: 'J’ouvre votre liste d’envies.',
     compare: 'J’ouvre la comparaison.',
     support: 'J’ouvre le centre d’aide.',
@@ -263,6 +272,9 @@ const PHRASES = {
     coach_tips: "هذا ما أنصح بفعله بعد ذلك:",
     seller_only: "مدرب المتجر مخصص للبائعين. قل \"أريد أن أبيع\" وسأساعدك على فتح متجر.",
     invite: "أفتح رابط الدعوة الخاص بك. شاركه عبر واتساب. عندما ينضم صديق وتصل أول طلبية له، تحصلان كلاكما على نقاط.",
+    buy_again_done: "أضفت {count} منتجات من طلبك الأخير إلى سلتك.",
+    buy_again_none: "ليس لديك طلبات سابقة لإعادة شرائها بعد. ابحث عن شيء وسأساعدك في شرائه.",
+    buy_again_guest: "سجّل الدخول لإعادة شراء طلباتك السابقة. طلباتك محفوظة في حسابك.",
     invite_guest: "أنشئ حسابا مجانيا أولا، ثم تحصل على رابط لدعوة أصدقائك. تحصلان كلاكما على نقاط بعد أول طلبية لهم.",
     which_product: 'أي منتج؟ ابحث أولًا أو افتح منتجًا، ثم قل «أضفه إلى السلة».',
     cart: 'هذه سلتك.',
@@ -270,7 +282,7 @@ const PHRASES = {
     track: 'أفتح تتبع الطلب. جهّز رقم الطلب.',
     orders: 'أفتح طلباتك.',
     sell: 'رائع! لننشئ حساب البائع. سأطرح بعض الأسئلة وأملأ النموذج لك.',
-    list_product: 'لنضف منتجًا. صفه في جملة واحدة مع السعر والكمية.',
+    list_product: 'لنضف منتجًا. المس Snap to sell والتقط صورة، أو صفه في جملة واحدة مع السعر والكمية.',
     wishlist: 'أفتح قائمة الرغبات.',
     compare: 'أفتح المقارنة.',
     support: 'أفتح مركز المساعدة.',
@@ -320,6 +332,7 @@ const LEXICON = [
   ['seller_summary', /\b(how is my (shop|store|business)( doing)?|my (shop|store) (report|summary|status|today)|my sales|sales today|how (are|were) my sales|shop report|seller report|duka langu (linaendeleaje|likoje|leo)|mauzo yangu|ripoti ya duka|comment va ma boutique|mes ventes|rapport de (ma )?boutique|كيف حال متجري|مبيعاتي|تقرير المتجر)\b/],
   ['seller_tips', /\b(shop coach|seller tips|(give me|any) (tips|advice)|how (can|do) i (sell more|get more (buyers|sales|orders))|sell more|what should i (restock|do next|improve)|(price|pricing) (advice|help|tips?)|is my price (good|right|ok(ay)?)|nishauri|ushauri wa (duka|biashara|bei)|niuze zaidi|conseils (de vente|pour ma boutique)|vendre plus|نصائح (للمتجر|البيع)|أبيع أكثر)\b/],
   ['invite_friend', /\b(invite|refer) (a |my )?(friends?|someone|people|family)\b|\b(referral|invite) (link|code)\b|\bmy referral\b|\balika (rafiki|marafiki)\b|\binviter (un |des |mes )?amis?\b|\bparrainage\b|ادع (صديق|أصدقائي)|رابط الدعوة/],
+  ['buy_again', /\b(buy (it |this |that |them |these )?again|order (it |this |that |them |everything )?again|re-?order|repeat (my )?(last )?order|same (order )?as last time|my usual (order|shopping)|nunua tena|agiza tena|rudia oda( yangu)?|racheter|commander (a|à) nouveau|commander encore|refaire (ma|la) (derni[eè]re )?commande)\b|اشتر(ي)? (مرة أخرى|ثانية)|أعد (الطلب|طلبي)|اطلب مرة أخرى/],
   ['share_cart', /\b(ask|send|share)\b.*\b(to pay|pay for|my cart|the cart|payment link)\b|\bsomeone (else )?(to )?pay\b|\bmlipie\b|\bwalipie\b|\b(mtu|mzazi|mama|baba|kaka|dada)\b.*\blipe\b|\bpartage(r)? (mon|le) panier\b|\bfaire payer\b|شارك السلة|ليدفع/],
   ['price_alert', /\b(tell|notify|alert|let|remind) me\b.*\b(cheaper|price (drops|goes down|falls|reduces)|on sale|discount)\b|\bprice (drop )?alert\b|\bwatch (the )?price\b|\bnijulishe\b.*\bbei\b|\bpr[eé]viens[- ]moi\b.*\bprix\b|\balerte (de )?prix\b|(أخبرني|نبهني).*السعر/],
   ['stock_alert', /\b(tell|notify|alert|let|remind) me\b.*\b(back in stock|in stock|available|restock(ed)?|comes back)\b|\brestock alert\b|\bnijulishe\b.*\b(ikirudi|ikipatikana|ikifika)\b|\bpr[eé]viens[- ]moi\b.*\b(stock|disponible)\b|(أخبرني|نبهني).*(متوفر|المخزون)/],
@@ -669,6 +682,11 @@ export async function handleCommand(request, input, { search = searchStorefront,
       if (!context.seller) return reply('seller_only', {}, { keepTemplate: true });
       return { intent: parsed.intent, language, say: '', products: [], actions: [{ type: 'coach', focus: parsed.intent === 'seller_tips' ? 'tips' : 'summary' }],
         templates: { coach_summary: phrases.coach_summary, coach_good: phrases.coach_good, coach_tips: phrases.coach_tips } };
+    // The page adds the shopper's own last order through their signed-in session.
+    case 'buy_again':
+      if (!context.signedIn) return reply('buy_again_guest', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/login?next=%2Forders' }] });
+      return { intent: parsed.intent, language, say: '', products: [], actions: [{ type: 'buy_again' }],
+        templates: { buy_again_done: phrases.buy_again_done, buy_again_none: phrases.buy_again_none } };
     case 'invite_friend':
       if (!context.signedIn) return reply('invite_guest', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/signup' }] });
       return reply('invite', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/account/rewards' }] });

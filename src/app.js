@@ -84,6 +84,7 @@ import promoterRoutes from './routes/promoters.js';
 import trustRoutes from './routes/trust.js';
 import publicRoutes from './routes/public.js';
 import rewardsRoutes from './routes/rewards.js';
+import buyAgainRoutes from './routes/buy-again.js';
 import aiRoutes from './routes/ai.js';
 import stage11Routes from './routes/stage11.js';
 import { featureContext } from './middleware/feature-context.js';
@@ -296,6 +297,7 @@ export function createApp(redisClient) {
   app.use(accountRoutes);
   app.use(dashboardRoutes);
   app.use(rewardsRoutes);
+  app.use(buyAgainRoutes);
   app.use(aiRoutes);
   app.use(stage11Routes);
   app.use(mediaRoutes);

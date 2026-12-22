@@ -15,6 +15,7 @@
 <body class="storefront-page checkout-page" data-checkout-entry="<%= typeof checkoutEntry !== 'undefined' && checkoutEntry ? 'true' : 'false' %>" data-signed-in="<%= user ? 'true' : 'false' %>" data-market-currency="<%= country?.currency || 'UGX' %>" data-market-locale="<%= country?.locale || 'en-UG' %>">
 <a class="skip-link" href="#cartContent">Skip to checkout</a><%- include("partials/storefront-header") %>
 <main class="checkout-main page-shell" id="cartContent">
+<% if (typeof flash !== 'undefined' && flash?.message) { %><p class="platform-flash cart-server-flash<%= flash.type === 'error' ? ' error' : '' %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %><% if (flash.details) { %> <small><%= flash.details %></small><% } %></p><% } %>
 <header class="checkout-heading">
 <div>
 <span>Secure order flow</span>
