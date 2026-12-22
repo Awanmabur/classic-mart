@@ -156,6 +156,26 @@
     if (next && orderId === liveOrder) liveTimer = setTimeout(() => (document.hidden ? null : refreshLive(orderId)), next * 1000);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && liveOrder) refreshLive(liveOrder); });
+  // A gift: the link to send, and whether the receiver has chosen where and when.
+  function giftCard(order) {
+    const gift = order.gift;
+    if (!gift || ['cancelled', 'refunded', 'expired'].includes(String(order.status))) return '';
+    const link = gift.link ? new URL(gift.link, location.origin).href : '';
+    const say = text => window.ClassicMartLanguage?.translate?.(text) || text;
+    const invite = `${say(`${gift.from} sent you a gift on Classic Mart. Choose where and when to receive it:`)} ${link}`;
+    const state = gift.status === 'confirmed'
+      ? `<p><span>${escapeHtml(gift.firstName)} chose:</span> <strong>${escapeHtml(gift.when)}</strong></p>`
+      : `<p>Send this link to ${escapeHtml(gift.firstName)}. They choose where and when, and never see the price.</p>`;
+    const share = link ? `<div class="cm-gift-share"><a class="cm-gift-whatsapp" href="https://wa.me/?text=${encodeURIComponent(invite)}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a><button type="button" class="text-button" data-gift-copy="${escapeHtml(link)}">Copy link</button></div>` : '';
+    return `<section class="cm-gift-card" data-gift-card><h3>A gift for ${escapeHtml(gift.firstName)}</h3>${state}${share}</section>`;
+  }
+  document.addEventListener('click', async event => {
+    const copy = event.target.closest?.('[data-gift-copy]');
+    if (!copy) return;
+    try { await navigator.clipboard.writeText(copy.dataset.giftCopy); copy.textContent = window.ClassicMartLanguage?.translate?.('Link copied') || 'Link copied'; }
+    catch { if (status) status.textContent = copy.dataset.giftCopy; }
+  });
+
   function deliveryLive(order) {
     if (!order.shipment || ['cancelled', 'refunded'].includes(String(order.status))) return '';
     return `<section class="cm-delivery-live" data-delivery-live aria-live="polite" hidden></section>`;
@@ -178,7 +198,7 @@
       }
       const order = payload.order;
       const stateLabel = order.displayStatus || String(order.status).replaceAll('_', ' ');
-      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${deliveryLive(order)}${phoneAlerts(order)}${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${whatsappActions(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
+      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${giftCard(order)}${deliveryLive(order)}${phoneAlerts(order)}${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${whatsappActions(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
       window.ClassicMartPhoneAlerts?.mountAll?.(result);
       liveOrder = order.id;
       refreshLive(order.id);

@@ -108,6 +108,8 @@
 <div class="checkout-fields-grid">
 <p class="checkout-guest-note full" id="checkoutGuestNote" hidden><strong>No account needed.</strong> Buy as a guest. We send your receipt and tracking code to your email. <a href="/login?next=%2Fcheckout">Sign in</a> if you already have an account.</p>
 <p class="checkout-guest-note checkout-shared-note full" id="checkoutSharedNote" hidden></p>
+<label class="checkout-remember checkout-gift-toggle full" id="checkoutGiftField"><input id="checkoutGift" type="checkbox"/><span><strong>Send this as a gift.</strong> They choose where and when to receive it, and never see the price.</span></label>
+<div class="checkout-fields-grid checkout-gift-fields full" id="checkoutGiftFields" hidden><label class="checkout-field"><span>From</span><input autocomplete="given-name" id="checkoutGiftFrom" maxlength="60" placeholder="Your name, as they know you" type="text"/></label><label class="checkout-field"><span>Message <small>(optional)</small></span><input id="checkoutGiftMessage" maxlength="200" placeholder="e.g. Happy birthday, Mama!" type="text"/></label></div>
 <label class="checkout-field full" id="savedAddressField" hidden><span>Saved delivery address</span><select id="checkoutSavedAddress"><option value="">Enter a new address</option></select></label>
 <label class="checkout-field full"><span>Full name</span><input autocomplete="name" id="checkoutName" name="name" placeholder="Your full name" required="" type="text"/></label>
 <label class="checkout-field"><span>Email address</span><input autocomplete="email" id="checkoutEmail" name="email" placeholder="you@example.com" required="" type="email"/></label>

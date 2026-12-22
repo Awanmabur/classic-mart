@@ -12,6 +12,7 @@ import { allocateSellerLineSettlement } from './money.js';
 import { fulfillableStockAvailability, hasPublicProductApproval } from './storefront.js';
 import { currentCustomerAccess } from './customer-access.js';
 import { normalizedCheckoutContact } from './checkout-contact.js';
+import { assertGiftCheckout, createGiftForOrder } from './gifts.js';
 import { quoteCheckoutBenefits, allocateRewardGoodsMinor } from './checkout-benefits.js';
 import { reserveOrderReward, releaseOrderReward } from './customer-rewards.js';
 import {
@@ -639,6 +640,7 @@ const checkoutOwner = request => String(request.user?._id || '');
 export async function reviewCheckout(request, input) {
   const actor = await checkoutActor(request);
   input = { ...input, contact: normalizedCheckoutContact(input.contact, request.country) };
+  assertGiftCheckout(input);
   await validateCheckoutAddress(request, input);
   if (input.city && input.city.trim().toLowerCase() !== input.contact.city.toLowerCase()) throw new AppError('Delivery details changed. Review checkout again.', 409, 'CHECKOUT_CONTACT_CHANGED');
   if (input.paymentMethod === 'wallet' && !request.user) throw new AppError('Sign in to use Classic Wallet.', 401, 'WALLET_AUTH_REQUIRED');
@@ -683,6 +685,7 @@ export async function placeOrder(request, input) {
   await checkoutActor(request);
   input = { ...input, contact: normalizedCheckoutContact(input.contact, request.country) };
   if (input.paymentMethod === 'wallet' && !request.user) throw new AppError('Sign in to use Classic Wallet.', 401, 'WALLET_AUTH_REQUIRED');
+  const gift = assertGiftCheckout(input);
   const key = sessionKey(request);
   const existing = await Order.findOne({ idempotencyKey: input.idempotencyKey, sessionKey: key }).lean();
   const replay = order => {
@@ -773,6 +776,7 @@ export async function placeOrder(request, input) {
       }) }));
       const [order] = await Order.create([{ publicId: publicId('ord'), ...currentTraceFields(), idempotencyKey: input.idempotencyKey, checkoutId: input.checkoutId, cartPublicId: freshCart.publicId, sessionKey: freshCart.sessionKey, userId: request.user?._id, country: request.country.code, status: 'pending_payment', paymentState: 'pending', fulfillmentState: 'unfulfilled', cancellationState: 'none', returnState: 'none', refundState: 'none', deliveryMethod: input.deliveryMethod, shippingZonePublicId: quote.zonePublicId, pickupPointPublicId: quote.pickupPointPublicId, paymentMethod: input.paymentMethod, contact: input.contact, totals, items: orderItems, policySnapshot: quote.policy, fundingSnapshot: benefits.fundingSnapshot, loyaltySnapshot: benefits.loyaltySnapshot, couponPublicIds, couponApplications, timeline: [{ type: 'order.created', message: 'Order created and stock reserved.' }, { type: 'payment.pending', message: 'Payment has not yet been verified.' }], reservationExpiresAt: expiresAt }], { session });
       await reserveOrderReward(order, session);
+      if (gift) await createGiftForOrder(order, gift, session);
 
       const storeGroups = new Map();
       for (const item of orderItems) {

@@ -25,6 +25,7 @@ import { ensureHistoricalReceipt } from '../services/financial-documents.js';
 import { createGuestOrderChallenge, verifyGuestOrderChallenge } from '../services/guest-order-access.js';
 import { requireAuth, requireVerified, requireOnboarding } from '../middleware/auth.js';
 import { checkoutContactSchema } from '../services/checkout-contact.js';
+import { giftForOrder, giftInputSchema } from '../services/gifts.js';
 import { checkoutProfile } from '../services/checkout-profile.js';
 import { claimSharedCart, shareCart, sharedCartPage } from '../services/shared-cart.js';
 
@@ -47,6 +48,8 @@ const reviewSchema = z.object({
   rewardPublicId: z.string().trim().max(120).default(''),
   addressPublicId: z.string().trim().max(120).default(''),
   addressVersion: z.coerce.number().int().nonnegative().optional(),
+  // Sent as a gift: the receiver chooses where and when, and sees no price.
+  gift: giftInputSchema.optional(),
 });
 const orderSchema = reviewSchema.extend({
   checkoutId: z.string().trim().min(6).max(120),
@@ -188,7 +191,7 @@ router.get('/api/v1/orders/:orderId', trackingLimit, async (request, response, n
     ]);
     let deliveryCode = null;
     if (order.canMutate && shipment?.deliveryCodeEncrypted && ['assigned','picked_up','in_transit','rescheduled'].includes(shipment.status)) { try { deliveryCode = decryptSensitive(shipment.deliveryCodeEncrypted); } catch {} }
-    response.json({ order: { ...order, shipment: shipment ? { id: shipment.publicId, status: shipment.status, deliveryCode, cod: { required: shipment.cod?.required || false, reconciled: Boolean(shipment.cod?.reconciledAt) } } : null, sellerShipments: sellerShipments.map(row => ({ id: row.publicId, sellerOrderId: row.sellerOrderPublicId, storeId: row.storePublicId, parcelId: row.parcelPublicId, status: row.status, lineCount: row.lineCount, quantity: row.quantity, handedOverAt: row.handedOverAt || null, deliveredAt: row.deliveredAt || null })), documents: documents.map(row => ({ id: row.publicId, number: row.documentNumber, type: row.type, amountMinor: row.amountMinor, currency: row.currency, issuedAt: row.issuedAt, href: `/orders/${encodeURIComponent(order.id)}/documents/${encodeURIComponent(row.publicId)}` })) }, csrfToken: ensureCsrf(request) });
+    response.json({ order: { ...order, gift: await giftForOrder(order.id), shipment: shipment ? { id: shipment.publicId, status: shipment.status, deliveryCode, cod: { required: shipment.cod?.required || false, reconciled: Boolean(shipment.cod?.reconciledAt) } } : null, sellerShipments: sellerShipments.map(row => ({ id: row.publicId, sellerOrderId: row.sellerOrderPublicId, storeId: row.storePublicId, parcelId: row.parcelPublicId, status: row.status, lineCount: row.lineCount, quantity: row.quantity, handedOverAt: row.handedOverAt || null, deliveredAt: row.deliveredAt || null })), documents: documents.map(row => ({ id: row.publicId, number: row.documentNumber, type: row.type, amountMinor: row.amountMinor, currency: row.currency, issuedAt: row.issuedAt, href: `/orders/${encodeURIComponent(order.id)}/documents/${encodeURIComponent(row.publicId)}` })) }, csrfToken: ensureCsrf(request) });
   } catch (error) { next(error); }
 });
 

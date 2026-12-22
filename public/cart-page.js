@@ -244,6 +244,7 @@
       delivery: selectedDelivery(),
       payment: selectedPayment(),
       pickupPointId: $('#checkoutPickupPoint')?.value || '',
+      gift: giftOn() ? { from: $('#checkoutGiftFrom')?.value.trim() || '', message: $('#checkoutGiftMessage')?.value.trim() || '' } : null,
     };
   }
 
@@ -253,7 +254,8 @@
     const address = $('#checkoutAddress');
     const landmark = $('#checkoutLandmark')?.value.trim() || '';
     if (address && !address.value.trim() && landmark.length >= 2) address.value = `Near ${landmark}`.slice(0, 240);
-    const requiredBase = ['#checkoutName', '#checkoutEmail', '#checkoutPhone', '#checkoutAddress', '#checkoutCity', '#checkoutCountry'];
+    const requiredBase = giftOn() ? ['#checkoutGiftFrom', '#checkoutName', '#checkoutEmail', '#checkoutPhone', '#checkoutCity', '#checkoutCountry']
+      : ['#checkoutName', '#checkoutEmail', '#checkoutPhone', '#checkoutAddress', '#checkoutCity', '#checkoutCountry'];
     const firstInvalid = requiredBase.map(selector => $(selector)).find(input => input && !input.checkValidity());
     if (firstInvalid) {
       firstInvalid.reportValidity();
@@ -280,6 +282,14 @@
       pickup: 'Store pickup · Collection notice will be sent'
     };
     renderConfirmItems();
+    if (data.gift) {
+      $('#confirmDelivery').innerHTML = `
+      <span class="confirm-detail-icon"><img src="/assets/icons/location-dot.svg" alt=""></span>
+      <div><strong><span>A gift for ${escapeHtml(data.name)}</span></strong><p><span>${escapeHtml(data.city)}, ${escapeHtml(data.country)}</span> · <span>They choose the address and the time.</span></p><small>${escapeHtml(data.phone)} · <span>Your receipt goes to ${escapeHtml(data.email)}</span></small><b>${escapeHtml(deliveryLabels[data.delivery])}</b>${data.gift.message ? `<em>${escapeHtml(data.gift.message)}</em>` : ''}</div>`;
+      $('#confirmPayment').innerHTML = paymentSummary(data);
+      updateTotalElements();
+      return;
+    }
     $('#confirmDelivery').innerHTML = `
       <span class="confirm-detail-icon"><img src="/assets/icons/location-dot.svg" alt=""></span>
       <div><strong>${escapeHtml(data.name)}</strong><p>${escapeHtml(data.address)}, ${escapeHtml(data.city)}, ${escapeHtml(data.country)}</p><small>${escapeHtml(data.phone)} · ${escapeHtml(data.email)}</small><b>${escapeHtml(deliveryLabels[data.delivery])}</b>${data.note ? `<em>Note: ${escapeHtml(data.note)}</em>` : ''}</div>`;
@@ -354,7 +364,8 @@
   }
   function rememberCheckout(data) {
     try {
-      if (!guestCheckout) return;
+      // A gift's name and phone are the receiver's, not this shopper's.
+      if (!guestCheckout || data.gift) return;
       if (!$('#checkoutRemember')?.checked) { localStorage.removeItem(rememberKey); return; }
       localStorage.setItem(rememberKey, JSON.stringify(Object.fromEntries(rememberedFields.map(([, key]) => [key, String(data[key] || '')]))));
     } catch { /* Storage is optional. */ }
@@ -372,6 +383,7 @@
     return (data.note ? `${prefix} · ${data.note}` : prefix).slice(0, 500);
   }
   function contactData(data = checkoutData()) {
+    if (data.gift) return { fullName: data.name, email: data.email, phone: data.phone, address: GIFT_ADDRESS, city: data.city, country: data.country, note: '' };
     return { fullName: data.name, email: data.email, phone: data.phone, address: data.address, city: data.city, country: data.country, note: deliveryNote(data) };
   }
 
@@ -411,6 +423,9 @@
     const prefill = sharedPrefill();
     const note = $('#checkoutSharedNote');
     if (!prefill) { if (note) note.hidden = true; return; }
+    // Paying for someone else's cart already sends it to them.
+    const giftField = $('#checkoutGiftField');
+    if (giftField) giftField.hidden = true;
     const to = prefill.deliverTo || {};
     for (const [field, key] of [['Name', 'fullName'], ['Phone', 'phone'], ['Address', 'address'], ['City', 'city'], ['Note', 'note']]) {
       const input = $('#checkout' + field);
@@ -425,9 +440,48 @@
   }
 
   function addressSource() {
+    if (giftOn()) return {};
     const address = savedAddresses.find(row => row.id === $('#checkoutSavedAddress')?.value);
     return address ? { addressPublicId: address.id, addressVersion: address.version } : {};
   }
+
+  // "Send this as a gift": the name and phone become the receiver's, who
+  // chooses the address and time later from a private link. A gift is paid
+  // before it leaves, and is delivered, so cash on delivery and pickup go.
+  const GIFT_ADDRESS = 'The receiver will confirm the address';
+  const giftLabels = [['#checkoutName', 'Full name', "Receiver's full name"], ['#checkoutPhone', 'Phone number', "Receiver's phone number"],
+    ['#checkoutEmail', 'Email address', 'Your email (for the receipt)'], ['#checkoutCity', 'City / town', "Receiver's city / town"]];
+  const giftKept = {};
+  function giftOn() { return Boolean($('#checkoutGift')?.checked); }
+  function applyGiftMode(on) {
+    $('#checkoutGiftFields').hidden = !on;
+    $('#checkoutGiftFrom').required = on;
+    for (const [selector, plain, gift] of giftLabels) {
+      const label = $(selector)?.previousElementSibling;
+      if (label) label.textContent = on ? gift : plain;
+    }
+    // The shopper's own name and phone are kept aside while they enter the receiver's.
+    for (const field of ['Name', 'Phone']) {
+      const input = $('#checkout' + field);
+      if (!input) continue;
+      if (on) { giftKept[field] = input.value; input.value = ''; }
+      else if (!input.value && giftKept[field]) input.value = giftKept[field];
+    }
+    const hide = [$('#checkoutAddress')?.closest('label'), $('.checkout-landmark-row'), $('#checkoutNote')?.closest('label'), $('#savedAddressField'), $('#checkoutRememberField')];
+    hide.forEach(element => { if (!element) return; if (on) { element.dataset.giftHidden = element.hidden ? 'was' : 'yes'; element.hidden = true; } else if (element.dataset.giftHidden) { element.hidden = element.dataset.giftHidden === 'was'; delete element.dataset.giftHidden; } });
+    $('#checkoutAddress').required = !on;
+    for (const [name, blocked, fallback] of [['payment', 'cod', 'card'], ['delivery', 'pickup', 'standard']]) {
+      const option = $(`input[name="${name}"][value="${blocked}"]`);
+      const choice = option?.closest('label');
+      if (choice) choice.hidden = on;
+      if (on && option?.checked) { const replacement = $(`input[name="${name}"][value="${fallback}"]`); if (replacement) { replacement.checked = true; replacement.dispatchEvent(new Event('change', { bubbles: true })); } }
+    }
+    if (on && $('#pickupPointFields')) $('#pickupPointFields').hidden = true;
+    checkoutReview = null;
+    updateChoiceStyles();
+    if (on) $('#checkoutGiftFrom')?.focus();
+  }
+  $('#checkoutGift')?.addEventListener('change', event => applyGiftMode(event.target.checked));
 
   function fillSavedAddress(address) {
     if (!address) return;
@@ -647,7 +701,7 @@
         method: 'POST', credentials: 'same-origin',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
         body: JSON.stringify({ deliveryMethod: data.delivery, paymentMethod: data.payment, city: data.city, pickupPointId: data.pickupPointId,
-          contact: contactData(data), rewardPublicId: $('#checkoutReward')?.value || '', ...addressSource() })
+          contact: contactData(data), rewardPublicId: $('#checkoutReward')?.value || '', ...addressSource(), ...(data.gift ? { gift: data.gift } : {}) })
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error?.message || 'Checkout review failed.');
@@ -704,7 +758,8 @@
           pickupPointId: data.pickupPointId,
           contact: contactData(data),
           rewardPublicId: $('#checkoutReward')?.value || '',
-          ...addressSource()
+          ...addressSource(),
+          ...(data.gift ? { gift: data.gift } : {})
         })
       });
       const payload = await response.json();

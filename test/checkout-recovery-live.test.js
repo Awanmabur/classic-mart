@@ -640,6 +640,83 @@ test('HTTP checkout preserves reviewed identity, real reward funding and recover
       const payment = await mobilePost(`/api/v1/mobile/orders/${order.publicId}/payment-intents`, { idempotencyKey: id('mobile-payment') }).expect(201);
       assert.equal(payment.body.payment.status, 'pending_collection');
     });
+    await t.test('a gift is paid by the giver; the receiver chooses where and when from a private link and never sees a price', async () => {
+      const { GiftOrder, Notification } = models;
+      // Its own goods, so the stock counts other checks rely on stay put.
+      const giftProduct = await Product.create({ publicId: id('prd'), storeId: store._id, ownerUserId: owner._id, categoryId: category._id, brandId: brand._id,
+        title: 'Birthday kitenge wrap', slug: id('gift'), description: 'Isolated gift regression product', countries: ['UG'], status: 'published', publishedAt: new Date(),
+        moderation: { riskLevel: 'high', secondReviewRequired: false, firstApprovalByUserId: reviewerA._id, firstApprovalAt: new Date(), reviewedByUserId: reviewerB._id, reviewedAt: new Date() } });
+      const giftVariant = await ProductVariant.create({ publicId: id('var'), productId: giftProduct._id, storeId: store._id, title: 'Size L', sku: id('GIFT'), priceMinor: 7300, costMinor: 700, currency: 'UGX', active: true });
+      await StockItem.create({ publicId: id('stk'), storeId: store._id, warehouseId: warehouse._id, variantId: giftVariant._id, onHand: 5, reserved: 0 });
+      await transaction(async session => {
+        const cash = await ensureLedgerAccount({ code: 'test_checkout_cash', type: 'asset', ownerType: 'platform', ownerPublicId: 'checkout-verification', country: 'UG', currency: 'UGX' }, session);
+        await postLedgerTransaction({ idempotencyKey: id('fund-wallet'), referenceType: 'test_funding', referencePublicId: buyer.publicId, country: 'UG', currency: 'UGX',
+          description: 'Gift wallet funding', entries: [{ account: cash, debitMinor: 30000, creditMinor: 0 }, { account: wallet, debitMinor: 0, creditMinor: 30000 }] }, session);
+      });
+      await browser.delete('/api/v1/cart').set('x-csrf-token', csrf).expect(200);
+      await post('/api/v1/cart/items', { productId: giftProduct.publicId, variantId: giftVariant.publicId, quantity: 1 }).expect(200);
+      const receiverContact = { fullName: 'Mama Akello', email: buyer.email, phone: '0772 555 111', address: 'The receiver will confirm the address', city: 'Kampala', country: 'Uganda', note: '' };
+      const details = { deliveryMethod: 'standard', paymentMethod: 'wallet', city: 'Kampala', contact: receiverContact, gift: { from: 'Simon', message: 'Happy birthday, Mama!' } };
+      // A gift is paid before it is sent, and it is delivered.
+      assert.equal((await post('/api/v1/checkout/review', { ...details, paymentMethod: 'cod' }).expect(409)).body.error.code, 'GIFT_PAYMENT_REQUIRED');
+      assert.equal((await post('/api/v1/checkout/review', { ...details, deliveryMethod: 'pickup' }).expect(409)).body.error.code, 'GIFT_DELIVERY_REQUIRED');
+      await post('/api/v1/checkout/review', { ...details, gift: { from: '', message: '' } }).expect(422);
+      const review = (await post('/api/v1/checkout/review', details).expect(200)).body;
+      const placed = (await post('/api/v1/orders', { ...details, checkoutId: review.checkoutId, idempotencyKey: id('gift-order') }).expect(201)).body.order;
+      const record = await GiftOrder.findOne({ orderPublicId: placed.id }).select('+tokenEncrypted').lean();
+      assert.deepEqual([record.from, record.message, record.receiverName, record.city, record.status], ['Simon', 'Happy birthday, Mama!', 'Mama Akello', 'Kampala', 'waiting']);
+      assert.ok((await Order.findOne({ publicId: placed.id }).lean()).timeline.some(entry => entry.type === 'gift'));
+      // The giver's order page carries the link to send.
+      const giverView = (await browser.get(`/api/v1/orders/${placed.id}`).set('Accept', 'application/json').expect(200)).body.order.gift;
+      assert.match(giverView.link, /^\/gift\/[A-Za-z0-9_-]{20,}$/);
+      assert.deepEqual([giverView.firstName, giverView.status, giverView.from], ['Mama', 'waiting', 'Simon']);
+      assert.ok(!record.tokenEncrypted.includes(giverView.link.slice(6)), 'the link secret is stored encrypted');
+      const receiver = request.agent(app);
+      const unpaid = await receiver.get(giverView.link).expect(200);
+      assert.match(unpaid.text, /Simon sent you a gift/);
+      assert.match(unpaid.text, /Happy birthday, Mama!/);
+      assert.match(unpaid.text, /Birthday kitenge wrap/);
+      assert.match(unpaid.text, /still being paid for/);
+      assert.doesNotMatch(unpaid.text, /7,300|7300|USh|UGX\s?\d/, 'the receiver never sees a price');
+      const receiverCsrf = unpaid.text.match(/id="giftCsrf" type="hidden" value="([^"]+)"/)?.[1] || (await receiver.get('/api/v1/cart').expect(200)).body.csrfToken;
+      const answer = body => receiver.post(`/api/v1/gifts/${giverView.link.slice(6)}`).set('Accept', 'application/json').set('x-csrf-token', receiverCsrf).send(body);
+      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      const choice = { address: 'Plot 4, Ntinda Road', landmark: 'Opposite Shell', day: tomorrow, window: 'morning', otherPhone: '0772 555 222',
+        riderNote: 'Call at the gate', optionRequest: 'Size M if you have it', pin: { lat: 0.35, lng: 32.61, accuracy: 20 } };
+      assert.equal((await answer(choice).expect(409)).body.error.code, 'GIFT_NOT_READY');
+
+      const paid = (await post(`/api/v1/orders/${placed.id}/payment-intents`, { idempotencyKey: id('gift-payment') }).expect(201)).body.payment;
+      assert.equal(paid.status, 'succeeded');
+      const ready = await receiver.get(giverView.link).expect(200);
+      assert.match(ready.text, /id="giftForm"/);
+      assert.match(ready.text, /Delivery in <strong>Kampala<\/strong>/);
+      assert.doesNotMatch(ready.text, /7,300|7300|USh|UGX\s?\d/);
+      // A day on, a giver whose receiver has not answered is reminded once.
+      const { remindGifts } = await import('../src/services/gifts.js');
+      await GiftOrder.collection.updateOne({ _id: record._id }, { $set: { createdAt: new Date(Date.now() - 25 * 3_600_000) } });
+      assert.deepEqual(await remindGifts(), { reminded: 1 });
+      assert.deepEqual(await remindGifts(), { reminded: 0 });
+      assert.ok(await Notification.exists({ userId: buyer._id, type: 'gift.reminder' }));
+      assert.equal((await answer({ ...choice, address: '', landmark: '' }).expect(422)).body.error.code, 'GIFT_ADDRESS_REQUIRED');
+      assert.equal((await answer({ ...choice, day: '2020-01-01' }).expect(422)).body.error.code, 'GIFT_DAY_INVALID');
+      assert.equal((await answer(choice).expect(200)).body.gift.status, 'confirmed');
+      // Sellers and riders read the order's address and note, so the choice reaches them.
+      const delivered = await Order.findOne({ publicId: placed.id }).lean();
+      assert.equal(delivered.contact.address, 'Plot 4, Ntinda Road');
+      for (const part of ['Gift for Mama Akello', 'Best time:', 'morning', 'Landmark: Opposite Shell', 'Map pin: https://maps.google.com/?q=0.35,32.61', 'Also call: +256772555222', 'Call at the gate', 'Receiver asks, if possible: Size M if you have it']) {
+        assert.ok(delivered.contact.note.includes(part), `${part} reaches the seller and rider`);
+      }
+      assert.ok(delivered.timeline.some(entry => entry.type === 'gift_confirmed'));
+      assert.ok(await Notification.exists({ userId: buyer._id, type: 'gift.confirmed' }), 'the giver hears that the receiver answered');
+      const giverAfter = (await browser.get(`/api/v1/orders/${placed.id}`).set('Accept', 'application/json').expect(200)).body.order.gift;
+      assert.equal(giverAfter.status, 'confirmed');
+      assert.match(giverAfter.when, /morning/);
+      // Once the parcel leaves the seller, the answers are fixed.
+      await Order.updateOne({ publicId: placed.id }, { $set: { fulfillmentState: 'shipped' } });
+      assert.equal((await answer({ ...choice, window: 'evening' }).expect(409)).body.error.code, 'GIFT_LOCKED');
+      assert.match((await receiver.get(giverView.link).expect(200)).text, /Your gift is on the way/);
+      assert.match((await receiver.get('/gift/not-a-real-gift-link-123').expect(404)).text, /This gift link does not work/);
+    });
   } finally {
     try { await mongoose.connection.dropDatabase(); }
     finally { await mongoose.disconnect(); }

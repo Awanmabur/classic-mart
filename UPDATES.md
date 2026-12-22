@@ -601,3 +601,12 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - Codes go out through the SMS service already used for sign-in (`SMS_MODE=yoola` with `YOOLA_API_KEY`). While SMS is switched off, guests are asked to sign in and each account holds one place.
 - The seller's Group Price form says so, and every new message is translated into Kiswahili, Luganda, French and Arabic.
 - Fixed: a member's group price code could come out shorter than ten characters now and then. Codes are now always "GB" and ten letters or digits that are hard to mix up.
+
+### Phase 5, idea 2: send a gift
+- At checkout, "Send this as a gift" turns the name and phone into the receiver's and adds "From" and an optional message. The giver picks the receiver's town (it sets the delivery fee) and pays: card, mobile money or Classic Wallet. Cash on delivery and pickup are not offered for gifts. The receipt goes to the giver's email.
+- The giver's order page shows "A gift for Mama" with "Send on WhatsApp" and "Copy link". The receiver opens the private link with no account, sees who it is from, the message and what is coming, and never a price.
+- The receiver gives the address or just a landmark, can share a map pin, picks the best day and time (morning, afternoon, evening or any time), and can add another number for the rider, a note, and a size or colour wish. They can change it until the parcel leaves the seller.
+- Their answers go into the order's address and delivery note, which sellers and riders already read ("Gift for Mama Akello. Do not show prices · Best time: …"). A size or colour wish is passed to the seller in words; nothing is swapped automatically, because the item is already paid for and its stock committed.
+- The giver is told when the receiver answers (in the app and on a phone that follows the order), and is reminded once after a day if they have not. Gifts sent are included in the privacy export; after account deletion the gift keeps its delivery details for the order record but loses the giver's name and message.
+- All new screens and messages are translated into Kiswahili, Luganda, French and Arabic.
+

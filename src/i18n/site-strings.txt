@@ -1125,3 +1125,77 @@ The price went up. Add {price} to your wallet to get it. | Bei imepanda. Ongeza 
 This plan is already closed. | Mpango huu tayari umefungwa. | Enteekateeka eno yaggalwa dda. | Ce plan est déjà clos. | هذه الخطة مغلقة بالفعل.
 This plan changed. Refresh and try again. | Mpango huu umebadilika. Onyesha upya na ujaribu tena. | Enteekateeka eno ekyuse. Ddamu ogguleewo ogezeeko nate. | Ce plan a changé. Actualisez et réessayez. | تغيّرت هذه الخطة. حدّث الصفحة وحاول مرة أخرى.
 Pay in parts is for shopper accounts. | Lipa kidogo kidogo ni kwa akaunti za wanunuzi. | Okusasula mpola mpola kwa akawunti z'abaguzi. | Le paiement en plusieurs fois est réservé aux comptes acheteurs. | الدفع على أجزاء مخصص لحسابات المشترين.
+# Send a gift
+Send this as a gift. | Tuma kama zawadi. | Kiweereze ng'ekirabo. | Envoyer en cadeau. | أرسله كهدية.
+They choose where and when to receive it, and never see the price. | Wanachagua wapi na lini wapokee, na hawaoni bei. | Be basalawo wa n'ddi w'okukifunira, era tebalaba bbeeyi. | Le destinataire choisit où et quand le recevoir, sans voir le prix. | يختار المستلم مكان وموعد الاستلام، ولا يرى السعر.
+From | Kutoka | Okuva eri | De la part de | من
+Your name, as they know you | Jina lako, kama wanavyokujua | Erinnya lyo, nga bwe bakumanyi | Votre nom, tel qu'il vous connaît | اسمك كما يعرفك
+e.g. Happy birthday, Mama! | mf. Heri ya siku ya kuzaliwa, Mama! | okugeza: Amazaalibwa amalungi, Maama! | ex. Joyeux anniversaire, Maman ! | مثلًا: عيد ميلاد سعيد يا أمي!
+Receiver's full name | Jina kamili la mpokeaji | Erinnya lyonna ery'omufunyi | Nom complet du destinataire | الاسم الكامل للمستلم
+Receiver's phone number | Namba ya simu ya mpokeaji | Ennamba y'essimu ey'omufunyi | Téléphone du destinataire | رقم هاتف المستلم
+Your email (for the receipt) | Barua pepe yako (kwa risiti) | Email yo (ya lisiiti) | Votre e-mail (pour le reçu) | بريدك الإلكتروني (للإيصال)
+Receiver's city / town | Mji wa mpokeaji | Ekibuga ky'omufunyi | Ville du destinataire | مدينة المستلم
+A gift for {name} | Zawadi kwa {name} | Ekirabo kya {name} | Un cadeau pour {name} | هدية إلى {name}
+They choose the address and the time. | Wanachagua anwani na muda. | Be basalawo endagiriro n'essaawa. | Le destinataire choisit l'adresse et l'heure. | يختار المستلم العنوان والوقت.
+Your receipt goes to {email} | Risiti yako inatumwa kwa {email} | Lisiiti yo egenda ku {email} | Votre reçu est envoyé à {email} | يُرسل إيصالك إلى {email}
+A gift is paid before it is sent. Choose card, mobile money or Classic Wallet. | Zawadi hulipiwa kabla ya kutumwa. Chagua kadi, pesa kwa simu au Classic Wallet. | Ekirabo kisasulwa nga tekinnaweerezebwa. Londa kaadi, mobile money oba Classic Wallet. | Un cadeau est payé avant l'envoi. Choisissez la carte, le mobile money ou Classic Wallet. | تُدفع الهدية قبل إرسالها. اختر البطاقة أو المحفظة الهاتفية أو Classic Wallet.
+A gift is delivered to the receiver. Choose standard or express delivery. | Zawadi hufikishwa kwa mpokeaji. Chagua usafirishaji wa kawaida au wa haraka. | Ekirabo kituusibwa eri omufunyi. Londa okutuusa okwa bulijjo oba okw'amangu. | Un cadeau est livré au destinataire. Choisissez la livraison standard ou express. | تُسلَّم الهدية إلى المستلم. اختر التوصيل العادي أو السريع.
+The receiver confirms the address for a gift. Enter their details instead of a saved address. | Mpokeaji ndiye anathibitisha anwani ya zawadi. Weka taarifa zake badala ya anwani iliyohifadhiwa. | Omufunyi y'akakasa endagiriro y'ekirabo. Wandiika ebimukwatako mu kifo ky'endagiriro etereseddwa. | Le destinataire confirme l'adresse d'un cadeau. Saisissez ses coordonnées plutôt qu'une adresse enregistrée. | يؤكد المستلم عنوان الهدية. أدخل بياناته بدلًا من عنوان محفوظ.
+Add your name so they know who it is from. | Weka jina lako ili wajue imetoka kwa nani. | Wandiika erinnya lyo bamanye nti kivudde gy'oli. | Ajoutez votre nom pour qu'il sache de qui il vient. | أضف اسمك ليعرف ممن الهدية.
+{name} chose: | {name} amechagua: | {name} alonze: | {name} a choisi : | اختار {name}:
+Send this link to {name}. They choose where and when, and never see the price. | Mtumie {name} kiungo hiki. Atachagua wapi na lini, na haoni bei. | Weereza {name} linki eno. Alisalawo wa n'ddi, era talaba bbeeyi. | Envoyez ce lien à {name}. Il choisit où et quand, sans voir le prix. | أرسل هذا الرابط إلى {name}. يختار المكان والموعد ولا يرى السعر.
+{name} sent you a gift on Classic Mart. Choose where and when to receive it: | {name} amekutumia zawadi kwenye Classic Mart. Chagua wapi na lini uipokee: | {name} akuweerezza ekirabo ku Classic Mart. Londa wa n'ddi w'okukifunira: | {name} vous a envoyé un cadeau sur Classic Mart. Choisissez où et quand le recevoir : | أرسل لك {name} هدية على Classic Mart. اختر مكان وموعد استلامها:
+{name} sent you a gift | {name} amekutumia zawadi | {name} akuweerezza ekirabo | {name} vous a envoyé un cadeau | أرسل لك {name} هدية
+Your gift | Zawadi yako | Ekirabo kyo | Votre cadeau | هديتك
+What is coming | Kinachokuja | Ekijja | Ce qui arrive | ما سيصلك
+The gift is still being paid for. Check back soon. | Zawadi bado inalipiwa. Rudi baadaye kidogo. | Ekirabo kikyasasulwa. Komawo mu kaseera. | Le cadeau est en cours de paiement. Revenez bientôt. | ما زال دفع الهدية جاريًا. عد بعد قليل.
+Your gift is on the way. | Zawadi yako iko njiani. | Ekirabo kyo kiri mu kkubo. | Votre cadeau est en route. | هديتك في الطريق.
+Your gift was delivered. Enjoy it! | Zawadi yako imefikishwa. Ifurahie! | Ekirabo kyo kituusiddwa. Kinyumirwe! | Votre cadeau a été livré. Profitez-en ! | تم تسليم هديتك. استمتع بها!
+This gift was cancelled. | Zawadi hii imeghairiwa. | Ekirabo kino kisaziddwamu. | Ce cadeau a été annulé. | أُلغيت هذه الهدية.
+The seller is preparing your gift. | Muuzaji anaandaa zawadi yako. | Omutunzi ateekateeka ekirabo kyo. | Le vendeur prépare votre cadeau. | البائع يجهّز هديتك.
+Tell us where and when, and the seller sends it. | Tuambie wapi na lini, na muuzaji ataituma. | Tubuulire wa n'ddi, omutunzi akiweereze. | Dites-nous où et quand, et le vendeur l'envoie. | أخبرنا بالمكان والموعد ليرسلها البائع.
+You chose: | Umechagua: | Olonze: | Vous avez choisi : | اخترت:
+Change where and when | Badilisha wapi na lini | Kyusa wa n'ddi | Modifier le lieu et l'heure | غيّر المكان والموعد
+Where and when? | Wapi na lini? | Wa era ddi? | Où et quand ? | أين ومتى؟
+Delivery in | Usafirishaji ndani ya | Okutuusa mu | Livraison à | التوصيل في
+Address | Anwani | Endagiriro | Adresse | العنوان
+Share my location again | Shiriki mahali nilipo tena | Gabana ekifo kyange nate | Partager à nouveau ma position | شارك موقعي مرة أخرى
+Best day to receive it | Siku bora ya kuipokea | Olunaku olusinga okukifunira | Meilleur jour pour le recevoir | أنسب يوم للاستلام
+Best time | Muda bora | Essaawa esinga | Meilleur moment | أنسب وقت
+Morning (8 am to 12 noon) | Asubuhi (saa 2 hadi saa 6 mchana) | Ku makya (essaawa 2 okutuuka mu ttuntu) | Matin (8 h à 12 h) | صباحًا (8 حتى 12 ظهرًا)
+Afternoon (12 noon to 4 pm) | Mchana (saa 6 hadi saa 10 jioni) | Olweggulo (mu ttuntu okutuuka essaawa 10) | Après-midi (12 h à 16 h) | بعد الظهر (12 حتى 4 مساءً)
+Evening (4 pm to 8 pm) | Jioni (saa 10 hadi saa 2 usiku) | Akawungeezi (essaawa 10 okutuuka essaawa 2 ez'ekiro) | Soir (16 h à 20 h) | مساءً (4 حتى 8 مساءً)
+Any time of day | Wakati wowote wa mchana | Essaawa yonna emisana | N'importe quand dans la journée | أي وقت خلال اليوم
+Another number the rider can call | Namba nyingine msafirishaji anaweza kupiga | Ennamba endala omuvuzi gy'asobola okukubira | Autre numéro que le livreur peut appeler | رقم آخر يمكن للمندوب الاتصال به
+Note for the rider | Ujumbe kwa msafirishaji | Obubaka eri omuvuzi | Note pour le livreur | ملاحظة للمندوب
+Want a different size or colour? | Unataka saizi au rangi nyingine? | Oyagala sayizi oba langi endala? | Une autre taille ou couleur ? | تريد مقاسًا أو لونًا آخر؟
+We ask the seller. A change is not guaranteed. | Tunamuuliza muuzaji. Mabadiliko hayana uhakika. | Tubuuza omutunzi. Enkyukakyuka tekakasibwa. | Nous demandons au vendeur. Le changement n'est pas garanti. | سنسأل البائع. التغيير غير مضمون.
+Save changes | Hifadhi mabadiliko | Tereka enkyukakyuka | Enregistrer | احفظ التغييرات
+Confirm delivery | Thibitisha usafirishaji | Kakasa okutuusa | Confirmer la livraison | أكّد التوصيل
+Almost ready | Karibu tayari | Kumpi kuwedde | Presque prêt | جاهزة تقريبًا
+Once the payment is confirmed you can choose where and when to receive it. | Malipo yakithibitishwa utaweza kuchagua wapi na lini uipokee. | Okusasula bwe kunaakakasibwa, ojja kusobola okulonda wa n'ddi w'okukifunira. | Dès que le paiement est confirmé, vous pourrez choisir où et quand le recevoir. | بعد تأكيد الدفع يمكنك اختيار مكان وموعد الاستلام.
+Thank you | Asante | Webale | Merci | شكرًا
+Questions about the delivery? Call the rider when they ring you, or | Maswali kuhusu usafirishaji? Mpigie msafirishaji akikupigia, au | Olina ekibuuzo ku kutuusa? Kubira omuvuzi bw'akukubira, oba | Une question sur la livraison ? Appelez le livreur quand il vous appelle, ou | أسئلة عن التوصيل؟ اتصل بالمندوب عندما يتصل بك، أو
+ask for help | omba msaada | saba obuyambi | demandez de l'aide | اطلب المساعدة
+This gift link does not work | Kiungo cha zawadi hii hakifanyi kazi | Linki y'ekirabo kino tekola | Ce lien de cadeau ne fonctionne pas | رابط الهدية هذا لا يعمل
+Ask the person who sent it for a new link. | Muombe aliyekutumia kiungo kipya. | Saba eyakiweereza linki empya. | Demandez un nouveau lien à la personne qui l'a envoyé. | اطلب رابطًا جديدًا ممن أرسله.
+Building, street or area | Jengo, mtaa au eneo | Ekizimbe, oluguudo oba ekitundu | Bâtiment, rue ou quartier | المبنى أو الشارع أو المنطقة
+e.g. opposite the church, blue gate | mf. mkabala na kanisa, geti la bluu | okugeza: emitala w'ekkanisa, wankaaki wa bbulu | ex. en face de l'église, portail bleu | مثلًا: مقابل الكنيسة، البوابة الزرقاء
+e.g. call when you reach the gate | mf. piga simu ukifika getini | okugeza: kuba essimu bw'otuuka ku wankaaki | ex. appelez en arrivant au portail | مثلًا: اتصل عند وصولك إلى البوابة
+e.g. size M instead of L | mf. saizi M badala ya L | okugeza: sayizi M mu kifo kya L | ex. taille M au lieu de L | مثلًا: مقاس M بدل L
+This gift link does not work. Ask the person who sent it for a new one. | Kiungo cha zawadi hii hakifanyi kazi. Muombe aliyekutumia kipya. | Linki y'ekirabo kino tekola. Saba eyakiweereza empya. | Ce lien de cadeau ne fonctionne pas. Demandez-en un nouveau. | رابط الهدية لا يعمل. اطلب رابطًا جديدًا ممن أرسله.
+Add the address or the nearest landmark. | Weka anwani au alama ya karibu. | Wandiika endagiriro oba akabonero akali okumpi. | Ajoutez l'adresse ou le repère le plus proche. | أضف العنوان أو أقرب معلم.
+Choose a day from today within the next two months. | Chagua siku kuanzia leo ndani ya miezi miwili ijayo. | Londa olunaku okuva leero mu myezi ebiri egijja. | Choisissez un jour à partir d'aujourd'hui dans les deux prochains mois. | اختر يومًا من اليوم خلال الشهرين القادمين.
+This gift is not paid for yet. Try again a little later. | Zawadi hii bado haijalipiwa. Jaribu tena baadaye kidogo. | Ekirabo kino tekinnasasulwa. Ddamu ogezeeko oluvannyuma katono. | Ce cadeau n'est pas encore payé. Réessayez un peu plus tard. | لم تُدفع هذه الهدية بعد. حاول مجددًا بعد قليل.
+This gift has already left the seller, so the details can no longer change. Call the rider if needed. | Zawadi hii imeshaondoka kwa muuzaji, hivyo taarifa haziwezi kubadilika. Mpigie msafirishaji ikihitajika. | Ekirabo kino kyavudde dda ku mutunzi, kale ebikwata ku kutuusa tebikyakyusibwa. Kubira omuvuzi bwe kiba kyetaagisa. | Ce cadeau a déjà quitté le vendeur : les détails ne peuvent plus changer. Appelez le livreur si besoin. | غادرت الهدية البائع ولا يمكن تغيير التفاصيل. اتصل بالمندوب عند الحاجة.
+Choose the best day. | Chagua siku bora. | Londa olunaku olusinga. | Choisissez le meilleur jour. | اختر أنسب يوم.
+{name} chose a delivery time | {name} amechagua muda wa kufikishiwa | {name} alonze essaawa ey'okutuusa | {name} a choisi un moment de livraison | اختار {name} موعد التوصيل
+{name} changed the delivery details | {name} amebadilisha taarifa za usafirishaji | {name} akyusizza ebikwata ku kutuusa | {name} a modifié les détails de livraison | غيّر {name} تفاصيل التوصيل
+Your gift will be delivered {when}. | Zawadi yako itafikishwa {when}. | Ekirabo kyo kijja kutuusibwa {when}. | Votre cadeau sera livré {when}. | ستُسلَّم هديتك {when}.
+Finding you… | Tunakutafuta… | Tukunoonya… | Recherche de votre position… | جارٍ تحديد موقعك…
+Location pinned (within about {n} m). The rider gets a map link. | Mahali pamewekwa (karibu mita {n}). Msafirishaji atapata kiungo cha ramani. | Ekifo kiteereddwako (nga mita {n}). Omuvuzi afuna linki ya maapu. | Position épinglée (à environ {n} m près). Le livreur reçoit un lien de carte. | تم تثبيت الموقع (بدقة تقارب {n} م). يحصل المندوب على رابط الخريطة.
+Location permission was declined. Type a landmark instead. | Ruhusa ya mahali imekataliwa. Andika alama ya karibu badala yake. | Olukusa lw'ekifo lugaaniddwa. Wandiika akabonero mu kifo ky'ekyo. | L'accès à la position a été refusé. Indiquez plutôt un repère. | رُفض إذن الموقع. اكتب معلمًا بدلًا من ذلك.
+This browser cannot share a location. Type a landmark instead. | Kivinjari hiki hakiwezi kushiriki mahali. Andika alama ya karibu badala yake. | Browser eno tesobola kugabana kifo. Wandiika akabonero mu kifo ky'ekyo. | Ce navigateur ne peut pas partager la position. Indiquez plutôt un repère. | لا يمكن لهذا المتصفح مشاركة الموقع. اكتب معلمًا بدلًا من ذلك.
+Your location could not be found. Type a landmark instead. | Mahali ulipo hapakupatikana. Andika alama ya karibu badala yake. | Ekifo kyo tekizuuliddwa. Wandiika akabonero mu kifo ky'ekyo. | Votre position est introuvable. Indiquez plutôt un repère. | تعذر العثور على موقعك. اكتب معلمًا بدلًا من ذلك.
+{name} has not chosen a delivery time yet | {name} bado hajachagua muda wa kufikishiwa | {name} tannalonda ssaawa ya kutuusa | {name} n'a pas encore choisi de moment de livraison | لم يختر {name} موعد التوصيل بعد
+Send them the gift link again so the seller knows where and when to deliver. | Mtumie tena kiungo cha zawadi ili muuzaji ajue wapi na lini afikishe. | Muweereze nate linki y'ekirabo omutunzi amanye wa n'ddi w'okutuusa. | Renvoyez-lui le lien du cadeau pour que le vendeur sache où et quand livrer. | أرسل له رابط الهدية مجددًا ليعرف البائع مكان وموعد التوصيل.

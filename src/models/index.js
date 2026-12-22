@@ -158,4 +158,5 @@ export { RiderLocation } from './RiderLocation.js';
 export { GroupDeal } from './GroupDeal.js';
 export { GroupBuy } from './GroupBuy.js';
 export { GroupPhoneCode } from './GroupPhoneCode.js';
+export { GiftOrder } from './GiftOrder.js';
 export { PayPlan } from './PayPlan.js';
