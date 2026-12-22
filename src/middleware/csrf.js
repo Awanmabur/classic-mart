@@ -4,6 +4,20 @@ import { AppError } from '../core/errors.js';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const FORM_PATHS = new Set(['/login','/mfa','/signup','/verify-email','/forgot-password','/reset-password','/verify-phone','/onboarding','/account/profile','/account/security','/help','/contact','/track-order','/ask-classic']);
 
+// Signed-out identity forms open a fresh form instead of a dead-end error page.
+// Nothing in the rejected request is processed.
+const REOPEN_PATHS = new Set(['/login', '/signup', '/forgot-password', '/reset-password']);
+
+function rejectForm(request, response, next) {
+  // A stale page still sends its old token. A request with none is not our form.
+  if (!request.body?._csrf || !REOPEN_PATHS.has(request.path) || request.accepts(['html', 'json']) !== 'html') return next(invalidCsrf());
+  request.session.flash = { type: 'error', message: 'This page was open too long. Please fill in the form again.' };
+  const query = new URLSearchParams();
+  if (request.path === '/login' && typeof request.body?.next === 'string' && request.body.next.length <= 500) query.set('next', request.body.next);
+  if (request.path === '/signup' && typeof request.body?.accountType === 'string' && request.body.accountType.length <= 20) query.set('role', request.body.accountType);
+  return response.redirect(303, request.path + (query.size ? `?${query}` : ''));
+}
+
 function invalidCsrf() {
   return new AppError('Your form expired. Refresh the page and try again.', 403, 'CSRF_INVALID');
 }
@@ -37,7 +51,7 @@ export function csrfProtection(request, response, next) {
   }
 
   const supplied = request.body?._csrf || request.get('x-csrf-token');
-  if (!request.session.csrfToken || !supplied || !safeEqual(supplied, request.session.csrfToken)) return next(invalidCsrf());
+  if (!request.session.csrfToken || !supplied || !safeEqual(supplied, request.session.csrfToken)) return rejectForm(request, response, next);
   response.locals.csrfToken = request.session.csrfToken;
   return next();
 }

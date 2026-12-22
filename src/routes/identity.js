@@ -6,6 +6,7 @@ import { publicAccountType, assertPublicRegistrationOpen } from '../core/registr
 import { hydratePlatformAuthorization } from '../services/platform-grants.js';
 import { hydrateBusinessAuthorization } from '../services/business-authorization.js';
 import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
 import rateLimit from '../middleware/rate-limit.js';
 import { asyncHandler, AppError, userMessage } from '../core/errors.js';
 import { hashToken, hashValue, normalizePhone, randomToken } from '../core/crypto.js';
@@ -13,6 +14,7 @@ import { canonicalPhone } from '../core/phone.js';
 import { Device, Order, User } from '../models/index.js';
 import {
   authenticate,
+  changeUnverifiedEmail,
   createDevice,
   registerUser,
   requestPasswordReset,
@@ -24,6 +26,7 @@ import {
 } from '../services/auth.js';
 import { writeAudit } from '../services/audit.js';
 import {
+  changeEmailSchema,
   codeSchema,
   forgotSchema,
   loginSchema,
@@ -55,13 +58,53 @@ router.post('/staff/invitations/:token/accept',requireAuth,asyncHandler(async(re
   return response.redirect('/');
 }));
 
-const authenticationLimit = rateLimit({ scope: 'identity:1',
-  windowMs: 15 * 60_000,
-  limit: 12,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: 'Too many attempts. Try again later.',
-});
+// Many shoppers share one mobile-network address, so each form has its own
+// budget, successful sign-ins are free, and signed-in checks count per account.
+// Wrong passwords still lock the account itself, and each code allows five tries.
+function identityLimit(scope, limit, view, options = {}) {
+  return rateLimit({
+    scope, limit, windowMs: 15 * 60_000, standardHeaders: 'draft-8', legacyHeaders: false, ...options,
+    handler(request, response, next) {
+      const message = 'Too many attempts. Wait 15 minutes, then try again.';
+      if (!view || request.accepts(['html', 'json']) !== 'html') return next(new AppError(message, 429, 'TOO_MANY_ATTEMPTS'));
+      return renderIdentityForm(request, response.status(429), view, message);
+    },
+  });
+}
+const perAccount = { keyGenerator: request => String(request.user._id) };
+const authenticationLimit = identityLimit('identity:1', 12);
+const loginLimit = identityLimit('identity:login', 30, 'login', { skipSuccessfulRequests: true });
+const signupLimit = identityLimit('identity:signup', 30, 'signup');
+const recoveryLimit = identityLimit('identity:recovery', 20, 'forgot-password');
+const resetLimit = identityLimit('identity:reset', 30, 'reset-password');
+const emailCodeLimit = identityLimit('identity:email-code', 12, 'verify-email', perAccount);
+const emailSendLimit = identityLimit('identity:email-send', 6, 'verify-email', perAccount);
+const phoneCodeLimit = identityLimit('identity:phone-code', 12, 'verify-phone', perAccount);
+const phoneSendLimit = identityLimit('identity:phone-send', 6, 'verify-phone', perAccount);
+
+const typedText = value => (typeof value === 'string' ? value : '');
+
+// Every failure shows the same form again with what the person typed, except passwords.
+function renderIdentityForm(request, response, view, pageError) {
+  const body = request.body || {};
+  const locals = { pageError };
+  if (view === 'login') Object.assign(locals, { values: { email: typedText(body.email) }, next: safeNext(body.next), signupHref: signupDestination(body.next) });
+  if (view === 'signup') locals.values = {
+    name: typedText(body.name), email: typedText(body.email), phone: typedText(body.phone), phoneCountry: typedText(body.phoneCountry),
+    referralCode: typedText(body.referralCode), accountType: publicAccountType(body.accountType),
+  };
+  if (view === 'forgot-password') locals.values = { identity: typedText(body.identity) };
+  if (view === 'verify-email') locals.values = { email: typedText(body.email) };
+  return response.render(view, locals);
+}
+
+// Expected problems are explained on the form. Anything else is a fault, and
+// goes to the error handler to be logged instead of shown.
+function failIdentityForm(request, response, view, error) {
+  if (!(error instanceof AppError) && error?.name !== 'ZodError') throw error;
+  if (error.status >= 500) logger.error({ err: error, requestId: request.id, errorCode: error.code, form: view }, 'Identity form could not be completed');
+  return renderIdentityForm(request, response.status(error.status || 422), view, userMessage(error));
+}
 
 function regenerate(request) {
   return new Promise((resolve, reject) => {
@@ -175,7 +218,7 @@ router.get('/login', (request, response) => {
 
 router.post(
   '/login',
-  authenticationLimit,
+  loginLimit,
   asyncHandler(async (request, response) => {
     try {
       const input = loginSchema.parse(request.body);
@@ -204,12 +247,7 @@ router.post(
         result: 'failure',
         metadata: { code: error.code || 'LOGIN_FAILED' },
       });
-      return response.status(error.status || 422).render('login', {
-        pageError: error.message,
-        values: { email: request.body.email || '' },
-        next: safeNext(request.body.next),
-        signupHref: signupDestination(request.body.next),
-      });
+      return failIdentityForm(request, response, 'login', error);
     }
   }),
 );
@@ -340,7 +378,7 @@ router.get('/signup', (request, response) => {
 
 router.post(
   '/signup',
-  authenticationLimit,
+  signupLimit,
   asyncHandler(async (request, response) => {
     try {
       const input = signUpSchema.parse(request.body);
@@ -349,7 +387,7 @@ router.post(
         if (!country || !/^\+[1-9]\d{0,3}$/.test(country.phonePrefix || '')) throw new AppError('Select a valid phone country code.', 422, 'INVALID_PHONE_COUNTRY');
       }
       input.phone = canonicalPhone(input.phone, input.phoneCountry);
-      const { user, developmentCode } = await registerUser(input, request);
+      const { user, developmentCode, codeSent } = await registerUser(input, request);
       if (input.referralCode) {
         try { await acceptReferralCode(input.referralCode, user); }
         catch (referralError) { await writeAudit(request, 'growth.referral_rejected', { actor: user, targetType: 'referral', result: 'failure', metadata: { code: referralError.code || 'REFERRAL_INVALID' } }); }
@@ -358,6 +396,8 @@ router.post(
       await establishSession(request, user, false);
       if (env.auth.simpleLogin) {
         setFlash(request, 'success', 'Your account was created. You are signed in.');
+      } else if (!codeSent) {
+        setFlash(request, 'error', 'Your account was created, but we could not send the email code. Choose “Send a New Code” to try again.');
       } else {
         setFlash(
           request,
@@ -380,17 +420,7 @@ router.post(
         result: 'failure',
         metadata: { code: error.code || 'SIGNUP_FAILED' },
       });
-      return response.status(error.status || 422).render('signup', {
-        pageError: userMessage(error),
-        values: {
-          name: request.body.name || '',
-          email: request.body.email || '',
-          phone: request.body.phone || '',
-          phoneCountry: request.body.phoneCountry || '',
-          referralCode: request.body.referralCode || '',
-          accountType: publicAccountType(request.body.accountType),
-        },
-      });
+      return failIdentityForm(request, response, 'signup', error);
     }
   }),
 );
@@ -399,13 +429,13 @@ router.get('/verify-email', requireAuth, (request, response) => {
   if (request.user.emailVerifiedAt) {
     return response.redirect(verifiedDestination(request));
   }
-  return response.render('verify-email', { pageError: null });
+  return response.render('verify-email', { pageError: null, values: { email: '' } });
 });
 
 router.post(
   '/verify-email',
   requireAuth,
-  authenticationLimit,
+  emailCodeLimit,
   asyncHandler(async (request, response) => {
     try {
       const input = codeSchema.parse(request.body);
@@ -417,34 +447,40 @@ router.post(
       });
       return response.redirect(verifiedDestination(request));
     } catch (error) {
-      return response.status(error.status || 422).render('verify-email', {
-        pageError: error.message,
-      });
+      return failIdentityForm(request, response, 'verify-email', error);
     }
   }),
 );
 
-router.post(
-  '/verify-email/resend',
-  requireAuth,
-  authenticationLimit,
-  asyncHandler(async (request, response) => {
+router.post('/verify-email/resend', requireAuth, emailSendLimit, asyncHandler(async (request, response) => {
+  if (request.user.emailVerifiedAt) return response.redirect(verifiedDestination(request));
+  try {
     const developmentCode = await resendVerification(request.user, request);
-    setFlash(
-      request,
-      'success',
-      'A new verification code was prepared.',
-      developmentCode
-        ? `Development verification code: ${developmentCode}`
-        : undefined,
-    );
-    await writeAudit(request, 'identity.email_code_resent', {
-      targetType: 'user',
-      targetPublicId: request.user.publicId,
-    });
-    response.redirect('/verify-email');
-  }),
-);
+    setFlash(request, 'success', 'We sent a new code. Use the newest one, and check your spam folder.',
+      developmentCode ? `Development verification code: ${developmentCode}` : undefined);
+    await writeAudit(request, 'identity.email_code_resent', { targetType: 'user', targetPublicId: request.user.publicId });
+    return response.redirect('/verify-email');
+  } catch (error) { return failIdentityForm(request, response, 'verify-email', error); }
+}));
+
+router.post('/verify-email/change', requireAuth, emailSendLimit, asyncHandler(async (request, response) => {
+  if (request.user.emailVerifiedAt) return response.redirect(verifiedDestination(request));
+  try {
+    const input = changeEmailSchema.parse(request.body);
+    const developmentCode = await changeUnverifiedEmail(request.user, input.email, request);
+    setFlash(request, 'success', 'Your email address was updated and a new code was sent.',
+      developmentCode ? `Development verification code: ${developmentCode}` : undefined);
+    await writeAudit(request, 'identity.unverified_email_changed', { targetType: 'user', targetPublicId: request.user.publicId });
+    return response.redirect('/verify-email');
+  } catch (error) {
+    if (error.code === 'MAIL_DELIVERY_FAILED' || error.code === 'MAIL_NOT_CONFIGURED') {
+      // The new address is saved; only its message failed.
+      setFlash(request, 'error', 'Your email address was updated, but we could not send the code. Choose “Send a New Code” to try again.');
+      return response.redirect('/verify-email');
+    }
+    return failIdentityForm(request, response, 'verify-email', error);
+  }
+}));
 
 router.get('/verify-phone', requireAuth, (request, response) => {
   if (!request.user.emailVerifiedAt) return response.redirect('/verify-email');
@@ -452,18 +488,18 @@ router.get('/verify-phone', requireAuth, (request, response) => {
   return response.render('verify-phone', { pageError: null });
 });
 
-router.post('/verify-phone/send', requireAuth, authenticationLimit, asyncHandler(async (request, response) => {
+router.post('/verify-phone/send', requireAuth, phoneSendLimit, asyncHandler(async (request, response) => {
   try {
     const developmentCode = await resendPhoneVerification(request.user, request);
     setFlash(request, 'success', developmentCode ? 'Development code prepared. No SMS was sent.' : 'Your verification SMS was accepted for sending. Delivery may take a moment.', developmentCode ? `Development phone verification code: ${developmentCode}` : undefined);
     await writeAudit(request, 'identity.phone_code_sent', { targetType: 'user', targetPublicId: request.user.publicId });
     return response.redirect('/verify-phone');
   } catch (error) {
-    return response.status(error.status || 422).render('verify-phone', { pageError: error.message });
+    return failIdentityForm(request, response, 'verify-phone', error);
   }
 }));
 
-router.post('/verify-phone', requireAuth, authenticationLimit, asyncHandler(async (request, response) => {
+router.post('/verify-phone', requireAuth, phoneCodeLimit, asyncHandler(async (request, response) => {
   try {
     const input = codeSchema.parse(request.body);
     await verifyPhone(request.user, input.code);
@@ -471,38 +507,27 @@ router.post('/verify-phone', requireAuth, authenticationLimit, asyncHandler(asyn
     await writeAudit(request, 'identity.phone_verified', { targetType: 'user', targetPublicId: request.user.publicId });
     return response.redirect(request.user.onboardingCompletedAt ? loginDestination(request.user) : '/onboarding');
   } catch (error) {
-    return response.status(error.status || 422).render('verify-phone', { pageError: error.message });
+    return failIdentityForm(request, response, 'verify-phone', error);
   }
 }));
 
 router.get('/forgot-password', (request, response) => {
-  response.render('forgot-password', { pageError: null });
+  response.render('forgot-password', { pageError: null, values: { identity: '' } });
 });
 
-router.post(
-  '/forgot-password',
-  authenticationLimit,
-  asyncHandler(async (request, response) => {
-    const input = forgotSchema.parse(request.body);
-    const result = await requestPasswordReset(input.identity, request);
-    request.session.resetUserPublicId =
-      result.publicId || `invalid_${Date.now()}`;
-    setFlash(
-      request,
-      'success',
-      'If that account exists, a reset code has been sent.',
-      result.developmentCode
-        ? `Development reset code: ${result.developmentCode}`
-        : result.maskedEmail
-          ? `Code sent to ${result.maskedEmail}.`
-          : undefined,
-    );
-    await writeAudit(request, 'identity.password_reset_requested', {
-      result: 'success',
-    });
-    response.redirect('/reset-password');
-  }),
-);
+router.post('/forgot-password', recoveryLimit, asyncHandler(async (request, response) => {
+  try {
+    const { identity } = forgotSchema.parse(request.body);
+    const result = await requestPasswordReset(identity, request);
+    request.session.resetUserPublicId = result.publicId || `invalid_${Date.now()}`;
+    // The same words for every account, known or not.
+    const where = identity.includes('@') ? 'Check that inbox and its spam folder.' : 'It goes to the email address saved on the account.';
+    setFlash(request, 'success', 'If that account exists, a reset code has been sent.',
+      result.developmentCode ? `Development reset code: ${result.developmentCode}` : where);
+    await writeAudit(request, 'identity.password_reset_requested', { result: 'success' });
+    return response.redirect('/reset-password');
+  } catch (error) { return failIdentityForm(request, response, 'forgot-password', error); }
+}));
 
 router.get('/reset-password', (request, response) => {
   if (!request.session.resetUserPublicId) {
@@ -513,7 +538,7 @@ router.get('/reset-password', (request, response) => {
 
 router.post(
   '/reset-password',
-  authenticationLimit,
+  resetLimit,
   asyncHandler(async (request, response) => {
     try {
       const input = resetSchema.parse({
@@ -538,9 +563,7 @@ router.post(
       });
       return response.redirect('/login');
     } catch (error) {
-      return response.status(error.status || 422).render('reset-password', {
-        pageError: userMessage(error),
-      });
+      return failIdentityForm(request, response, 'reset-password', error);
     }
   }),
 );

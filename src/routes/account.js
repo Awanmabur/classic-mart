@@ -133,7 +133,7 @@ router.post(
       return response.redirect(dashboardLanding(request.user));
     } catch (error) {
       return response.status(error.status || 422).render('onboarding', {
-        pageError: error.message,
+        pageError: userMessage(error),
         values: request.body,
       });
     }

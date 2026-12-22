@@ -18,7 +18,7 @@ test('login accepts email and password only and immediately establishes a sessio
   const validation=read('src/validation/identity.js');
   const identity=read('src/routes/identity.js');
   const login=read('views/login.ejs');
-  assert.match(validation,/loginSchema\s*=\s*z\.object\(\{[\s\S]*email:\s*z\.string\(\)\.trim\(\)\.email\(\)/);
+  assert.match(validation,/loginSchema\s*=\s*z\.object\(\{[\s\S]*email:\s*z\.string\(\)\.trim\(\)\.email\(/);
   const loginBlock=validation.slice(validation.indexOf('export const loginSchema'),validation.indexOf('export const codeSchema'));
   assert.doesNotMatch(loginBlock,/identity:/);
   assert.doesNotMatch(loginBlock,/remember:/);
@@ -47,7 +47,7 @@ test('simple login bypasses MFA verification and onboarding gates without removi
 test('signup does not force OTP or onboarding while simple login mode is enabled',()=>{
   const service=read('src/services/auth.js');
   const identity=read('src/routes/identity.js');
-  assert.match(service,/env\.auth\.simpleLogin\s*\?\s*undefined\s*:\s*await issueCode/);
+  assert.match(service,/if \(env\.auth\.simpleLogin\) return \{ user, codeSent: false \};[\s\S]*await issueCode/);
   assert.match(identity,/if \(env\.auth\.simpleLogin\)[\s\S]*account was created[\s\S]*response\.redirect\(loginDestination\(user\)\)/i);
 });
 
