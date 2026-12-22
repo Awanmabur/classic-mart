@@ -941,6 +941,8 @@
               <button class="buy-now-button" data-buy-now="${product.id}" type="button">Buy Now</button>
               <a class="preview-whatsapp-button" href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" aria-label="Chat about this product on WhatsApp"><img class="whatsapp-logo" src="/assets/icons/whatsapp.svg" alt=""><strong>WhatsApp</strong></a>
             </div>
+            <div class="cm-group-offer" data-group-buy data-product-id="${escapeHtml(product.id)}" hidden></div>
+            <div class="cm-parts-offer" data-pay-parts data-product-id="${escapeHtml(product.id)}" hidden></div>
           </div>
         </div>
 

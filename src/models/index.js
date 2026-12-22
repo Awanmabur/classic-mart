@@ -154,3 +154,7 @@ export { GuestProductAlert } from './GuestProductAlert.js';
 export { RepeatReminder, REPEAT_REMINDER_INTERVALS } from './RepeatReminder.js';
 export { WebPushSubscription } from './WebPushSubscription.js';
 export { WebPushKey } from './WebPushKey.js';
+export { RiderLocation } from './RiderLocation.js';
+export { GroupDeal } from './GroupDeal.js';
+export { GroupBuy } from './GroupBuy.js';
+export { PayPlan } from './PayPlan.js';

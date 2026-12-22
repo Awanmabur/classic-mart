@@ -21,3 +21,8 @@
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/voice-concierge.js') : '/voice-concierge.js' %>"></script>
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/app-alerts.css') : '/app-alerts.css' %>">
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/app-alerts.js') : '/app-alerts.js' %>"></script>
+<% const ownPageScripts = typeof pageScripts !== 'undefined' && Array.isArray(pageScripts) ? pageScripts : []; %>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/group-buy.css') : '/group-buy.css' %>">
+<% if (!ownPageScripts.includes('group-buy')) { %><script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/group-buy.js') : '/group-buy.js' %>"></script><% } %>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/pay-in-parts.css') : '/pay-in-parts.css' %>">
+<% if (!ownPageScripts.includes('pay-in-parts')) { %><script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/pay-in-parts.js') : '/pay-in-parts.js' %>"></script><% } %>

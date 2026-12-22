@@ -10,6 +10,8 @@ import { sellerSubscriptionMaintenance } from './seller-subscription-operations.
 import { applyDuePriceSchedules } from './seller-growth.js';
 import { processNotificationOutbox } from './outbox.js';
 import { processWebPushOutbox } from './web-push.js';
+import { expireGroupBuys } from './group-buy.js';
+import { remindPayPlans } from './pay-in-parts.js';
 import { deliverWebhookBatch, processPushOutbox, queuePushNotification } from './stage11.js';
 import { processSiemQueue, securityRetention } from './security.js';
 import { processPesapalEvents } from './payments.js';
@@ -111,9 +113,11 @@ export async function runMaintenanceCycle() {
   const webhooks = await deliverWebhookBatch();
   const push = await processPushOutbox();
   const webPush = await processWebPushOutbox();
+  const groupBuys = await expireGroupBuys();
+  const payPlans = await remindPayPlans();
   const siem = await processSiemQueue();
   const securityRetentionResult = await securityRetention();
   let invariants=null;
   if(Date.now()-lastInvariantScanAt>=5*60_000){invariants=await scanBusinessInvariants();lastInvariantScanAt=Date.now();}
-  return { alerts, guestAlerts, repeatReminders, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, webPush, siem, securityRetention: securityRetentionResult, invariants };
+  return { alerts, guestAlerts, repeatReminders, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, webPush, groupBuys, payPlans, siem, securityRetention: securityRetentionResult, invariants };
 }

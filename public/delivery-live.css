@@ -1,0 +1,22 @@
+/* Live delivery card on the order tracking page. */
+.cm-delivery-live { margin: 14px 0; padding: 16px; border: 1px solid #dfe9e2; border-radius: 18px; background: #f4fbf6; display: grid; gap: 12px; }
+.cm-delivery-live[hidden] { display: none; }
+.cm-delivery-live h3 { margin: 0; font-size: 17px; color: #172033; }
+.cm-delivery-live p { margin: 0; color: #4f5965; font-size: 14px; line-height: 1.45; }
+.cm-delivery-rider { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cm-delivery-rider-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #16834d; color: #fff; flex: none; }
+.cm-delivery-rider-icon svg { width: 24px; height: 24px; }
+.cm-delivery-rider > div { flex: 1 1 160px; min-width: 0; }
+.cm-delivery-rider strong { display: block; color: #172033; }
+.cm-delivery-call { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: #ff6500; color: #fff; font-weight: 800; text-decoration: none; }
+.cm-delivery-call:focus-visible { outline: 3px solid #172033; outline-offset: 2px; }
+.cm-delivery-call svg { width: 18px; height: 18px; }
+.cm-delivery-map { width: 100%; height: auto; max-height: 190px; border-radius: 14px; background: #e8f2ec; display: block; }
+.cm-delivery-eta { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cm-delivery-eta strong { font-size: 20px; color: #16834d; }
+.cm-delivery-meta { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+.cm-delivery-meta a { color: #0b5cad; font-weight: 700; }
+.cm-delivery-photo { width: 100%; max-height: 360px; object-fit: cover; border-radius: 14px; background: #e8ecef; }
+.cm-delivery-pulse { transform-origin: center; transform-box: fill-box; animation: cm-delivery-pulse 1.8s ease-out infinite; }
+@keyframes cm-delivery-pulse { from { opacity: .55; transform: scale(.6); } to { opacity: 0; transform: scale(1.8); } }
+@media (prefers-reduced-motion: reduce) { .cm-delivery-pulse { animation: none; opacity: .25; } }

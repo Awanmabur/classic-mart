@@ -104,6 +104,7 @@ async function beginMfaChallenge(request, user, remember, nextPath) {
     catalogueKey: typeof request.session.catalogueKey === 'string' ? request.session.catalogueKey : '',
     promoterTouchId: typeof request.session.promoterTouchId === 'string' ? request.session.promoterTouchId : '',
     promoterTouchSessionKey: typeof request.session.promoterTouchSessionKey === 'string' && request.session.promoterTouchSessionKey.length <= 512 ? request.session.promoterTouchSessionKey : '',
+    groupMemberKey: typeof request.session.groupMemberKey === 'string' && request.session.groupMemberKey.length <= 64 ? request.session.groupMemberKey : '',
     guestWishlist: guestIds(request.session.guestWishlist, 100),
     guestComparison: guestIds(request.session.guestComparison, 4),
   };
@@ -112,6 +113,8 @@ async function beginMfaChallenge(request, user, remember, nextPath) {
   if (continuity.catalogueKey) request.session.catalogueKey = continuity.catalogueKey;
   if (continuity.promoterTouchId) request.session.promoterTouchId = continuity.promoterTouchId;
   if (continuity.promoterTouchSessionKey) request.session.promoterTouchSessionKey = continuity.promoterTouchSessionKey;
+  // Groups joined as a guest stay yours after sign-in.
+  if (continuity.groupMemberKey) request.session.groupMemberKey = continuity.groupMemberKey;
   // A guest's saved wishlist and comparison move into the account after sign-in.
   if (continuity.guestWishlist.length) request.session.guestWishlist = continuity.guestWishlist;
   if (continuity.guestComparison.length) request.session.guestComparison = continuity.guestComparison;
@@ -128,6 +131,7 @@ async function establishSession(request, user, remember, { deferSave = false } =
     catalogueKey: typeof request.session.catalogueKey === 'string' ? request.session.catalogueKey : '',
     promoterTouchId: typeof request.session.promoterTouchId === 'string' ? request.session.promoterTouchId : '',
     promoterTouchSessionKey: typeof request.session.promoterTouchSessionKey === 'string' && request.session.promoterTouchSessionKey.length <= 512 ? request.session.promoterTouchSessionKey : '',
+    groupMemberKey: typeof request.session.groupMemberKey === 'string' && request.session.groupMemberKey.length <= 64 ? request.session.groupMemberKey : '',
     guestWishlist: guestIds(request.session.guestWishlist, 100),
     guestComparison: guestIds(request.session.guestComparison, 4),
   };
@@ -139,6 +143,8 @@ async function establishSession(request, user, remember, { deferSave = false } =
   if (continuity.catalogueKey) request.session.catalogueKey = continuity.catalogueKey;
   if (continuity.promoterTouchId) request.session.promoterTouchId = continuity.promoterTouchId;
   if (continuity.promoterTouchSessionKey) request.session.promoterTouchSessionKey = continuity.promoterTouchSessionKey;
+  // Groups joined as a guest stay yours after sign-in.
+  if (continuity.groupMemberKey) request.session.groupMemberKey = continuity.groupMemberKey;
   // A guest's saved wishlist and comparison move into the account after sign-in.
   if (continuity.guestWishlist.length) request.session.guestWishlist = continuity.guestWishlist;
   if (continuity.guestComparison.length) request.session.guestComparison = continuity.guestComparison;

@@ -15,6 +15,7 @@ import { deliveryAccess } from '../services/delivery-workspace-access.js';
 import { assertWarehouseAccess } from '../services/warehouse-operations.js';
 import { advanceDelivery, closeDeliveryException, createDeliveryOffer, deliveryEvidenceImage, loadDeliveryPage, loadWarehouseDeliveryPage, respondDeliveryOffer, reviewCodReceipt, reviewDeliveryProfile, saveDeliveryProfile, setDeliveryAvailability, uploadDeliveryEvidence } from '../services/delivery-workspace.js';
 import { savePayoutAccount, requestPayout } from '../services/payments.js';
+import { shareRiderLocation, stopRiderLocation } from '../services/delivery-live.js';
 import { uploadVerificationImage } from '../services/media.js';
 
 const router = Router();
@@ -88,6 +89,10 @@ action('/delivery/earnings/accounts', async request => {
 action('/delivery/earnings/payouts', async request => {
   await deliveryAccess(request, { approved: true }); const input = z.object({ payoutAccountId: z.string().min(5).max(100), amountMinor: z.coerce.number().int().positive().safe(), idempotencyKey: z.string().min(8).max(120) }).parse(request.body); return requestPayout(request, input);
 }, 'earnings', 'Available earnings reserved for Finance payout review.');
+// Live location for the buyer, sent by the rider's phone every few seconds while the parcel is with them.
+const locationLimit = rateLimit({ scope: 'delivery:location', windowMs: 15 * 60_000, limit: 200, standardHeaders: 'draft-8', legacyHeaders: false });
+router.post('/delivery/jobs/:publicId/location', ...gates, verifyCarrier, locationLimit, asyncHandler(async (request, response) => response.json(await shareRiderLocation(request))));
+router.post('/delivery/jobs/:publicId/location/stop', ...gates, verifyCarrier, mutationLimit, asyncHandler(async (request, response) => response.json(await stopRiderLocation(request))));
 for (const warehouse of [false, true]) router.get((warehouse ? '/warehouse' : '/delivery') + '/evidence/:publicId', ...gates, warehouse ? verifyWarehouse : verifyCarrier, asyncHandler(async (request, response) => {
   const image = await deliveryEvidenceImage(request, { warehouse }); response.set('Content-Disposition', 'inline'); response.set('X-Content-Type-Options', 'nosniff'); return response.type('image/webp').send(image);
 }));

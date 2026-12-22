@@ -146,7 +146,8 @@ export async function sellerPromotionsPage(request, coupon = false) {
   const date = value => day(value, country.timeZone);
   request.store = store;
   const now = new Date();
-  const base = { ...scope(store), type: coupon ? 'voucher' : { $in: promotionTypes } };
+  // Group buy codes are made for each member automatically and are not listed here.
+  const base = { ...scope(store), type: coupon ? 'voucher' : { $in: promotionTypes }, groupBuyPublicId: { $exists: false } };
   const selected = filters(request, promotionStatuses);
   const query = { ...base, ...(selected.status ? { status: selected.status } : {}), ...(selected.search ? { $or: [{ name: { $regex: regex(selected.search), $options: 'i' } }, { code: { $regex: regex(selected.search), $options: 'i' } }] } : {}) };
   const eligibleProductIds = await ProductVariant.distinct('productId', { storeId: store._id, currency: store.currency, active: true });

@@ -930,3 +930,172 @@ We'll remind you to buy {name} every 2 weeks. | Tutakukumbusha kununua {name} ki
 We'll remind you to buy {name} every month. | Tutakukumbusha kununua {name} kila mwezi. | Tujja kukujjukiza okugula {name} buli mwezi. | Nous vous rappellerons d'acheter {name} chaque mois. | سنذكّرك بشراء {name} كل شهر.
 We'll remind you to buy {name} every 2 months. | Tutakukumbusha kununua {name} kila miezi 2. | Tujja kukujjukiza okugula {name} buli myezi 2. | Nous vous rappellerons d'acheter {name} tous les 2 mois. | سنذكّرك بشراء {name} كل شهرين.
 Reminder switched off. | Kikumbusho kimezimwa. | Ekijjukiza kiggyiddwako. | Rappel désactivé. | تم إيقاف التذكير.
+
+# Live delivery: the rider, where they are, and the photo at the door
+Your rider is on the way | Msafirishaji wako yuko njiani | Omuvuzi wo ali mu kkubo | Votre livreur est en route | المندوب في الطريق إليك
+Your rider | Msafirishaji wako | Omuvuzi wo | Votre livreur | مندوبك
+Call {name} | Mpigie {name} | Kubira {name} | Appeler {name} | اتصل بـ {name}
+About {n} min away | Takriban dakika {n} kufika | Asigaddeyo eddakiika nga {n} | À environ {n} min | على بعد {n} دقيقة تقريبًا
+{qty} km from your pin | Km {qty} kutoka alama yako | Km {qty} okuva ku kabonero ko | À {qty} km de votre repère | على بعد {qty} كم من موقعك
+Updated just now | Imesasishwa sasa hivi | Kizzeemu kati kati | Mis à jour à l'instant | تم التحديث الآن
+Updated 1 min ago | Imesasishwa dakika 1 iliyopita | Kizzeemu eddakiika 1 emabega | Mis à jour il y a 1 min | تم التحديث قبل دقيقة
+Updated {n} min ago | Imesasishwa dakika {n} zilizopita | Kizzeemu eddakiika {n} emabega | Mis à jour il y a {n} min | تم التحديث قبل {n} دقيقة
+Open in Maps | Fungua kwenye Ramani | Ggulawo ku Maapu | Ouvrir dans Maps | افتح في الخرائط
+Live location appears here when the rider shares it. | Mahali alipo msafirishaji yataonekana hapa akiyashiriki. | Ekifo omuvuzi w'ali kijja kulabikira wano bw'anaakigabana. | La position du livreur s'affichera ici dès qu'il la partagera. | سيظهر موقع المندوب هنا عندما يشاركه.
+Where your rider is now | Mahali msafirishaji wako alipo sasa | Omuvuzi wo w'ali kati | Où se trouve votre livreur | مكان مندوبك الآن
+Photo taken at delivery | Picha iliyopigwa wakati wa kufikisha | Ekifaananyi ekyakubwa nga bakuleetera | Photo prise à la livraison | صورة التُقطت عند التسليم
+Bicycle | Baiskeli | Ggaali | Vélo | دراجة هوائية
+Motorcycle | Pikipiki | Pikipiki | Moto | دراجة نارية
+Car | Gari | Mmotoka | Voiture | سيارة
+Van | Gari dogo la mizigo | Vaani | Camionnette | شاحنة صغيرة
+Truck | Lori | Loole | Camion | شاحنة
+Live Location for the Buyer | Mahali Ulipo kwa Mnunuzi | Ekifo Kyo eri Omuguzi | Position en direct pour l'acheteur | الموقع المباشر للمشتري
+While this parcel is with you, the buyer sees where you are and about how long you will take. Keep this page open while you ride; sharing stops by itself when you deliver. | Kifurushi kikiwa nawe, mnunuzi anaona ulipo na muda utakaochukua. Acha ukurasa huu wazi ukiendesha; kushiriki kunasimama ukifikisha. | Ekisawo bwe kiba naawe, omuguzi alaba w'oli n'ebbanga ly'onootwala. Leka omuko guno nga muggule ng'ovuga; okugabana kuyimirira ng'otuusizza. | Tant que le colis est avec vous, l'acheteur voit où vous êtes et dans combien de temps vous arrivez. Gardez cette page ouverte pendant le trajet ; le partage s'arrête à la livraison. | أثناء وجود الطرد معك يرى المشتري مكانك والوقت المتوقع لوصولك. أبقِ هذه الصفحة مفتوحة أثناء القيادة، وتتوقف المشاركة تلقائيًا عند التسليم.
+Share live location | Shiriki mahali ulipo | Gabana ekifo w'oli | Partager ma position | شارك موقعك المباشر
+Stop sharing | Acha kushiriki | Lekera awo okugabana | Arrêter le partage | أوقف المشاركة
+Finding your location… | Inatafuta mahali ulipo… | Tunoonya w'oli… | Recherche de votre position… | جارٍ تحديد موقعك…
+Sharing stopped. | Kushiriki kumesimamishwa. | Okugabana kuyimiriziddwa. | Partage arrêté. | توقفت المشاركة.
+Waiting for a location signal… | Inasubiri ishara ya mahali… | Tulinda akabonero k'ekifo… | En attente du signal de position… | في انتظار إشارة الموقع…
+This phone cannot share its location. | Simu hii haiwezi kushiriki mahali ilipo. | Essimu eno tesobola kugabana kifo. | Ce téléphone ne peut pas partager sa position. | لا يمكن لهذا الهاتف مشاركة موقعه.
+Location is blocked for this site. Allow it in your browser settings to share. | Mahali pamezuiwa kwa tovuti hii. Ruhusu kwenye mipangilio ya kivinjari ili kushiriki. | Ekifo kiziyiziddwa ku mukutu guno. Kikkirize mu nteekateeka za browser okugabana. | La position est bloquée pour ce site. Autorisez-la dans les réglages du navigateur. | الموقع محظور لهذا الموقع. اسمح به في إعدادات المتصفح للمشاركة.
+Live location is shared only while the parcel is with you. | Mahali hushirikiwa tu kifurushi kikiwa nawe. | Ekifo kigabanibwa nga ekisawo kiri naawe kyokka. | La position n'est partagée que pendant que le colis est avec vous. | تتم مشاركة الموقع فقط أثناء وجود الطرد معك.
+Sharing with the buyer. Last sent {time}. Keep this page open while you ride. | Unashiriki na mnunuzi. Ilitumwa mwisho {time}. Acha ukurasa huu wazi ukiendesha. | Ogabana n'omuguzi. Ekyasembyeyo kyaweerezeddwa {time}. Leka omuko guno nga muggule ng'ovuga. | Partage avec l'acheteur. Dernier envoi à {time}. Gardez cette page ouverte pendant le trajet. | تتم المشاركة مع المشتري. آخر إرسال {time}. أبقِ هذه الصفحة مفتوحة أثناء القيادة.
+Delivery Evidence | Ushahidi wa Kufikisha | Obujulizi bw'Okutuusa | Preuves de livraison | إثبات التسليم
+Save a photo of the actual handover before confirming delivery. The buyer sees the delivery photo on their order; signatures and attempt evidence stay private. Upload each attempt’s evidence separately. | Hifadhi picha ya makabidhiano halisi kabla ya kuthibitisha kufikisha. Mnunuzi anaona picha ya kufikisha kwenye oda yake; sahihi na ushahidi wa majaribio hubaki siri. Pakia ushahidi wa kila jaribio peke yake. | Tereka ekifaananyi ky'okukwasa nga tonnakakasa kutuusa. Omuguzi alaba ekifaananyi ky'okutuusa ku oda ye; emikono n'obujulizi bw'okugezaako bisigala bya kyama. Teekako obujulizi bwa buli kugezaako kwokka. | Enregistrez une photo de la remise avant de confirmer la livraison. L'acheteur voit la photo de livraison sur sa commande ; signatures et preuves de tentative restent privées. Ajoutez les preuves de chaque tentative séparément. | احفظ صورة للتسليم الفعلي قبل تأكيد التسليم. يرى المشتري صورة التسليم في طلبه، وتبقى التواقيع وأدلة المحاولات خاصة. ارفع أدلة كل محاولة على حدة.
+
+# Buy together (group price)
+Buy together | Nunueni pamoja | Mugulire wamu | Acheter ensemble | اشترِ مع الآخرين
+Save {n}% when {qty} people buy together. Joining is free and needs no account. | Okoa {n}% watu {qty} wakinunua pamoja. Kujiunga ni bure na hakuhitaji akaunti. | Kekkereza {n}% abantu {qty} bwe bagulira wamu. Okwegatta kwa bwereere era tekwetaagisa akawunti. | Économisez {n} % quand {qty} personnes achètent ensemble. C'est gratuit et sans compte. | وفّر {n}% عندما يشتري {qty} أشخاص معًا. الانضمام مجاني ولا يحتاج إلى حساب.
+Your group is full: buy at the group price | Kikundi chako kimejaa: nunua kwa bei ya kikundi | Ekibinja kyo kijjudde: gula ku bbeeyi y'ekibinja | Votre groupe est complet : achetez au prix de groupe | اكتملت مجموعتك: اشترِ بسعر المجموعة
+Your group: {n} of {qty} joined. Share it | Kikundi chako: {n} kati ya {qty} wamejiunga. Kishiriki | Ekibinja kyo: {n} ku {qty} beegasse. Kigabane | Votre groupe : {n} sur {qty} inscrits. Partagez-le | مجموعتك: انضم {n} من {qty}. شاركها
+Join {name}'s group | Jiunge na kikundi cha {name} | Yingira mu kibinja kya {name} | Rejoindre le groupe de {name} | انضم إلى مجموعة {name}
+1 spot left | Imebaki nafasi 1 | Ekifo 1 kye kisigaddeyo | Plus qu'une place | بقي مكان واحد
+{n} spots left | Zimebaki nafasi {n} | Ebifo {n} bye bisigaddeyo | Plus que {n} places | بقي {n} أماكن
+{n} h left | Zimebaki saa {n} | Essaawa {n} ze zisigaddeyo | Encore {n} h | بقي {n} ساعة
+{n} min left | Zimebaki dakika {n} | Eddakiika {n} ze zisigaddeyo | Encore {n} min | بقي {n} دقيقة
+Start a group | Anzisha kikundi | Tandika ekibinja | Créer un groupe | ابدأ مجموعة
+Your first name | Jina lako la kwanza | Erinnya lyo erisooka | Votre prénom | اسمك الأول
+Continue | Endelea | Weeyongereyo | Continuer | متابعة
+That did not work. Try again. | Haikufanikiwa. Jaribu tena. | Tekikoze. Ddamu ogezeeko. | Cela n'a pas marché. Réessayez. | لم ينجح ذلك. حاول مرة أخرى.
+Buy together, pay less | Nunueni pamoja, lipeni kidogo | Mugulire wamu, musasule kitono | Achetez ensemble, payez moins | اشترِ مع الآخرين وادفع أقل
+This group is full | Kikundi hiki kimejaa | Ekibinja kino kijjudde | Ce groupe est complet | اكتملت هذه المجموعة
+{name} is buying together | {name} ananunua pamoja na wengine | {name} agulira wamu n'abalala | {name} achète en groupe | {name} يشتري مع مجموعة
+This group has closed | Kikundi hiki kimefungwa | Ekibinja kino kiggaddwa | Ce groupe est fermé | أُغلقت هذه المجموعة
+When {n} people join, everyone gets the group price. Joining is free and needs no account. | Watu {n} wakijiunga, kila mmoja anapata bei ya kikundi. Kujiunga ni bure na hakuhitaji akaunti. | Abantu {n} bwe beegatta, buli omu afuna bbeeyi y'ekibinja. Okwegatta kwa bwereere era tekwetaagisa akawunti. | Quand {n} personnes ont rejoint le groupe, chacun obtient le prix de groupe. C'est gratuit et sans compte. | عندما ينضم {n} أشخاص يحصل الجميع على سعر المجموعة. الانضمام مجاني ولا يحتاج إلى حساب.
+Everyone in this group can buy one at the group price for 48 hours. | Kila mmoja katika kikundi hiki anaweza kununua kimoja kwa bei ya kikundi kwa saa 48. | Buli omu mu kibinja kino asobola okugula kimu ku bbeeyi y'ekibinja okumala essaawa 48. | Chaque membre peut en acheter un au prix de groupe pendant 48 heures. | يمكن لكل عضو في هذه المجموعة شراء قطعة واحدة بسعر المجموعة خلال 48 ساعة.
+It did not fill in time. Start a new group on the product to get the group price. | Haikujaa kwa wakati. Anzisha kikundi kipya kwenye bidhaa ili upate bei ya kikundi. | Tekyajjula mu budde. Tandika ekibinja ekipya ku kintu ofune bbeeyi y'ekibinja. | Il ne s'est pas rempli à temps. Créez un nouveau groupe sur le produit pour obtenir le prix de groupe. | لم تكتمل في الوقت المحدد. ابدأ مجموعة جديدة من صفحة المنتج للحصول على سعر المجموعة.
+This group link does not work | Kiungo cha kikundi hiki hakifanyi kazi | Linki y'ekibinja kino tekola | Ce lien de groupe ne fonctionne pas | رابط هذه المجموعة لا يعمل
+Ask your friend for a new link. | Muombe rafiki yako kiungo kipya. | Saba mukwano gwo akuweereze linki empya. | Demandez un nouveau lien à votre ami. | اطلب من صديقك رابطًا جديدًا.
+Save {n}% | Okoa {n}% | Kekkereza {n}% | Économisez {n} % | وفّر {n}%
+{n} of {qty} joined · 1 more needed | {n} kati ya {qty} wamejiunga · anahitajika 1 zaidi | {n} ku {qty} beegasse · yeetaagibwa omu omulala | {n} sur {qty} inscrits · encore 1 personne | انضم {n} من {qty} · نحتاج شخصًا واحدًا بعد
+{n} of {qty} joined · {total} more needed | {n} kati ya {qty} wamejiunga · wanahitajika {total} zaidi | {n} ku {qty} beegasse · beetaagibwa {total} abalala | {n} sur {qty} inscrits · encore {total} personnes | انضم {n} من {qty} · نحتاج {total} أشخاص بعد
+{n} of {qty} joined | {n} kati ya {qty} wamejiunga | {n} ku {qty} beegasse | {n} sur {qty} inscrits | انضم {n} من {qty}
+Closes in {n} h {qty} min | Inafungwa baada ya saa {n} dakika {qty} | Kiggalwa mu ssaawa {n} n'eddakiika {qty} | Fermeture dans {n} h {qty} min | تُغلق خلال {n} ساعة و{qty} دقيقة
+Closes in {n} min | Inafungwa baada ya dakika {n} | Kiggalwa mu ddakiika {n} | Fermeture dans {n} min | تُغلق خلال {n} دقيقة
+Closing now | Inafungwa sasa | Kiggalwa kati | Fermeture imminente | تُغلق الآن
+Join this group | Jiunge na kikundi hiki | Yingira mu kibinja kino | Rejoindre ce groupe | انضم إلى هذه المجموعة
+So your friends know it is you | Ili marafiki zako wajue ni wewe | Mikwano gyo bamanye nti ggwe | Pour que vos amis vous reconnaissent | ليعرف أصدقاؤك أنه أنت
+Join for free | Jiunge bure | Yingira bwereere | Rejoindre gratuitement | انضم مجانًا
+No payment now. You buy only when the group is full. | Hakuna malipo sasa. Unanunua tu kikundi kikijaa. | Tosasula kati. Ogula nga ekibinja kijjudde kyokka. | Aucun paiement maintenant. Vous n'achetez que lorsque le groupe est complet. | لا دفع الآن. تشتري فقط عندما تكتمل المجموعة.
+You are in | Umejiunga | Oyingidde | Vous êtes inscrit | لقد انضممت
+Share the link: the group price unlocks as soon as 1 more person joins. | Shiriki kiungo: bei ya kikundi inafunguka mtu 1 zaidi akijiunga. | Gabana linki: bbeeyi y'ekibinja eggulawo omuntu omu omulala bw'ayingira. | Partagez le lien : le prix de groupe se débloque dès qu'une personne de plus rejoint. | شارك الرابط: يُفتح سعر المجموعة بمجرد انضمام شخص واحد آخر.
+Share the link: the group price unlocks as soon as {n} more people join. | Shiriki kiungo: bei ya kikundi inafunguka watu {n} zaidi wakijiunga. | Gabana linki: bbeeyi y'ekibinja eggulawo abantu {n} abalala bwe bayingira. | Partagez le lien : le prix de groupe se débloque dès que {n} personnes de plus rejoignent. | شارك الرابط: يُفتح سعر المجموعة بمجرد انضمام {n} أشخاص آخرين.
+Share on WhatsApp | Shiriki kwenye WhatsApp | Gabana ku WhatsApp | Partager sur WhatsApp | شارك عبر واتساب
+Link copied | Kiungo kimenakiliwa | Linki ekoppoleddwa | Lien copié | تم نسخ الرابط
+Your group price is ready | Bei yako ya kikundi iko tayari | Bbeeyi yo ey'ekibinja eweze | Votre prix de groupe est prêt | سعر مجموعتك جاهز
+Buy one for {price} before | Nunua kimoja kwa {price} kabla ya | Gula kimu ku {price} okutuusa | Achetez-en un à {price} avant | اشترِ واحدًا بسعر {price} قبل
+Buy now at the group price | Nunua sasa kwa bei ya kikundi | Gula kati ku bbeeyi y'ekibinja | Acheter maintenant au prix de groupe | اشترِ الآن بسعر المجموعة
+You used your group price | Umetumia bei yako ya kikundi | Bbeeyi yo ey'ekibinja ogikozesezza | Vous avez utilisé votre prix de groupe | لقد استخدمت سعر مجموعتك
+Thanks for buying together. Start a new group on the product to save again. | Asante kwa kununua pamoja. Anzisha kikundi kipya kwenye bidhaa ili uokoe tena. | Weebale okugulira wamu. Tandika ekibinja ekipya ku kintu okukekkereza nate. | Merci d'avoir acheté ensemble. Créez un nouveau groupe sur le produit pour économiser à nouveau. | شكرًا للشراء مع الآخرين. ابدأ مجموعة جديدة من صفحة المنتج لتوفّر مرة أخرى.
+Start your own group on the product page and share it with friends. | Anzisha kikundi chako kwenye ukurasa wa bidhaa na ukishiriki na marafiki. | Tandika ekibinja kyo ku muko gw'ekintu era okigabane ne mikwano gyo. | Créez votre propre groupe sur la page du produit et partagez-le avec vos amis. | ابدأ مجموعتك من صفحة المنتج وشاركها مع أصدقائك.
+Open the product | Fungua bidhaa | Ggulawo ekintu | Ouvrir le produit | افتح المنتج
+Start a new group | Anzisha kikundi kipya | Tandika ekibinja ekipya | Créer un nouveau groupe | ابدأ مجموعة جديدة
+Ask the person who sent it for a new link, or | Muombe aliyekutumia kiungo kipya, au | Saba eyakiweereza linki empya, oba | Demandez un nouveau lien à la personne qui vous l'a envoyé, ou | اطلب رابطًا جديدًا ممن أرسله إليك، أو
+keep shopping | endelea kununua | weeyongere okugula | continuez vos achats | تابع التسوق
+Join my group on Classic Mart so we all pay less. Joining is free. | Jiunge na kikundi changu kwenye Classic Mart ili sote tulipe kidogo. Kujiunga ni bure. | Yingira mu kibinja kyange ku Classic Mart tusasule kitono fenna. Okwegatta kwa bwereere. | Rejoins mon groupe sur Classic Mart pour qu'on paie tous moins cher. C'est gratuit. | انضم إلى مجموعتي على Classic Mart لندفع جميعًا أقل. الانضمام مجاني.
+Group price | Bei ya kikundi | Bbeeyi y'ekibinja | Prix de groupe | سعر المجموعة
+Your group is complete | Kikundi chako kimekamilika | Ekibinja kyo kiwedde | Votre groupe est complet | اكتملت مجموعتك
+{name} is now {price} for you for 48 hours. Tap to buy. | {name} sasa ni {price} kwako kwa saa 48. Gusa ili kununua. | {name} kati ku {price} gy'oli okumala essaawa 48. Nyiga okugula. | {name} est maintenant à {price} pour vous pendant 48 heures. Touchez pour acheter. | {name} الآن بسعر {price} لك لمدة 48 ساعة. اضغط للشراء.
+This group is already full. Start your own group on the product. | Kikundi hiki tayari kimejaa. Anzisha kikundi chako kwenye bidhaa. | Ekibinja kino kyajjula dda. Tandika ekibinja kyo ku kintu. | Ce groupe est déjà complet. Créez votre propre groupe sur le produit. | هذه المجموعة مكتملة بالفعل. ابدأ مجموعتك من صفحة المنتج.
+This group has closed. Start your own group on the product. | Kikundi hiki kimefungwa. Anzisha kikundi chako kwenye bidhaa. | Ekibinja kino kiggaddwa. Tandika ekibinja kyo ku kintu. | Ce groupe est fermé. Créez votre propre groupe sur le produit. | أُغلقت هذه المجموعة. ابدأ مجموعتك من صفحة المنتج.
+You are already in another group for this product. | Tayari uko kwenye kikundi kingine cha bidhaa hii. | Oli dda mu kibinja ekirala eky'ekintu kino. | Vous êtes déjà dans un autre groupe pour ce produit. | أنت بالفعل في مجموعة أخرى لهذا المنتج.
+You have already used your group price. | Tayari umetumia bei yako ya kikundi. | Bbeeyi yo ey'ekibinja wagikozesa dda. | Vous avez déjà utilisé votre prix de groupe. | لقد استخدمت سعر مجموعتك بالفعل.
+The 48 hours for this group price have passed. | Saa 48 za bei hii ya kikundi zimepita. | Essaawa 48 ez'ebbeeyi eno ey'ekibinja ziyise. | Les 48 heures de ce prix de groupe sont passées. | انقضت الساعات الـ48 لسعر هذه المجموعة.
+The seller has paused this group price. | Muuzaji amesitisha bei hii ya kikundi. | Omutunzi ayimirizza bbeeyi eno ey'ekibinja. | Le vendeur a suspendu ce prix de groupe. | أوقف البائع سعر المجموعة هذا مؤقتًا.
+This product has no group price right now. | Bidhaa hii haina bei ya kikundi kwa sasa. | Ekintu kino tekirina bbeeyi ya kibinja kati. | Ce produit n'a pas de prix de groupe pour le moment. | لا يوجد سعر مجموعة لهذا المنتج حاليًا.
+This group link does not work. Ask your friend for a new one. | Kiungo cha kikundi hiki hakifanyi kazi. Muombe rafiki yako kingine kipya. | Linki y'ekibinja kino tekola. Saba mukwano gwo empya. | Ce lien de groupe ne fonctionne pas. Demandez-en un nouveau à votre ami. | رابط هذه المجموعة لا يعمل. اطلب من صديقك رابطًا جديدًا.
+Only members of this group get its price. | Wanachama wa kikundi hiki pekee ndio wanapata bei yake. | Ab'omu kibinja kino bokka be bafuna bbeeyi yaakyo. | Seuls les membres de ce groupe ont droit à son prix. | يحصل أعضاء هذه المجموعة فقط على سعرها.
+The group price unlocks when the group is full. | Bei ya kikundi inafunguka kikundi kikijaa. | Bbeeyi y'ekibinja eggulawo ng'ekibinja kijjudde. | Le prix de groupe se débloque quand le groupe est complet. | يُفتح سعر المجموعة عندما تكتمل المجموعة.
+
+# Pay in parts
+Pay in parts | Lipa kidogo kidogo | Sasula mpola mpola | Payer en plusieurs fois | الدفع على أجزاء
+Pay {price} today | Lipa {price} leo | Sasula {price} leero | Payez {price} aujourd'hui | ادفع {price} اليوم
+Then {n} weekly parts of about {price}. | Kisha awamu {n} za kila wiki za takriban {price}. | Oluvannyuma ebitundu {n} buli wiiki ebya {price} nga. | Puis {n} paiements hebdomadaires d'environ {price}. | ثم {n} دفعات أسبوعية بنحو {price} لكل منها.
+How many weeks | Wiki ngapi | Wiiki mmeka | Combien de semaines | كم أسبوعًا
+{n} weeks | Wiki {n} | Wiiki {n} | {n} semaines | {n} أسابيع
+Your money is kept safe in your Classic Wallet. You get the item when it is all paid. | Pesa yako inahifadhiwa salama kwenye Classic Wallet yako. Unapata bidhaa ukimaliza kulipa yote. | Ssente zo zikuumirwa bulungi mu Classic Wallet yo. Ofuna ekintu ng'omaze okusasula byonna. | Votre argent est gardé en sécurité dans votre Classic Wallet. Vous recevez l'article une fois tout payé. | تُحفظ أموالك بأمان في محفظة Classic. تستلم المنتج عندما تُكمل الدفع.
+Start paying in parts | Anza kulipa kidogo kidogo | Tandika okusasula mpola mpola | Commencer à payer en plusieurs fois | ابدأ الدفع على أجزاء
+Sign in to pay in parts | Ingia ili ulipe kidogo kidogo | Yingira osobole okusasula mpola mpola | Connectez-vous pour payer en plusieurs fois | سجّل الدخول للدفع على أجزاء
+You are paying for this in parts: {paid} of {price} paid. | Unalipia hiki kidogo kidogo: umelipa {paid} kati ya {price}. | Kino okisasulira mpola mpola: osasudde {paid} ku {price}. | Vous payez cet article en plusieurs fois : {paid} payés sur {price}. | أنت تدفع ثمن هذا على أجزاء: دفعت {paid} من {price}.
+See my plan | Ona mpango wangu | Laba enteekateeka yange | Voir mon plan | عرض خطتي
+All paid: it is yours | Imelipwa yote: ni yako | Kisasuddwa kyonna: kikyo | Tout est payé : c'est à vous | تم الدفع بالكامل: إنه لك
+Bought. Thank you! | Umenunua. Asante! | Kigule. Weebale! | Acheté. Merci ! | تم الشراء. شكرًا لك!
+This plan is stopped | Mpango huu umesimamishwa | Enteekateeka eno eyimiriziddwa | Ce plan est arrêté | تم إيقاف هذه الخطة
+Paying for {name} | Unalipia {name} | Osasulira {name} | Paiement de {name} | تدفع ثمن {name}
+Every payment goes into your Classic Wallet and is marked for this item. When it is all paid, you choose delivery and get it. | Kila malipo yanaingia kwenye Classic Wallet yako na yanawekwa kwa bidhaa hii. Ukimaliza kulipa, unachagua usafirishaji na kuipata. | Buli kusasula kugenda mu Classic Wallet yo era kuteekebwa ku kintu kino. Ng'omaze okusasula, olonda engeri y'okukuleetera n'okifuna. | Chaque paiement va dans votre Classic Wallet, réservé à cet article. Une fois tout payé, vous choisissez la livraison et le recevez. | تذهب كل دفعة إلى محفظة Classic وتُخصص لهذا المنتج. عند إكمال الدفع تختار التوصيل وتستلمه.
+Your items paid in parts | Bidhaa zako unazolipa kidogo kidogo | Ebintu byo by'osasula mpola mpola | Vos articles payés en plusieurs fois | منتجاتك المدفوعة على أجزاء
+Pay a quarter today and the rest week by week. Your money is kept safe in your Classic Wallet the whole time. | Lipa robo leo na kiasi kilichobaki wiki kwa wiki. Pesa yako inahifadhiwa salama kwenye Classic Wallet yako muda wote. | Sasula ekitundu kimu ku bina leero, ebisigadde wiiki ku wiiki. Ssente zo zikuumirwa bulungi mu Classic Wallet yo ekiseera kyonna. | Payez un quart aujourd'hui et le reste semaine après semaine. Votre argent reste en sécurité dans votre Classic Wallet. | ادفع الربع اليوم والباقي أسبوعًا بأسبوع. تبقى أموالك آمنة في محفظة Classic طوال الوقت.
+paid of {price} | umelipa kati ya {price} | osasudde ku {price} | payés sur {price} | مدفوعة من {price}
+Paid so far | Kilicholipwa hadi sasa | Ebisasuddwa okutuusa kati | Payé jusqu'ici | المدفوع حتى الآن
+Waiting for the first payment | Inasubiri malipo ya kwanza | Tulinda okusasula okusooka | En attente du premier paiement | في انتظار الدفعة الأولى
+Paying | Unalipa | Osasula | En cours | جارٍ الدفع
+All paid | Imelipwa yote | Kisasuddwa kyonna | Tout payé | مدفوع بالكامل
+Bought | Imenunuliwa | Kigule | Acheté | تم الشراء
+Stopped | Imesimamishwa | Kiyimiriziddwa | Arrêté | متوقفة
+{price} still to pay | Bado kulipa {price} | Okyasigazza okusasula {price} | Reste {price} à payer | يتبقى {price} للدفع
+Make the first payment | Fanya malipo ya kwanza | Sasula omulundi ogusooka | Faire le premier paiement | ادفع الدفعة الأولى
+Next payment | Malipo yanayofuata | Okusasula okuddako | Prochain paiement | الدفعة التالية
+to start | ili kuanza | okutandika | pour commencer | للبدء
+Due | Inadaiwa | Kiweza | À payer | مستحقة
+A payment is late. Pay when you can: nothing is lost, and the item is yours once it is all paid. | Malipo yamechelewa. Lipa unapoweza: hakuna kinachopotea, na bidhaa ni yako ukimaliza kulipa. | Okusasula kulwawo. Sasula bw'onoosobola: tewali kibula, era ekintu kikyo ng'omaze okusasula. | Un paiement est en retard. Payez quand vous pouvez : rien n'est perdu, et l'article est à vous une fois tout payé. | هناك دفعة متأخرة. ادفع عندما تستطيع: لا شيء يضيع، والمنتج لك عند إكمال الدفع.
+Pay {price} now | Lipa {price} sasa | Sasula {price} kati | Payer {price} maintenant | ادفع {price} الآن
+Pay all that is left: {price} | Lipa kilichobaki chote: {price} | Sasula byonna ebisigadde: {price} | Payer tout le reste : {price} | ادفع كل المتبقي: {price}
+Card or mobile money. You get a reminder the day before each part. | Kadi au pesa ya simu. Unapata ukumbusho siku moja kabla ya kila awamu. | Kaadi oba mobile money. Ofuna okujjukizibwa olunaku lumu nga buli kitundu tekinnatuuka. | Carte ou mobile money. Vous recevez un rappel la veille de chaque paiement. | بطاقة أو أموال الهاتف. يصلك تذكير قبل كل دفعة بيوم.
+Get your item | Pata bidhaa yako | Funa ekintu kyo | Recevez votre article | احصل على منتجك
+Choose where to deliver it. Checkout takes the money from your Classic Wallet. | Chagua mahali pa kuifikisha. Malipo yanachukuliwa kutoka Classic Wallet yako. | Londa w'okiweerezebwa. Okusasula kuggya ssente mu Classic Wallet yo. | Choisissez où le livrer. Le paiement est pris dans votre Classic Wallet. | اختر مكان التوصيل. يُخصم المبلغ من محفظة Classic.
+Choose delivery | Chagua usafirishaji | Londa okukuleetera | Choisir la livraison | اختر التوصيل
+It is out of stock right now. We will keep your plan ready; your money stays in your Classic Wallet. | Imeisha kwa sasa. Tutaweka mpango wako tayari; pesa yako inabaki kwenye Classic Wallet yako. | Kiweddeyo kati. Enteekateeka yo tujja kugikuuma nga yeetegefu; ssente zo zisigala mu Classic Wallet yo. | Il est en rupture de stock pour le moment. Votre plan reste prêt ; votre argent reste dans votre Classic Wallet. | نفد المخزون حاليًا. ستبقى خطتك جاهزة وتبقى أموالك في محفظة Classic.
+The price is now {price}. Add {amount} to your wallet to get it. | Bei sasa ni {price}. Ongeza {amount} kwenye wallet yako ili uipate. | Bbeeyi kati eri {price}. Yongera {amount} mu wallet yo okukifuna. | Le prix est maintenant de {price}. Ajoutez {amount} à votre portefeuille pour l'obtenir. | السعر الآن {price}. أضف {amount} إلى محفظتك للحصول عليه.
+Open my wallet | Fungua wallet yangu | Ggulawo wallet yange | Ouvrir mon portefeuille | افتح محفظتي
+Good news: the price went down. What is left over stays in your wallet. | Habari njema: bei imeshuka. Kinachobaki kinabaki kwenye wallet yako. | Amawulire amalungi: bbeeyi ekendedde. Ebisigaddewo bisigala mu wallet yo. | Bonne nouvelle : le prix a baissé. Le surplus reste dans votre portefeuille. | خبر سار: انخفض السعر. يبقى الفائض في محفظتك.
+Your order | Oda yako | Oda yo | Votre commande | طلبك
+What you paid, {price}, is in your Classic Wallet. You can spend it on anything. | Ulicholipa, {price}, kiko kwenye Classic Wallet yako. Unaweza kukitumia kwa chochote. | By'osasudde, {price}, biri mu Classic Wallet yo. Osobola okubikozesa ku kintu kyonna. | Ce que vous avez payé, {price}, est dans votre Classic Wallet. Vous pouvez le dépenser pour n'importe quoi. | ما دفعته، {price}، موجود في محفظة Classic ويمكنك إنفاقه على أي شيء.
+Start again | Anza upya | Tandika buggya | Recommencer | ابدأ من جديد
+Payment plan | Mpango wa malipo | Enteekateeka y'okusasula | Plan de paiement | خطة الدفع
+Today: first payment | Leo: malipo ya kwanza | Leero: okusasula okusooka | Aujourd'hui : premier paiement | اليوم: الدفعة الأولى
+Part {n} of {qty} | Awamu {n} kati ya {qty} | Ekitundu {n} ku {qty} | Paiement {n} sur {qty} | الدفعة {n} من {qty}
+Paid | Imelipwa | Kisasuddwa | Payé | مدفوعة
+Later | Baadaye | Oluvannyuma | Plus tard | لاحقًا
+Changed your mind? What you paid stays in your Classic Wallet. | Umebadili nia? Ulicholipa kinabaki kwenye Classic Wallet yako. | Okyusizza endowooza? By'osasudde bisigala mu Classic Wallet yo. | Vous avez changé d'avis ? Ce que vous avez payé reste dans votre Classic Wallet. | غيّرت رأيك؟ ما دفعته يبقى في محفظة Classic.
+Stop this plan | Simamisha mpango huu | Yimiriza enteekateeka eno | Arrêter ce plan | أوقف هذه الخطة
+Tap again to stop | Gusa tena kusimamisha | Nyiga nate okuyimiriza | Touchez encore pour arrêter | اضغط مرة أخرى للإيقاف
+No items yet. Look for “Pay in parts” on a product to start. | Hakuna bidhaa bado. Tafuta “Lipa kidogo kidogo” kwenye bidhaa ili kuanza. | Tewali bintu kati. Noonya “Sasula mpola mpola” ku kintu okutandika. | Aucun article pour l'instant. Cherchez « Payer en plusieurs fois » sur un produit pour commencer. | لا توجد منتجات بعد. ابحث عن «الدفع على أجزاء» في صفحة منتج للبدء.
+Paid {paid} of {price} | Umelipa {paid} kati ya {price} | Osasudde {paid} ku {price} | {paid} payés sur {price} | دفعت {paid} من {price}
+Payment received. Thank you. | Malipo yamepokelewa. Asante. | Ssente zituuse. Weebale. | Paiement reçu. Merci. | تم استلام الدفعة. شكرًا لك.
+That payment did not go through. Try again. | Malipo hayo hayakufanikiwa. Jaribu tena. | Okusasula okwo tekwayiseemu. Ddamu ogezeeko. | Ce paiement n'a pas abouti. Réessayez. | لم تنجح هذه الدفعة. حاول مرة أخرى.
+Your payment is being confirmed. Refresh this page in a minute. | Malipo yako yanathibitishwa. Onyesha upya ukurasa huu baada ya dakika moja. | Okusasula kwo kukakasibwa. Ddamu ogguleewo omuko guno oluvannyuma lw'eddakiika emu. | Votre paiement est en cours de confirmation. Actualisez cette page dans une minute. | يجري تأكيد دفعتك. حدّث هذه الصفحة بعد دقيقة.
+{name} is fully paid. Tap to choose delivery and get it. | {name} imelipwa yote. Gusa ili kuchagua usafirishaji na kuipata. | {name} kisasuddwa kyonna. Nyiga olonde okukuleetera okifune. | {name} est entièrement payé. Touchez pour choisir la livraison et le recevoir. | تم دفع ثمن {name} بالكامل. اضغط لاختيار التوصيل والحصول عليه.
+Part {n} of {qty} is due | Awamu {n} kati ya {qty} inadaiwa | Ekitundu {n} ku {qty} kituuse | Le paiement {n} sur {qty} est dû | حان موعد الدفعة {n} من {qty}
+Pay {price} for {name}. Your money is kept in your Classic Wallet. | Lipa {price} kwa {name}. Pesa yako inahifadhiwa kwenye Classic Wallet yako. | Sasula {price} ku {name}. Ssente zo zikuumirwa mu Classic Wallet yo. | Payez {price} pour {name}. Votre argent est gardé dans votre Classic Wallet. | ادفع {price} مقابل {name}. تُحفظ أموالك في محفظة Classic.
+This item cannot be paid in parts right now. | Bidhaa hii haiwezi kulipwa kidogo kidogo kwa sasa. | Ekintu kino tekisobola kusasulibwa mpola mpola kati. | Cet article ne peut pas être payé en plusieurs fois pour le moment. | لا يمكن دفع ثمن هذا المنتج على أجزاء حاليًا.
+You can pay for up to 3 items in parts at a time. Finish or cancel one first. | Unaweza kulipia hadi bidhaa 3 kidogo kidogo kwa wakati mmoja. Maliza au sitisha moja kwanza. | Osobola okusasulira ebintu 3 mpola mpola omulundi gumu. Maliriza oba sazaamu kimu okusooka. | Vous pouvez payer jusqu'à 3 articles en plusieurs fois à la fois. Terminez ou annulez-en un d'abord. | يمكنك دفع ثمن 3 منتجات على أجزاء في الوقت نفسه. أكمل واحدًا أو ألغِه أولًا.
+This item is too expensive to pay in parts here. | Bidhaa hii ni ghali mno kulipwa kidogo kidogo hapa. | Ekintu kino kya bbeeyi nnyo okusasulibwa mpola mpola wano. | Cet article est trop cher pour être payé en plusieurs fois ici. | هذا المنتج مرتفع الثمن جدًا للدفع على أجزاء هنا.
+This plan was not found. | Mpango huu haukupatikana. | Enteekateeka eno tezuuliddwa. | Ce plan est introuvable. | لم يتم العثور على هذه الخطة.
+This plan is fully paid. | Mpango huu umelipwa wote. | Enteekateeka eno esasuddwa yonna. | Ce plan est entièrement payé. | تم دفع هذه الخطة بالكامل.
+This plan is closed. | Mpango huu umefungwa. | Enteekateeka eno eggaddwa. | Ce plan est clos. | هذه الخطة مغلقة.
+Finish paying first. The item is yours once it is all paid. | Maliza kulipa kwanza. Bidhaa ni yako ukimaliza kulipa yote. | Maliriza okusasula okusooka. Ekintu kikyo ng'omaze okusasula byonna. | Terminez d'abord de payer. L'article est à vous une fois tout payé. | أكمل الدفع أولًا. المنتج لك عند إكمال الدفع.
+This item is out of stock right now. Your money is safe in your Classic Wallet. | Bidhaa hii imeisha kwa sasa. Pesa yako iko salama kwenye Classic Wallet yako. | Ekintu kino kiweddeyo kati. Ssente zo ziri bulungi mu Classic Wallet yo. | Cet article est en rupture de stock. Votre argent est en sécurité dans votre Classic Wallet. | هذا المنتج غير متوفر حاليًا. أموالك آمنة في محفظة Classic.
+The price went up. Add {price} to your wallet to get it. | Bei imepanda. Ongeza {price} kwenye wallet yako ili uipate. | Bbeeyi erinnye. Yongera {price} mu wallet yo okukifuna. | Le prix a augmenté. Ajoutez {price} à votre portefeuille pour l'obtenir. | ارتفع السعر. أضف {price} إلى محفظتك للحصول عليه.
+This plan is already closed. | Mpango huu tayari umefungwa. | Enteekateeka eno yaggalwa dda. | Ce plan est déjà clos. | هذه الخطة مغلقة بالفعل.
+This plan changed. Refresh and try again. | Mpango huu umebadilika. Onyesha upya na ujaribu tena. | Enteekateeka eno ekyuse. Ddamu ogguleewo ogezeeko nate. | Ce plan a changé. Actualisez et réessayez. | تغيّرت هذه الخطة. حدّث الصفحة وحاول مرة أخرى.
+Pay in parts is for shopper accounts. | Lipa kidogo kidogo ni kwa akaunti za wanunuzi. | Okusasula mpola mpola kwa akawunti z'abaguzi. | Le paiement en plusieurs fois est réservé aux comptes acheteurs. | الدفع على أجزاء مخصص لحسابات المشترين.

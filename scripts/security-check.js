@@ -16,6 +16,9 @@ const recoveredIncludes = new Map([
     'promoter-profile', 'search', 'seller-profile', 'wishlist'].map(name => [
     `views/${name}.ejs`, ["include('partials/flash-assets', { containsProductPreview: true })"],
   ]),
+  // These pages load their own script directly, so the shared assets skip it.
+  ['views/group-buy.ejs', ["include('partials/flash-assets', { pageScripts: ['group-buy'] })"]],
+  ['views/pay-in-parts.ejs', ["include('partials/flash-assets', { pageScripts: ['pay-in-parts'] })"]],
   ['views/approved-dashboard.ejs', [
     "include('partials/super-admin-main')",
     "include('partials/business-main')",

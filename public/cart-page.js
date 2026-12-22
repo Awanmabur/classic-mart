@@ -795,6 +795,14 @@
     if (!event.target.checked) { try { localStorage.removeItem(rememberKey); } catch { /* Storage is optional. */ } }
   });
 
+  // A paid-off pay-in-parts plan arrives with ?pay=wallet: the wallet is chosen for them.
+  let paidOffPlan = false;
+  try { paidOffPlan = new URLSearchParams(window.location?.search || '').get('pay') === 'wallet'; } catch { paidOffPlan = false; }
+  if (paidOffPlan) {
+    const wallet = document.querySelector('input[name="payment"][value="wallet"]');
+    if (wallet && !wallet.disabled) wallet.checked = true;
+  }
+
   try {
     updateChoiceStyles();
     renderCartItems();

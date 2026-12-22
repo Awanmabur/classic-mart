@@ -6,7 +6,7 @@ import { publicId } from '../core/ids.js';
 import { currentTraceFields } from '../core/trace.js';
 import { encryptSensitive } from '../core/sensitive.js';
 import {
-  CountrySetting, DeliveryException, DeliveryOffer, DeliveryProfile, EvidenceDocument, InventoryDiscrepancy, InventoryMovement, InventoryReservation, Order, Parcel, PaymentIntent, PlatformGrant, ReconciliationRun, ReturnRequest, SellerOrder, SellerShipment, Shipment, ShippingZone, StockItem, Store, User, Warehouse, WarehouseTask, WarehouseWave,
+  CountrySetting, DeliveryException, DeliveryOffer, DeliveryProfile, EvidenceDocument, InventoryDiscrepancy, InventoryMovement, InventoryReservation, Order, Parcel, PaymentIntent, PlatformGrant, ReconciliationRun, ReturnRequest, RiderLocation, SellerOrder, SellerShipment, Shipment, ShippingZone, StockItem, Store, User, Warehouse, WarehouseTask, WarehouseWave,
 } from '../models/index.js';
 import { ensureLedgerAccount, postLedgerTransaction, sellerSettlementBreakdown, orderFundingLedgerEntries } from './money.js';
 import { refreshOrderLifecycle, syncLegacyOrderStatus } from './order-state.js';
@@ -20,6 +20,8 @@ import { alertOrderProgress } from './web-push.js';
 
 // Shipment moves the shopper hears about on their phone and in their account.
 const SHIPMENT_ALERTS = Object.freeze(['picked_up', 'in_transit', 'delivered', 'failed', 'rescheduled']);
+// The buyer sees the rider's location only while the parcel is with the rider.
+const LIVE_LOCATION_STATUSES = Object.freeze(['picked_up', 'in_transit']);
 
 const allowedTransitions = Object.freeze({
   ready: ['offered'], offered: ['assigned', 'ready'], assigned: ['picked_up', 'failed'], picked_up: ['in_transit', 'failed'],
@@ -268,7 +270,7 @@ export async function transitionShipment({ shipment, nextStatus, actorUserId, pr
       current.proof={type:'otp',reference:'verified',recordedAt:new Date()};current.deliveryCodeEncrypted='';current.deliveryProofAttempts=0;current.proofLockedUntil=null;current.proofEvidenceDocumentIds=evidence.map(row=>row._id);
       await Parcel.updateMany({ shipmentId: current._id }, { $set: { status: 'returned' }, $push: { timeline: { type: 'returned', message: 'Parcel returned to seller/warehouse with receiving OTP and private handover evidence.', actorUserId } } },{session}); await SellerShipment.updateMany({rootShipmentId:current._id},{$set:{status:'returned'},$push:{timeline:{type:'carrier.returned',message:`Consolidated carrier shipment ${current.publicId} was returned with verified receiving proof.`,actorUserId}}},{session});
     }
-    current.timeline.push({ type: nextStatus, message: reason || `Shipment moved to ${nextStatus.replaceAll('_', ' ')}.`, actorUserId }); await current.save({session});if(current.kind==='outbound')await refreshOrderLifecycle(current.orderId,{session});if(current.kind==='outbound'&&SHIPMENT_ALERTS.includes(nextStatus))await alertOrderProgress(current.orderId,nextStatus,{session});if(request)await writeAudit(request,'delivery.shipment_'+nextStatus,{targetType:'shipment',targetPublicId:current.publicId,country:current.country,metadata:{status:nextStatus},session});result=current;
+    current.timeline.push({ type: nextStatus, message: reason || `Shipment moved to ${nextStatus.replaceAll('_', ' ')}.`, actorUserId }); await current.save({session});if(current.kind==='outbound')await refreshOrderLifecycle(current.orderId,{session});if(current.kind==='outbound'&&SHIPMENT_ALERTS.includes(nextStatus))await alertOrderProgress(current.orderId,nextStatus,{session});if(!LIVE_LOCATION_STATUSES.includes(nextStatus))await RiderLocation.deleteMany({shipmentId:current._id},{session});if(request)await writeAudit(request,'delivery.shipment_'+nextStatus,{targetType:'shipment',targetPublicId:current.publicId,country:current.country,metadata:{status:nextStatus},session});result=current;
   });if(rejection)throw rejection;return result;}finally{await session.endSession();}
 }
 

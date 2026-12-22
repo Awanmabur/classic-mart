@@ -53,6 +53,39 @@
       </div>
     <% } %>
   </section>
+  <% if (!couponPage && growth.groupDealOptions) { %>
+  <section class="panel role-form-section" id="sellerGroupDeals">
+    <div class="role-panel-head compact"><div><span class="eyebrow">Buy together</span><h2>Group Price</h2></div><span class="role-required"><%= growth.country %> · <%= growth.currency %></span></div>
+    <p class="form-intro">Shoppers start a group and share it with friends. When enough people join, each of them can buy one item at your group price for 48 hours. Nobody pays to join, and nothing happens if a group does not fill in time.</p>
+    <form class="role-create-form" method="post" action="/seller/promotions/group-deals">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="role-create-grid">
+        <label class="role-create-field wide">Product *<select name="productPublicId" required><option value="">Choose a product…</option><% for (const option of growth.groupDealOptions) { %><option value="<%= option.productPublicId %>"><%= option.title %> · now <%= formatMoney(option.priceMinor, growth.currency) %></option><% } %></select></label>
+        <label class="role-create-field">Group price (<%= amountUnit %>) *<input type="number" name="groupPriceMinor" min="1" max="2000000000" step="1" required inputmode="numeric"></label>
+        <label class="role-create-field">People needed *<select name="groupSize" required><% for (const size of [2, 3, 4, 5, 6, 8, 10]) { %><option value="<%= size %>" <%= size === 3 ? 'selected' : '' %>><%= size %> people</option><% } %></select></label>
+        <label class="role-create-field">Time to fill a group<select name="windowHours"><option value="24">24 hours</option><option value="48" selected>48 hours</option><option value="72">72 hours</option></select></label>
+      </div>
+      <p class="form-intro">The group price applies to the product's lowest-priced option and must stay at or above its minimum selling price. One group price per product.</p>
+      <div class="role-create-actions"><button class="primary-button" type="submit">Save Group Price</button></div>
+    </form>
+    <% if (!growth.groupDeals.length) { %><p class="form-intro">No group prices yet.</p><% } %>
+    <% for (const deal of growth.groupDeals) { %>
+      <div id="group-deal-<%= deal.publicId %>">
+        <h3><%= deal.title %> · <%= formatMoney(deal.groupPriceMinor, deal.currency) %> for <%= deal.groupSize %> people</h3>
+        <p class="form-intro"><%= growthLabel(deal.status) %> · <%= deal.groupsStarted %> groups started · <%= deal.groupsCompleted %> filled · <%= deal.windowHours %> hours to fill</p>
+        <% if (deal.status !== 'ended') { %>
+          <form class="role-create-form" method="post" action="/seller/promotions/group-deals/<%= encodeURIComponent(deal.publicId) %>/status">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= deal.version %>">
+            <div class="role-create-actions">
+              <% if (deal.status === 'paused') { %><button class="outline-button" type="submit" name="status" value="active">Resume Group Price</button><% } else { %><button class="outline-button" type="submit" name="status" value="paused">Pause Group Price</button><% } %>
+              <button class="outline-button" type="submit" name="status" value="ended">End Group Price</button>
+            </div>
+          </form>
+        <% } %>
+      </div>
+    <% } %>
+  </section>
+  <% } %>
 <% } else { %>
   <section class="panel role-form-section" id="sellerGrowthEditor">
     <div class="role-panel-head compact"><div><span class="eyebrow">Available plans</span><h2>Compare Plans</h2></div><span class="role-required"><%= growth.country %> · <%= growth.currency %></span></div>

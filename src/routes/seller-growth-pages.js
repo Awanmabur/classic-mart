@@ -5,6 +5,7 @@ import { renderSellerPage, sellerPageGates } from '../dashboard/seller-page-view
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
 import { setFlash } from '../middleware/view.js';
 import { createGrowthPromotion, requestSellerSubscription, sellerPromotionsPage, sellerSubscriptionPage, updateGrowthPromotionStatus } from '../services/seller-growth-pages.js';
+import { createGroupDeal, sellerGroupDeals, updateGroupDealStatus } from '../services/group-buy.js';
 
 const router = Router();
 const mutationLimit = rateLimit({ scope: 'seller-growth-pages:1', windowMs: 15 * 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
@@ -21,6 +22,8 @@ function safeDraft(body) {
 
 async function page(request, response, domain, extras = {}) {
   const flow = domain === 'subscription' ? await sellerSubscriptionPage(request) : await sellerPromotionsPage(request, domain === 'coupons');
+  // The Promotions page also manages group prices ("buy together").
+  if (domain === 'promotions' && request.store) Object.assign(flow, await sellerGroupDeals(request.store));
   return renderSellerPage(request, response, `seller-${domain}`, { ...flow, ...extras });
 }
 
@@ -42,6 +45,8 @@ function action(domain, work, message) {
   });
 }
 
+router.post('/seller/promotions/group-deals', ...sellerPageGates('growth'), mutationLimit, action('promotions', request => createGroupDeal(request, request.body || {}), 'Group price saved. Shoppers can now buy this product together.'));
+router.post('/seller/promotions/group-deals/:id/status', ...sellerPageGates('growth'), mutationLimit, action('promotions', request => updateGroupDealStatus(request, request.params.id, request.body || {}), 'Group price updated.'));
 for (const domain of ['promotions', 'coupons']) {
   const coupon = domain === 'coupons';
   router.get(`/seller/${domain}`, ...sellerPageGates('growth'), asyncHandler((request, response) => page(request, response, domain)));

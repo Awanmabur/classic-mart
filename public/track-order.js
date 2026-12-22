@@ -94,6 +94,73 @@
     const finished = ['delivered', 'cancelled', 'refunded'].includes(String(order.status)) || ['delivered', 'cancelled'].includes(String(order.fulfillmentState || ''));
     return finished ? '' : `<div data-phone-alerts data-order-id="${escapeHtml(order.id)}" hidden></div>`;
   }
+  // ---------- Live delivery: the rider, where they are, and the photo at the door ----------
+  let liveTimer = null, liveOrder = '';
+  const ICONS = {
+    rider: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="3"/><circle cx="18.5" cy="17.5" r="3"/><path d="M15 6h2l3 7.5M5.5 17.5 9 10h6l3.5 7.5M12 10 10 6H7"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>',
+  };
+  const TRANSPORT = { bicycle: 'Bicycle', motorcycle: 'Motorcycle', car: 'Car', van: 'Van', truck: 'Truck' };
+  function liveMap(location, destination) {
+    // A simple picture, not a street map: your pin in the middle and the rider
+    // in their real direction, closer as they get nearer.
+    const home = { x: 160, y: 95 };
+    let rider = { x: 60, y: 95 }, line = '';
+    if (destination) {
+      const rad = value => value * Math.PI / 180;
+      const dx = rad(location.lng - destination.lng) * Math.cos(rad(destination.lat)), dy = rad(location.lat - destination.lat);
+      const km = Math.sqrt(dx * dx + dy * dy) * 6371;
+      const reach = Math.min(80, 18 + 22 * Math.log2(1 + km));
+      const angle = Math.atan2(dx, dy);
+      rider = { x: home.x + Math.sin(angle) * reach, y: home.y - Math.cos(angle) * reach * 0.9 };
+      line = `<path d="M${rider.x.toFixed(1)} ${rider.y.toFixed(1)} L${home.x} ${home.y}" stroke="#16834d" stroke-width="3" stroke-dasharray="6 6" stroke-linecap="round" fill="none"/>`;
+    }
+    const pin = destination ? `<g transform="translate(${home.x - 12} ${home.y - 30})"><path d="M12 0a10 10 0 0 0-10 10c0 7.5 10 20 10 20s10-12.5 10-20A10 10 0 0 0 12 0z" fill="#ff6500"/><circle cx="12" cy="10" r="4" fill="#fff"/></g>` : '';
+    return `<svg class="cm-delivery-map" viewBox="0 0 320 190" role="img" aria-label="Where your rider is now"><defs><pattern id="cmGrid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#d3e4d9" stroke-width="1"/></pattern></defs><rect width="320" height="190" fill="url(#cmGrid)"/>${line}${pin}<circle class="cm-delivery-pulse" cx="${rider.x.toFixed(1)}" cy="${rider.y.toFixed(1)}" r="16" fill="#16834d"/><circle cx="${rider.x.toFixed(1)}" cy="${rider.y.toFixed(1)}" r="9" fill="#16834d" stroke="#fff" stroke-width="3"/></svg>`;
+  }
+  function ago(at) {
+    const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60_000);
+    return minutes < 1 ? 'Updated just now' : minutes === 1 ? 'Updated 1 min ago' : `Updated ${minutes} min ago`;
+  }
+  function liveCard(delivery) {
+    if (delivery.rider && ['picked_up', 'in_transit'].includes(delivery.status)) {
+      const rider = delivery.rider;
+      const vehicle = [TRANSPORT[rider.transport] || '', rider.vehicle].filter(Boolean).map(part => `<span>${escapeHtml(part)}</span>`).join(' · ');
+      const call = /^\+?[0-9 ()-]{6,20}$/.test(rider.phone || '') ? `<a class="cm-delivery-call" href="tel:${escapeHtml(rider.phone.replace(/[^0-9+]/g, ''))}">${ICONS.phone}<span>Call ${escapeHtml(rider.name)}</span></a>` : '';
+      const where = delivery.location
+        ? `${liveMap(delivery.location, delivery.destination)}${delivery.etaMinutes ? `<div class="cm-delivery-eta"><strong>About ${escapeHtml(delivery.etaMinutes)} min away</strong><span>${escapeHtml(delivery.distanceKm)} km from your pin</span></div>` : ''}<div class="cm-delivery-meta"><span>${ago(delivery.location.at)}</span><a href="https://www.google.com/maps?q=${encodeURIComponent(`${delivery.location.lat},${delivery.location.lng}`)}" target="_blank" rel="noopener noreferrer">Open in Maps</a></div>`
+        : '<p>Live location appears here when the rider shares it.</p>';
+      return `<h3>Your rider is on the way</h3><div class="cm-delivery-rider"><span class="cm-delivery-rider-icon">${ICONS.rider}</span><div><strong>${escapeHtml(rider.name)}</strong>${vehicle ? `<p>${vehicle}</p>` : ''}</div>${call}</div>${where}`;
+    }
+    if (delivery.status === 'delivered' && delivery.photo) {
+      return `<h3>Delivered</h3><img class="cm-delivery-photo" src="${escapeHtml(delivery.photo.href)}" alt="Photo taken at delivery" loading="lazy"><p>Photo taken at delivery</p>`;
+    }
+    return '';
+  }
+  async function refreshLive(orderId) {
+    clearTimeout(liveTimer);
+    const slot = result?.querySelector('[data-delivery-live]');
+    if (!slot || orderId !== liveOrder) return;
+    let next = null;
+    try {
+      const response = await fetch(`/api/v1/orders/${encodeURIComponent(orderId)}/delivery-live`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const payload = await response.json().catch(() => ({}));
+      if (response.ok && orderId === liveOrder) {
+        const html = liveCard(payload.delivery || {});
+        slot.hidden = !html;
+        if (html) slot.innerHTML = html;
+        next = payload.delivery?.refreshSeconds || null;
+      }
+    } catch { next = 60; }
+    // Keeps going only while the rider is on the way; pauses in a hidden tab.
+    if (next && orderId === liveOrder) liveTimer = setTimeout(() => (document.hidden ? null : refreshLive(orderId)), next * 1000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && liveOrder) refreshLive(liveOrder); });
+  function deliveryLive(order) {
+    if (!order.shipment || ['cancelled', 'refunded'].includes(String(order.status))) return '';
+    return `<section class="cm-delivery-live" data-delivery-live aria-live="polite" hidden></section>`;
+  }
+
   async function load(orderId, { requestChallengeOnUnauthorized = true } = {}) {
     if (!orderId) return;
     currentOrderId = orderId;
@@ -111,8 +178,10 @@
       }
       const order = payload.order;
       const stateLabel = order.displayStatus || String(order.status).replaceAll('_', ' ');
-      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${phoneAlerts(order)}${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${whatsappActions(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
+      if (result) result.innerHTML = `<span class="tracking-icon"><img alt="" src="/assets/icons/box.svg"/></span><div><h2>${escapeHtml(order.id)}</h2><p><strong>${escapeHtml(stateLabel)}</strong> · ${escapeHtml(order.items.length)} item(s) · ${escapeHtml(money(order.totals.totalMinor, order.totals.currency))}</p><p><small>${lifecycleSummary(order)}</small></p>${deliveryLive(order)}${phoneAlerts(order)}${paymentAction(order)}${cancellationAction(order)}${stepUpAction(order)}${financialDocuments(order)}${whatsappActions(order)}${order.isGuest ? `<a class="text-button" href="/signup?next=${encodeURIComponent(`/track-order?order=${order.id}`)}">Create account & keep this order</a>` : ''}${order.shipment ? `<p><strong>Root delivery:</strong> ${escapeHtml(String(order.shipment.status).replaceAll('_',' '))}${order.shipment.deliveryCode ? ` · Delivery OTP: <b>${escapeHtml(order.shipment.deliveryCode)}</b>` : ''}</p>` : ''}${sellerShipmentProgress(order)}${itemProgress(order)}<div class="tracking-timeline"><h3>Order timeline</h3>${(order.timeline || []).map(event => `<p><b>${escapeHtml(event.message)}</b><small>${escapeHtml(new Date(event.at).toLocaleString())}</small></p>`).join('')}</div></div>`;
       window.ClassicMartPhoneAlerts?.mountAll?.(result);
+      liveOrder = order.id;
+      refreshLive(order.id);
       if (status) status.textContent = order.canMutate ? 'Order found. Sensitive actions are verified.' : 'Order found. Tracking access is read-only.';
     } catch (error) {
       if (status) status.textContent = error.message;
