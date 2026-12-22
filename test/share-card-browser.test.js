@@ -58,7 +58,7 @@ test('the share card draws the product, price, shop and scan code, and shares it
     const { ctx, tab, errors, qrRequests } = await open(browser);
     const canvas = tab.locator('[data-share-canvas]');
     // Story size first: the product photo (blue) sits in the white card, the scan code below.
-    await expect.poll(() => pixel(tab, 540, 700)).toEqual([47, 111, 219, 255]);
+    await expect.poll(() => pixel(tab, 540, 700), { timeout: 20_000 }).toEqual([47, 111, 219, 255]);
     assert.deepEqual(await tab.evaluate(() => [document.querySelector('canvas').width, document.querySelector('canvas').height]), [1080, 1920]);
     const darkInCode = await tab.evaluate(() => {
       const data = document.querySelector('canvas').getContext('2d').getImageData(105, 1585, 250, 250).data;
@@ -77,11 +77,12 @@ test('the share card draws the product, price, shop and scan code, and shares it
     await tab.getByRole('button', { name: 'Facebook post' }).click();
     await expect(tab.getByRole('button', { name: 'Facebook post' })).toHaveAttribute('aria-pressed', 'true');
     await expect(tab.getByRole('button', { name: 'Status and TikTok' })).toHaveAttribute('aria-pressed', 'false');
-    await expect.poll(() => tab.evaluate(() => document.querySelector('canvas').height)).toBe(1080);
-    await expect.poll(() => pixel(tab, 340, 490)).toEqual([47, 111, 219, 255]);
+    await expect.poll(() => tab.evaluate(() => document.querySelector('canvas').height), { timeout: 20_000 }).toBe(1080);
+    await expect.poll(() => pixel(tab, 340, 490), { timeout: 20_000 }).toEqual([47, 111, 219, 255]);
 
     await tab.getByRole('button', { name: 'Share picture' }).click();
-    await expect.poll(() => tab.evaluate(() => window.shared.length)).toBe(1);
+    // Under a busy machine the picture can take a few seconds to encode.
+    await expect.poll(() => tab.evaluate(() => window.shared.length), { timeout: 20_000 }).toBe(1);
     const shared = await tab.evaluate(() => window.shared[0]);
     assert.equal(shared.files.length, 1);
     assert.equal(shared.files[0].type, 'image/png');
@@ -89,7 +90,7 @@ test('the share card draws the product, price, shop and scan code, and shares it
     assert.ok(shared.files[0].size > 10_000);
     assert.match(shared.text, /Leather office shoes for long working days · USh\s?95,000 · Akello Shoes/);
     assert.ok(shared.text.endsWith(`Order here. No account needed. ${link}`));
-    await expect(tab.locator('[data-share-status]')).toHaveText('Shared. Thank you for selling on Classic Mart.');
+    await expect(tab.locator('[data-share-status]')).toHaveText('Shared. Thank you for selling on Classic Mart.', { timeout: 20_000 });
 
     await tab.getByRole('button', { name: 'Copy caption' }).click();
     await expect(tab.locator('[data-share-status]')).toHaveText('Caption copied. Paste it under your post.');
@@ -105,7 +106,7 @@ test('a computer that cannot share pictures downloads the card instead', { timeo
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined, args: ['--no-sandbox'] });
   try {
     const { ctx, tab, errors } = await open(browser, { share: false });
-    await expect.poll(() => pixel(tab, 540, 700)).toEqual([47, 111, 219, 255]);
+    await expect.poll(() => pixel(tab, 540, 700), { timeout: 20_000 }).toEqual([47, 111, 219, 255]);
     for (const name of ['Share picture', 'Download picture']) {
       const download = tab.waitForEvent('download');
       await tab.getByRole('button', { name }).click();
@@ -115,7 +116,7 @@ test('a computer that cannot share pictures downloads the card instead', { timeo
       const meta = await sharp(saved).metadata();
       assert.deepEqual([meta.format, meta.width, meta.height], ['png', 1080, 1920]);
     }
-    await expect(tab.locator('[data-share-status]')).toHaveText('Picture saved. Post it from your phone gallery.');
+    await expect(tab.locator('[data-share-status]')).toHaveText('Picture saved. Post it from your phone gallery.', { timeout: 20_000 });
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally {

@@ -200,14 +200,26 @@
     }
   }
 
+  const picture = () => new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('empty'))), 'image/png'));
+  // The picture file is made as soon as the card is drawn, so pressing
+  // "Share picture" opens the share sheet straight away (phones only allow
+  // sharing for a moment after the tap).
+  let ready = null;
+  let drawnLanguage = '';
+
   async function render() {
     images ||= await Promise.all([load(data.image), load(data.qr)]).then(([product, qr]) => ({ product, qr }));
     if (document.fonts?.ready) await document.fonts.ready.catch(() => {});
-    draw();
+    redraw();
     if (!images.qr) show(say('The scan code could not be loaded. Refresh to try again.'));
   }
 
-  const picture = () => new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('empty'))), 'image/png'));
+  function redraw() {
+    draw();
+    drawnLanguage = window.ClassicMartLanguage?.current || 'en';
+    ready = picture();
+    ready.catch(() => {});
+  }
   const fileName = () => `${String(data.title || 'product').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'product'}-${size}.png`;
   const caption = () => `${data.title} · ${money(data.price)} · ${data.shop}\n${say('Order here. No account needed.')} ${data.link}`;
 
@@ -240,8 +252,8 @@
     const sending = event.target.closest('[data-share-send]');
     if (!sending && !event.target.closest('[data-share-download]')) return;
     try {
-      await render();
-      const blob = await picture();
+      if (!ready || drawnLanguage !== (window.ClassicMartLanguage?.current || 'en')) await render();
+      const blob = await ready;
       const file = new File([blob], fileName(), { type: 'image/png' });
       if (sending && navigator.canShare?.({ files: [file] })) {
         try {
@@ -259,7 +271,7 @@
     }
   });
 
-  window.addEventListener('classicmart:languagechange', () => { if (images) draw(); });
+  window.addEventListener('classicmart:languagechange', () => { if (images) redraw(); });
   render();
   // The page language may still be loading: draw again once it has arrived.
   let tries = 0;
@@ -268,7 +280,7 @@
     const language = window.ClassicMartLanguage?.current || 'en';
     if (language === 'en' || say('Scan to order') !== 'Scan to order' || tries > 12) {
       clearInterval(settle);
-      if (images && language !== 'en') draw();
+      if (images && language !== 'en') redraw();
     }
   }, 300);
 })();
