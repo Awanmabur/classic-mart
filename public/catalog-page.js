@@ -261,7 +261,9 @@
         .join(' ')
         .toLowerCase();
       return (
-        (!filters.query || haystack.includes(filters.query)) &&
+        // In search mode the server has already matched the words, including
+        // translated words, fixed spelling and price ranges ("shoes under 50k").
+        (state.mode === 'search' || !filters.query || haystack.includes(filters.query)) &&
         (filters.category === 'all' ||
           product.category === filters.category) &&
         (!filters.brand ||
@@ -352,6 +354,53 @@
       ),
     ];
     nav.innerHTML = `<button data-page="${Math.max(1, state.page - 1)}" ${state.page === 1 ? 'disabled' : ''}><img src="/assets/icons/chevron-left.svg" alt=""> Previous</button>${pages.map((page, index) => `${index && page - pages[index - 1] > 1 ? '<span>…</span>' : ''}<button class="${page === state.page ? 'active' : ''}" data-page="${page}">${page}</button>`).join('')}<button data-page="${Math.min(totalPages, state.page + 1)}" ${state.page === totalPages ? 'disabled' : ''}>Next <img src="/assets/icons/chevron-right.svg" alt=""></button>`;
+  }
+
+  // How the search was read: translated words, a fixed spelling, a price
+  // range said the local way, or "cheap". Each sentence is its own element so
+  // the page language can translate it.
+  function renderUnderstood(understood) {
+    const box = qs('#catalogUnderstood');
+    if (!box) return;
+    const lines = [];
+    const actions = [];
+    if (understood) {
+      const quoted = (text) => `“${text}”`;
+      if (understood.corrected && understood.query) {
+        lines.push(`Showing results for ${quoted(understood.query)}`);
+        if (understood.original) actions.push(['exact', `Search for ${quoted(understood.original)} instead`]);
+      }
+      for (const word of understood.translated || []) lines.push(`${quoted(word.from)} means ${word.to}`);
+      const low = understood.minPrice;
+      const high = understood.maxPrice;
+      if (understood.relaxedPrice) lines.push('No exact price match. Lowest prices first.');
+      else if (low !== null && high !== null) lines.push(`Prices between ${money(low)} and ${money(high)}`);
+      else if (high !== null) lines.push(`Prices up to ${money(high)}`);
+      else if (low !== null) lines.push(`Prices from ${money(low)}`);
+      if ((low !== null || high !== null) && !understood.relaxedPrice) actions.push(['all-prices', 'Show all prices']);
+      if (understood.cheap) {
+        lines.push('Lowest prices first');
+        const sort = qs('#catalogSort');
+        if (sort && sort.value === 'featured') sort.value = 'price-low';
+      }
+    }
+    box.dataset.query = understood?.withoutPrice || '';
+    box.dataset.original = understood?.original || '';
+    box.innerHTML = `${lines.map((line) => `<span>${escapeHtml(line)}</span>`).join('')}${actions
+      .map(([name, label]) => `<button data-understood-action="${name}" type="button">${escapeHtml(label)}</button>`).join('')}`;
+    box.hidden = lines.length === 0;
+  }
+
+  function searchAgain(query, exact = false) {
+    const value = String(query || '').trim();
+    if (!value) return;
+    qs('#catalogQuery').value = value;
+    qs('#searchInput').value = value;
+    state.params.set('q', value);
+    if (exact) state.params.set('exact', '1');
+    else state.params.delete('exact');
+    history.replaceState({}, '', `${location.pathname}?${state.params}`);
+    hydrateCatalog();
   }
 
   function renderActiveFilters(filters) {
@@ -468,6 +517,7 @@
     if (categoryRadio) categoryRadio.checked = true;
     if (query) state.params.set('q', query);
     else state.params.delete('q');
+    state.params.delete('exact');
     if (category !== 'all') state.params.set('category', category);
     else state.params.delete('category');
     history.replaceState(
@@ -490,6 +540,12 @@
 
   function bindEvents() {
     let timer;
+    qs('#catalogUnderstood')?.addEventListener('click', (event) => {
+      const action = event.target.closest('[data-understood-action]')?.dataset.understoodAction;
+      const box = qs('#catalogUnderstood');
+      if (action === 'exact') searchAgain(box.dataset.original, true);
+      if (action === 'all-prices') searchAgain(box.dataset.query);
+    });
     qs('#searchForm')?.addEventListener('submit', (event) => {
       event.preventDefault();
       filterFromHeader(true);
@@ -507,6 +563,7 @@
           qs('#searchInput').value = query;
           if (query) state.params.set('q', query);
           else state.params.delete('q');
+          state.params.delete('exact');
           history.replaceState(
             {},
             '',
@@ -661,7 +718,7 @@
   async function hydrateCatalog() {
     try {
       const searchParameters = new URLSearchParams();
-      for (const name of ['q', 'category', 'brand', 'seller']) {
+      for (const name of ['q', 'category', 'brand', 'seller', 'exact']) {
         const value = state.params.get(name);
         if (value) searchParameters.set(name, value);
       }
@@ -690,6 +747,7 @@
       populateHeaderCategories();
       renderCategoryDirectory();
       renderFilterCategories();
+      renderUnderstood(visualProducts === null ? payload.understood : null);
       applyFilters();
       if (visualProducts !== null) {
         const title = qs('#catalogTitle');

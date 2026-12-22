@@ -1199,3 +1199,12 @@ This browser cannot share a location. Type a landmark instead. | Kivinjari hiki 
 Your location could not be found. Type a landmark instead. | Mahali ulipo hapakupatikana. Andika alama ya karibu badala yake. | Ekifo kyo tekizuuliddwa. Wandiika akabonero mu kifo ky'ekyo. | Votre position est introuvable. Indiquez plutôt un repère. | تعذر العثور على موقعك. اكتب معلمًا بدلًا من ذلك.
 {name} has not chosen a delivery time yet | {name} bado hajachagua muda wa kufikishiwa | {name} tannalonda ssaawa ya kutuusa | {name} n'a pas encore choisi de moment de livraison | لم يختر {name} موعد التوصيل بعد
 Send them the gift link again so the seller knows where and when to deliver. | Mtumie tena kiungo cha zawadi ili muuzaji ajue wapi na lini afikishe. | Muweereze nate linki y'ekirabo omutunzi amanye wa n'ddi w'okutuusa. | Renvoyez-lui le lien du cadeau pour que le vendeur sache où et quand livrer. | أرسل له رابط الهدية مجددًا ليعرف البائع مكان وموعد التوصيل.
+Showing results for “{name}” | Inaonyesha matokeo ya “{name}” | Ebizuuliddwa ku “{name}” | Résultats pour « {name} » | عرض نتائج “{name}”
+Search for “{name}” instead | Tafuta “{name}” badala yake | Noonya “{name}” mu kifo ky'ekyo | Rechercher plutôt « {name} » | ابحث عن “{name}” بدلاً من ذلك
+“{name}” means {item} | “{name}” ni {item} | “{name}” kitegeeza {item} | « {name} » veut dire {item} | “{name}” تعني {item}
+Prices up to {price} | Bei hadi {price} | Ebbeeyi okutuuka ku {price} | Prix jusqu'à {price} | الأسعار حتى {price}
+Prices from {price} | Bei kuanzia {price} | Ebbeeyi okuva ku {price} | Prix à partir de {price} | الأسعار من {price}
+Prices between {low} and {high} | Bei kati ya {low} na {high} | Ebbeeyi wakati wa {low} ne {high} | Prix entre {low} et {high} | الأسعار بين {low} و{high}
+Show all prices | Onyesha bei zote | Laga ebbeeyi zonna | Voir tous les prix | عرض كل الأسعار
+No exact price match. Lowest prices first. | Hakuna bei inayolingana. Bei za chini kwanza. | Tewali bbeeyi ekwatagana. Ez'wansi zisooka. | Aucun prix exact. Les moins chers d'abord. | لا يوجد سعر مطابق. الأقل سعراً أولاً.
+Lowest prices first | Bei za chini kwanza | Ebbeeyi entono zisooka | Les moins chers d'abord | الأقل سعراً أولاً

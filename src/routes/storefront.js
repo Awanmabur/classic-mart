@@ -84,6 +84,8 @@ const searchSchema = z.object({
   category: z.string().trim().regex(/^[a-z0-9-]{0,100}$/).optional().default(''),
   brand: z.string().trim().regex(/^[a-z0-9-]{0,100}$/).optional().default(''),
   seller: z.string().trim().regex(/^[a-z0-9-]{0,100}$/).optional().default(''),
+  // "Search for exactly what I typed", without spelling fixes.
+  exact: z.enum(['1']).optional(),
 });
 
 const alertSchema = z.object({ type: z.enum(['price_drop','restock']), targetPriceMinor: z.coerce.number().int().min(0).optional() });
@@ -264,12 +266,14 @@ router.get('/api/v1/storefront/search', async (request, response, next) => {
         category: input.category,
         brand: input.brand,
         seller: input.seller,
+        exact: input.exact === '1',
         limit: 80,
       }).then((catalogue) => withSponsored(catalogue, request.country.code)) : searchStorefront(request.country, {
         query: input.q,
         category: input.category,
         brand: input.brand,
         seller: input.seller,
+        exact: input.exact === '1',
       }).then((catalogue) => withSponsored(catalogue, request.country.code)),
       statePayload(request.user?._id, request.country),
     ]);

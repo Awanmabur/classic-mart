@@ -4,6 +4,9 @@ import { AppError } from '../core/errors.js';
 import { searchStorefront } from './storefront.js';
 import { generateJson, configuredModel, providerConfigured, detectPromptInjection } from './ai-provider.js';
 import { assertAiQuota, recordAiUsage } from './ai.js';
+import { normalizeText, parseBudget, translateQuery } from './query-words.js';
+
+export { normalizeText, parseBudget, translateQuery };
 
 // Classic Assistant: the voice concierge that greets visitors and does what
 // they ask. Common commands are understood here without a model, in several
@@ -379,22 +382,6 @@ const LANGUAGE_WORDS = [
 const SEARCH_LEAD = /^(please |can you |could you |kindly |tafadhali |s'il te pla[iî]t |من فضلك )?(find( me)?|search( for)?|look(ing)? for|show me|i (want|need|am looking for)|i'?m looking for|get me|do you have|nataka|natafuta|tafuta|nitafutie|nionyeshe|je (veux|cherche)|cherche|trouve(-moi)?|montre[- ]moi|avez-vous|ابحث عن|أريد|أبحث عن|هل لديكم|njagala|noonya|ndashaka|shakisha|mfite)\s+/;
 const FILLER = /\b(a|an|the|some|any|please|for me|kwa ajili yangu|tafadhali|s'il (te|vous) pla[iî]t|un|une|des|du|de la|le|la|les|من فضلك)\b/g;
 
-export function normalizeText(text) {
-  return String(text || '').normalize('NFKC').toLowerCase().replace(/[’‘`]/g, "'").replace(/[“”«»"]/g, '')
-    .replace(/[!?¿¡,;:]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
-}
-
-// Prices are said in many ways: "under 500k", "chini ya elfu 50", "moins de 20 000".
-export function parseBudget(text) {
-  const match = text.match(/\b(?:under|below|less than|max(?:imum)?|up to|not more than|within|chini ya|isiyozidi|moins de|max|maximum|jusqu'à|أقل من|حتى|wansi wa|munsi ya)\s*(?:ugx|kes|tzs|rwf|usd|shs?\.?|shillings?)?\s*(elfu\s+)?([\d][\d,. ]*)\s*(k|m|thousand|million|elfu|milioni|mille|millions?|ألف|مليون)?\b/i);
-  if (!match) return { maxPrice: null, rest: text };
-  let amount = Number(match[2].replace(/[ ,]/g, '').replace(/\.(?=\d{3}\b)/g, ''));
-  const unit = (match[3] || (match[1] ? 'elfu' : '')).toLowerCase();
-  if (['k', 'thousand', 'elfu', 'mille', 'ألف'].includes(unit)) amount *= 1000;
-  if (['m', 'million', 'millions', 'milioni', 'مليون'].includes(unit)) amount *= 1_000_000;
-  return { maxPrice: Number.isFinite(amount) && amount > 0 ? amount : null, rest: text.replace(match[0], ' ').replace(/\s+/g, ' ').trim() };
-}
-
 export function parseOrdinal(text) {
   const number = text.match(/\b(?:number|no\.?|namba|num[eé]ro|رقم)\s*(\d{1,2})\b/);
   if (number) return Number(number[1]);
@@ -416,39 +403,6 @@ function parseQuantity(text) {
 }
 
 const GENERIC = /\b(show|me|ones?|them|it|these|those|options?|items?|products?|stuff|things?)\b/g;
-// Everyday product words in local languages, so common searches work even
-// without an AI provider. The model handles everything else.
-const GLOSSARY = new Map(Object.entries({
-  simu: 'phone', essimu: 'phone', telefoni: 'phone', téléphone: 'phone', telephone: 'phone', هاتف: 'phone', جوال: 'phone',
-  viatu: 'shoes', engatto: 'shoes', inkweto: 'shoes', chaussures: 'shoes', حذاء: 'shoes', أحذية: 'shoes',
-  nguo: 'clothes', engoye: 'clothes', imyenda: 'clothes', vêtements: 'clothes', ملابس: 'clothes',
-  gauni: 'dress', ekiteeteeyi: 'dress', robe: 'dress', فستان: 'dress',
-  shati: 'shirt', essaati: 'shirt', ishati: 'shirt', chemise: 'shirt', قميص: 'shirt',
-  begi: 'bag', mkoba: 'bag', ensawo: 'bag', sac: 'bag', حقيبة: 'bag',
-  saa: 'watch', essaawa: 'watch', isaha: 'watch', montre: 'watch', ساعة: 'watch',
-  kompyuta: 'laptop', kompyuta_mpakato: 'laptop', ordinateur: 'laptop', حاسوب: 'laptop',
-  televisheni: 'tv', tivi: 'tv', ttivi: 'tv', télévision: 'tv', تلفزيون: 'tv',
-  mchele: 'rice', omuceere: 'rice', umuceri: 'rice', riz: 'rice', أرز: 'rice',
-  sukari: 'sugar', sukaali: 'sugar', isukari: 'sugar', sucre: 'sugar', سكر: 'sugar',
-  chakula: 'food', emmere: 'food', ibiryo: 'food', nourriture: 'food', طعام: 'food',
-  vitabu: 'books', kitabu: 'book', ekitabo: 'book', igitabo: 'book', livre: 'book', كتاب: 'book',
-  manukato: 'perfume', parfum: 'perfume', عطر: 'perfume',
-  vipodozi: 'beauty', beauté: 'beauty', تجميل: 'beauty',
-  samani: 'furniture', meubles: 'furniture', أثاث: 'furniture',
-  jiko: 'cooker', cuisinière: 'cooker', فرن: 'oven',
-  friji: 'fridge', réfrigérateur: 'fridge', ثلاجة: 'fridge',
-  vifaa: 'accessories', accessoires: 'accessories', إكسسوارات: 'accessories',
-  nyeusi: 'black', eddugavu: 'black', noir: 'black', noire: 'black', أسود: 'black',
-  nyeupe: 'white', enjeru: 'white', blanc: 'white', blanche: 'white', أبيض: 'white',
-  nyekundu: 'red', emmyufu: 'red', rouge: 'red', أحمر: 'red',
-  bluu: 'blue', bleu: 'blue', أزرق: 'blue',
-  watoto: 'kids', abaana: 'kids', enfants: 'kids', أطفال: 'kids',
-  wanawake: 'women', abakazi: 'women', femmes: 'women', نساء: 'women',
-  wanaume: 'men', abasajja: 'men', hommes: 'men', رجال: 'men',
-}));
-export function translateQuery(query) {
-  return String(query || '').split(/\s+/).map(word => GLOSSARY.get(word) || word).join(' ').trim();
-}
 
 function cleanQuery(text) {
   return text.replace(SEARCH_LEAD, '').replace(FILLER, ' ').replace(GENERIC, ' ').replace(/[^\p{L}\p{N}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);

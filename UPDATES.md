@@ -610,3 +610,12 @@ Storefront media fitting, expanded category taxonomy with original-ten More/Less
 - The giver is told when the receiver answers (in the app and on a phone that follows the order), and is reminded once after a day if they have not. Gifts sent are included in the privacy export; after account deletion the gift keeps its delivery details for the order record but loses the giver's name and message.
 - All new screens and messages are translated into Kiswahili, Luganda, French and Arabic.
 
+
+### Phase 5, idea 3: search that understands people
+- Prices typed the way people say them become a price range in the shopper's own currency: "shoes under 50k", "phones 50,000/= to 80,000/=", "between 20k and 50k", "over 1m", "chini ya elfu 50", "laki 2", "wansi wa emitwalo 5", "moins de 20 000" and "أقل من 5000". The range is checked against the price shown on the card.
+- "Cheap", "bei nafuu", "pas cher" and "رخيص" put the lowest prices first. If nothing is in the range, the same search is shown with the lowest prices first and the page says so, instead of an empty page.
+- About 230 everyday words in Kiswahili, Luganda, Kinyarwanda, French and Arabic (twice as many as before) now map to the English words sellers use (soap, salt, milk, bed, mattress, charger, trousers, glasses and more), including a few phrases such as "fer à repasser". A local word with one letter wrong ("viatuu") is still understood.
+- Spelling mistakes are fixed against words that really appear in product names, tags, categories and brands ("samsnug" finds Samsung, "sneekers" finds sneakers, "smart phone" finds smartphone). Short words and model numbers are never changed.
+- Above the results a small line says how the search was read ("“viatu” means shoes", "Prices up to USh 50,000", "Showing results for “samsung”") with "Search for … instead" and "Show all prices" buttons. Every sentence is translated.
+- Fixed: on the search page, results found by meaning or by a corrected word were being hidden again because the page re-checked the typed words. The search page now shows what the server found.
+- The voice assistant and the AI search use the same understanding, and nothing here needs an AI provider. A new price index on product variants keeps price searches fast.

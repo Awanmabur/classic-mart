@@ -93,6 +93,25 @@ test('public catalogue survives search, refresh and browser back navigation', as
   expect(failures).toEqual([]);
 });
 
+test('search fixes a spelling mistake, says so, and can search the exact words instead', async ({ page }) => {
+  const failures = monitorBrowserFailures(page);
+  await page.goto('/products', { waitUntil: 'networkidle' });
+  const productName = await page.locator('.catalog-product-card h3').first().innerText();
+  const word = productName.split(/\s+/).find(part => /^[A-Za-z]{6,}$/.test(part) && part[2].toLowerCase() !== part[3].toLowerCase());
+  test.skip(!word, 'The first product needs a word of six letters or more.');
+  // Two letters swapped, the most common typing mistake.
+  const typo = `${word.slice(0, 2)}${word[3]}${word[2]}${word.slice(4)}`.toLowerCase();
+  await page.goto(`/search?q=${encodeURIComponent(typo)}`, { waitUntil: 'networkidle' });
+  const understood = page.locator('#catalogUnderstood');
+  await expect(understood).toBeVisible();
+  await expect(understood).toContainText(`Showing results for “${word.toLowerCase()}”`);
+  await expect(page.locator('.catalog-product-card h3').filter({ hasText: productName }).first()).toBeVisible();
+  await understood.getByRole('button', { name: `Search for “${typo}” instead` }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('exact') === '1' && url.searchParams.get('q') === typo);
+  await expect(understood).toBeHidden();
+  expect(failures).toEqual([]);
+});
+
 test('dedicated Seller signs in to its catalogue and cannot enter Moderation', async ({ page }, testInfo) => {
   test.skip(!sellerAccount.email || !sellerAccount.password, 'E2E_SELLER_EMAIL and E2E_SELLER_PASSWORD are required for Seller browser coverage.');
   test.skip(testInfo.project.name.startsWith('mobile'), 'Seller catalogue controls run once on desktop; the phone-card journey runs on mobile.');
