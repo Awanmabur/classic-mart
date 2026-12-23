@@ -87,6 +87,17 @@ CLAMAV_HOST=<private clamd host>
 CLAMAV_PORT=3310
 ```
 
+`clamscan` loads the whole definition database for every upload. That took over 9
+seconds and about 1 GB of memory on a fast 4-core machine, against a 15-second
+limit, so a small server fails uploads with `MALWARE_SCANNER_TIMEOUT`. The
+official `clamav/clamav:stable` container keeps the database loaded (about 1 GB)
+and scans a photo in about 0.1 seconds. Attach it to the application's private
+network, keep its database in a volume, set `FRESHCLAM_CHECKS=24` and never
+publish port 3310.
+
+`CLAMAV_MAX_SIGNATURE_AGE_DAYS` (default 2, from 1 to 7) sets how old definitions
+may be before uploads are refused. ClamAV sometimes skips a day of updates.
+
 `clamscan` is supported when the executable is available. Uploaded public images are decoded/re-encoded; sensitive evidence/KYB files remain private and authorization-controlled.
 
 Keep signed definitions updated continuously, or rebuild the local-scanner image
@@ -111,7 +122,10 @@ The safest default is:
 AI_PROVIDER=disabled
 ```
 
-To enable an external provider configure the API/base/model values in the environment. Provider credentials are never stored in MongoDB. Model/prompt configuration changes that affect production operations use the administrative approval controls provided by the application.
+To enable an external provider configure the API/base/model values in the environment. With `AI_PROVIDER=openai`, `AI_API_KEY` and an image-capable `AI_CHAT_MODEL`, Snap
+to sell writes the name, description, category and tags from the photo. Without
+them it can only copy from similar items already on the market, so new kinds of
+items stay mostly blank. Provider credentials are never stored in MongoDB. Model/prompt configuration changes that affect production operations use the administrative approval controls provided by the application.
 
 ## PWA/push/mobile
 

@@ -87,6 +87,20 @@ test('snap to sell recognises a photo from this market and fills a listing to ch
     assert.equal(named.title, 'Fitness smart watch');
     assert.equal(named.categoryName, 'Watches');
 
+    // The model fills in the whole listing, even for an item nobody sells here yet.
+    const listing = { itemVisible: true, title: 'woven sisal basket', description: 'A round woven basket with a lid and two handles.', category: 'Bags', tags: ['basket', 'sisal'], color: 'brown' };
+    let offered;
+    const written = await suggestListing({ buffer: await photo('table-lamp.svg'), market, categories: allowed, currency: 'KES', describe: async input => { offered = input.categories; return { listing }; } });
+    assert.deepEqual(offered, allowed.map(category => category.name));
+    assert.equal(written.title, 'Woven sisal basket');
+    assert.equal(written.description, listing.description);
+    assert.equal(written.categoryPublicId, categories.Bags.publicId);
+    assert.equal(written.confidence, 'high');
+    assert.equal(written.price, null, 'a price is never made up');
+    assert.match(written.tags, /^basket, sisal, bags, brown/);
+    const empty = await suggestListing({ buffer: await photo('table-lamp.svg'), market, categories: allowed, currency: 'KES', describe: async () => ({ listing: { ...listing, itemVisible: false } }) });
+    assert.equal(empty.title, '', 'no item in the photo: nothing is invented');
+
     // Another market's prices are never used.
     const elsewhere = await suggestListing({ buffer: await photo('city-backpack.svg'), market, categories: allowed, currency: 'KES', describe: noVision });
     assert.equal(elsewhere.found, false);

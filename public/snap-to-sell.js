@@ -131,8 +131,10 @@
         const range = suggestion.priceRange ? ` Similar items sell for ${money(suggestion.priceRange.low, currency)} to ${money(suggestion.priceRange.high, currency)}.` : '';
         const lead = suggestion.confidence === 'high' ? 'Done. I filled in the listing from your photo.'
           : suggestion.confidence === 'low' ? 'I made a first guess from your photo. Check the category and name carefully.'
-            : 'I could not recognise this item, so I filled in only what I could. Choose a category and give it a name.';
-        status(`${lead}${range} Check every field, then press Save Product.${filled.length ? '' : ' Your own entries were kept.'}`, suggestion.confidence === 'none' ? 'warning' : 'done');
+            : suggestion.title ? 'I named and described your item, but no category fits it clearly. Choose one.'
+              : 'I could not recognise this item, so I filled in only what I could. Choose a category and give it a name.';
+        const priceNote = suggestion.price ? '' : ' Add your price.';
+        status(`${lead}${range}${priceNote} Check every field, then press Save Product.${filled.length ? '' : ' Your own entries were kept.'}`, suggestion.confidence === 'none' ? 'warning' : 'done');
         label.textContent = 'Take another photo';
         try {
           const dataUrl = await blobToDataUrl(photo);
