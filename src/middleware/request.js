@@ -21,6 +21,17 @@ export function requestContext(request, response, next) {
   runWithTraceContext(trace, next);
 }
 
+// Cloudflare replaces every 502 and 504 from this server with its own "Bad
+// gateway" page, hiding our explanation. A failed provider (email, SMS,
+// payments) is reported as 503, which it passes through unchanged.
+export function readableProviderFailures(_request, response, next) {
+  const status = response.status;
+  response.status = function setStatus(code) {
+    return status.call(this, code === 502 || code === 504 ? 503 : code);
+  };
+  next();
+}
+
 export function noStore(_request, response, next) {
   response.setHeader(
     'Cache-Control',

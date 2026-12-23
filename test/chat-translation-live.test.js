@@ -153,7 +153,7 @@ test('chat with sellers, translated: each side reads the other in its own langua
 
     await t.test('when the AI service is down nothing is kept and the page shows the original', async () => {
       providerMode = 'down';
-      const failed = await translate(seller.agent, { index: 2, to: 'ar' }, 502);
+      const failed = await translate(seller.agent, { index: 2, to: 'ar' }, 503);
       assert.equal(failed.error.code, 'AI_PROVIDER_ERROR');
       providerMode = 'ok';
       const saved = await SellerContactRequest.findById(thread._id).lean();
