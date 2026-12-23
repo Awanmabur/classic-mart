@@ -123,7 +123,7 @@ test('seller trust is measured from parcels, returns, reviews and questions, and
       assert.equal(detail.seller.trust.monthsSelling, 6);
       assert.deepEqual(detail.seller.trust.facts.map(fact => fact.text), ['Ships within 2 days: 80%', 'Rated 4.5 of 5 by 4 buyers', 'Returns for problems: 11%', 'Answers questions within 2 days: 75%']);
       const page = await request(app).get(`/sellers/${store.slug}`).expect(200);
-      assert.match(page.text, /How this seller does/);
+      assert.match(page.text, /id="sellerTrust"/);
       assert.match(page.text, /class="cm-trust-score is-good"[^>]*>75</);
       assert.match(page.text, /Ships within 2 days: 80%/);
       assert.match(page.text, /Selling on Classic Mart for 6 months/);

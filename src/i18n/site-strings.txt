@@ -1361,3 +1361,24 @@ You: | Wewe: | Ggwe: | Vous : | أنت:
 Seller: | Muuzaji: | Omutunzi: | Vendeur : | البائع:
 Customer: | Mteja: | Omuguzi: | Client : | العميل:
 Reply to customer | Mjibu mteja | Ddamu omuguzi | Répondre au client | الرد على العميل
+
+# Seller and promoter profile pages
+Verified promoter | Mtangazaji aliyethibitishwa | Omulanzi akakasiddwa | Promoteur vérifié | مروّج موثّق
+Follow | Fuata | Goberera | Suivre | متابعة
+Following | Unafuata | Ogoberera | Abonné | تتابعه
+Share | Shiriki | Gabana | Partager | مشاركة
+Sold | Zilizouzwa | Ebitundiddwa | Vendus | المباع
+Rating | Ukadiriaji | Obubonero | Note | التقييم
+Campaigns | Kampeni | Kampeyini | Campagnes | الحملات
+Clicks | Mibofyo | Okunyiga | Clics | النقرات
+Conversions | Mauzo yaliyopatikana | Okutunda okuvuddemu | Ventes obtenues | المبيعات المحققة
+Campaign picks | Bidhaa za kampeni | Ebintu bya kampeyini | Sélection de la campagne | مختارات الحملة
+About this seller | Kuhusu muuzaji huyu | Ebikwata ku mutunzi ono | À propos de ce vendeur | عن هذا البائع
+About this promoter | Kuhusu mtangazaji huyu | Ebikwata ku mulanzi ono | À propos de ce promoteur | عن هذا المروّج
+How this is measured | Jinsi hii inavyopimwa | Engeri kino gye kipimibwamu | Comment c'est mesuré | كيف يُقاس ذلك
+Message this seller | Mwandikie muuzaji huyu | Wandiikira omutunzi ono | Écrire à ce vendeur | راسل هذا البائع
+Message this promoter | Mwandikie mtangazaji huyu | Wandiikira omulanzi ono | Écrire à ce promoteur | راسل هذا المروّج
+Subject | Mada | Omutwe | Objet | الموضوع
+Sign in to ask about products or availability. | Ingia ili kuuliza kuhusu bidhaa au upatikanaji. | Yingira okubuuza ku bintu oba oba weebiri. | Connectez-vous pour poser une question sur les produits ou leur disponibilité. | سجّل الدخول للسؤال عن المنتجات أو توفرها.
+Sign in to send a message | Ingia ili kutuma ujumbe | Yingira okuweereza obubaka | Se connecter pour envoyer un message | سجّل الدخول لإرسال رسالة
+No products available right now. | Hakuna bidhaa zinazopatikana kwa sasa. | Tewali bintu biriwo kati. | Aucun produit disponible pour le moment. | لا توجد منتجات متاحة حاليًا.

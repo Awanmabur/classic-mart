@@ -115,9 +115,10 @@ for(const file of files){
         // Only the public JSON snapshot serialized by jsonForHtml() in
         // src/routes/public.js may be emitted raw in these two pages.
         if (['sellers.ejs','promoters.ejs'].some(name => file === path.join('views', name)) && expression === 'initialPeopleJson') allowed.add(expression);
-        if (['seller-profile.ejs','promoter-profile.ejs'].some(name => file === path.join('views',name)) && expression === 'include("partials/profile-products")') allowed.add(expression);
-        // The seller trust card partial escapes every value it prints.
-        if (file === path.join('views','seller-profile.ejs') && expression === "include('partials/seller-trust', { trust: initialProfile.trust })") allowed.add(expression);
+        // Public profile, banner photo and seller trust partials escape every value they print.
+        if (['seller','promoter'].some(kind => file === path.join('views',`${kind}-profile.ejs`) && expression === `include('partials/public-profile', { profileKind: '${kind}' })`)) allowed.add(expression);
+        if (file === path.join('views','partials','public-profile.ejs') && ["include('cover-photos', { photos })", "include('profile-products')", "include('seller-trust', { trust: person.trust })"].includes(expression)) allowed.add(expression);
+        if (['sellers.ejs','promoters.ejs'].some(name => file === path.join('views',name)) && expression === "include('partials/cover-photos', { photos: bannerPhotos })") allowed.add(expression);
         if (file === path.join('views','index.ejs') && expression === "include('partials/product-details-readable')") allowed.add(expression);
         if (/^include\('partials\/approved-account-(security|messages|privacy|returns|rewards|apps|invitation)'\)$/.test(expression) && file === path.join('views','approved-dashboard.ejs')) allowed.add(expression);
         if (expression === "include('partials/seller-store-live')" && file === path.join('views','approved-dashboard.ejs')) allowed.add(expression);

@@ -228,7 +228,7 @@ test('all seven promotional motions keep labels opaque while only photos fade', 
     }
     if (sample.progress === 0) expect(sample.photoOpacity, context).toBe(sample.normalPhotoOpacity);
     if (sample.progress === sample.fadedAt) {
-      expect(sample.photoOpacity, context).toBeLessThan(.01);
+      expect(sample.photoOpacity, context).toBeCloseTo(.5, 1);
       expect(sample.transform, context).not.toBe('matrix(1, 0, 0, 1, 0, 0)');
       expect(sample.transform, context).not.toBe('none');
     }

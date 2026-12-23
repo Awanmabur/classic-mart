@@ -1708,48 +1708,6 @@
     if (event.target.closest('[data-close-modal]')) closeAllModals();
   }
 
-  function roundPromoPhotographs() {
-    const photos = qsa('.promo-stack .promo-card > img');
-    if (!photos.length) return;
-    const pending = new Set();
-    let frame = 0;
-    const refresh = () => {
-      frame = 0;
-      const updates = [...pending].map(image => {
-        if (!image.isConnected || !image.naturalWidth || !image.naturalHeight) return [image, ''];
-        const style = getComputedStyle(image);
-        if (style.objectFit !== 'contain' || style.objectPosition !== '50% 50%') return [image, ''];
-        const width = Number.parseFloat(style.width), height = Number.parseFloat(style.height);
-        if (!(width > 0 && height > 0)) return [image, ''];
-        const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
-        const photoWidth = image.naturalWidth * scale, photoHeight = image.naturalHeight * scale;
-        const x = Math.max(0, (width - photoWidth) / 2), y = Math.max(0, (height - photoHeight) / 2);
-        const radius = Math.min(Number.parseFloat(style.borderTopLeftRadius) || 0, photoWidth / 2, photoHeight / 2);
-        return [image, `inset(${y.toFixed(3)}px ${x.toFixed(3)}px round ${radius.toFixed(3)}px)`];
-      });
-      pending.clear();
-      // Round the photograph inside its letterbox; preserve the original box,
-      // positioning and contain fit. Read all geometry before writing clips.
-      for (const [image, clip] of updates) {
-        if (clip) {
-          if (image.style.getPropertyValue('--promo-photo-clip') !== clip) image.style.setProperty('--promo-photo-clip', clip);
-        } else image.style.removeProperty('--promo-photo-clip');
-      }
-    };
-    const queue = image => { pending.add(image); if (!frame) frame = requestAnimationFrame(refresh); };
-    const observer = typeof ResizeObserver === 'function'
-      ? new ResizeObserver(entries => entries.forEach(entry => queue(entry.target))) : null;
-    const observe = () => photos.forEach(image => { observer?.observe(image); queue(image); });
-    photos.forEach(image => {
-      image.addEventListener('load', () => queue(image));
-      image.addEventListener('error', () => queue(image));
-    });
-    observe();
-    if (!observer) window.addEventListener('resize', observe, { passive: true });
-    window.addEventListener('pagehide', () => { observer?.disconnect(); cancelAnimationFrame(frame); frame = 0; pending.clear(); });
-    window.addEventListener('pageshow', event => { if (event.persisted) observe(); });
-  }
-
   function startPromoAnimations() {
     const cards = qsa('.promo-card');
     const motions = ['slide-left', 'slide-right', 'slide-up', 'slide-down', 'zoom-in', 'zoom-out', 'fade'];
@@ -2107,7 +2065,6 @@
     bindEvents();
     observeSections();
     goToHero(0);
-    roundPromoPhotographs();
     startPromoAnimations();
     await hydrateOnlineCatalog();
     openProductFromUrl();
