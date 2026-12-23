@@ -1252,15 +1252,17 @@ export async function revealPayoutDestination(request,payoutPublicId) {
   });
 }
 
+const payoutAccountAlert=(account,session)=>queueFinanceAlert({country:account.country,kind:'priority',href:'/finance/payouts?tab=destinations&destination='+encodeURIComponent(account.publicId)},session);
+
 export async function savePayoutAccount(request,{method,label,destination}){
   const owner=await payoutOwnerContext(request);
   const document=market=>({publicId:publicId('poa'),ownerUserId:owner.ownerUserId,ownerStoreId:owner.ownerStoreId||undefined,ownerStorePublicId:owner.ownerStorePublicId||'',ownerType:owner.ownerType==='store'?'seller':owner.ownerType,country:market.country,currency:market.currency,method,label,destinationEncrypted:encryptSensitive(JSON.stringify(destination)),status:'pending'});
-  if(owner.ownerType==='delivery'){return payoutTransaction(async session=>{await requirePayoutMfa(request,session);const {deliveryAccess}=await import('./delivery-workspace-access.js');const {actor,market}=await deliveryAccess(request,{session,write:true,approved:true});if(String(actor._id)!==String(owner.ownerUserId)||market.code!==owner.country||market.currency!==owner.currency)throw new AppError('Your delivery market changed. Refresh and retry.',409,'PAYOUT_OWNER_CHANGED');const [account]=await PayoutAccount.create([document({country:market.code,currency:market.currency})],{session});return publicPayoutAccount(account);});}
+  if(owner.ownerType==='delivery'){return payoutTransaction(async session=>{await requirePayoutMfa(request,session);const {deliveryAccess}=await import('./delivery-workspace-access.js');const {actor,market}=await deliveryAccess(request,{session,write:true,approved:true});if(String(actor._id)!==String(owner.ownerUserId)||market.code!==owner.country||market.currency!==owner.currency)throw new AppError('Your delivery market changed. Refresh and retry.',409,'PAYOUT_OWNER_CHANGED');const [account]=await PayoutAccount.create([document({country:market.code,currency:market.currency})],{session});await payoutAccountAlert(account,session);return publicPayoutAccount(account);});}
   if(owner.ownerType==='store'){return payoutTransaction(async session=>{
     await requirePayoutMfa(request,session);
     const {actor,store}=await sellerOperationsAccess(request,'finance',{session,write:true,storePublicId:owner.ownerPublicId});
     if(String(store.ownerUserId)!==String(owner.ownerUserId)||store.country!==owner.country||store.currency!==owner.currency)throw new AppError('Your store payout authority changed. Refresh and retry.',409,'PAYOUT_OWNER_CHANGED');
-    const [account]=await PayoutAccount.create([document(owner)],{session});
+    const [account]=await PayoutAccount.create([document(owner)],{session});await payoutAccountAlert(account,session);
     await writeAudit(request,'seller.payout_destination_created',{actor,targetType:'payout_account',targetPublicId:account.publicId,country:owner.country,session});
     return publicPayoutAccount(account);
   });}
@@ -1270,7 +1272,7 @@ export async function savePayoutAccount(request,{method,label,destination}){
     const actor=await promoterPayoutActor(request,session),market=await pinnedPromoterMarket(actor,{session,write:true});
     if(market.country!==owner.country||market.currency!==owner.currency)throw new AppError('Your programme market changed. Refresh and retry.',409,'PAYOUT_OWNER_CHANGED');
     await User.updateOne({_id:actor._id,status:'active',role:'promoter','security.tokenVersion':actor.security.tokenVersion},{$inc:{__v:1}},{session});
-    [account]=await PayoutAccount.create([document(market)],{session});
+    [account]=await PayoutAccount.create([document(market)],{session});await payoutAccountAlert(account,session);
   });}finally{await session.endSession();}
   return publicPayoutAccount(account);
 }

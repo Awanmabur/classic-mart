@@ -16,12 +16,18 @@ import { SubscriptionCharge } from '../models/SubscriptionCharge.js';
 import { countryPolicyDigest } from './super-admin-operations.js';
 import { exportAccessCheck } from '../core/export-access.js';
 import { csvCell } from '../core/csv.js';
+import { loadOwnerWorkQueue } from './owner-work-queue.js';
+import { isSoleSuperAdministrator } from './sole-administrator.js';
+import { loadMarketPerformance, superPageWork, superRecordWork } from './super-admin-work.js';
 
 const SIZE=30;
 const label=value=>String(value??'').replaceAll('_',' ');
-const amount=(value,currency)=>`${currency||''} ${Number.isSafeInteger(value)?value:'—'} minor`;
+// Pages show typed cells as readable money, dates and names. Exports keep the
+// exact saved amounts, times and references.
+const amount=(value,currency)=>({money:Number.isSafeInteger(value)?value:null,currency:currency||''});
 const key=row=>String(row.publicId||row.code||row._id);
-const date=value=>value?new Date(value).toISOString():'—';
+const date=value=>value?new Date(value):'—';
+const csvValue=cell=>cell instanceof Date?cell.toISOString():cell&&typeof cell==='object'&&'money' in cell?`${cell.currency} ${cell.money??'—'} minor`:cell;
 const base=(Model,columns,cells,fields,select='',extra={})=>({Model,columns,cells,fields,select,...extra});
 const tabs={
   'super-roles':[['grants','Current grants'],['invitations','Invitations'],['approvals','Access decisions']],
@@ -31,7 +37,10 @@ const tabs={
   'super-security':[['findings','Security findings'],['alerts','Operational alerts'],['incidents','Incidents'],['workers','Worker heartbeats'],['evidence','Launch evidence']],
   'super-settings':[['countries','Markets'],['features','Feature flags'],['approvals','Change decisions'],['cms','Content'],['privacy','Privacy operations'],['business-credit','Business credit']],
 };
-export function superAdminPageDefinition(pageId,tab=''){
+// A reference column is left out of the page when the next column names the record.
+const NAMED=/^(Name|Title|Account)$/;
+export function superAdminPageDefinition(pageId,tab=''){const definition=pageDefinition(pageId,tab);return {...definition,hidden:definition.hidden||(NAMED.test(definition.columns[1])?[0]:[])};}
+function pageDefinition(pageId,tab=''){
   if(['super-users','super-customers','super-admins'].includes(pageId))return base(User,['Account','Name','Role','Country','Status'],r=>[r.publicId,r.name,label(r.role),r.country,label(r.status)],['publicId','name'],
     'publicId name role status country platformAccessManagedAt emailVerifiedAt phoneVerifiedAt onboardingCompletedAt security.mfaEnabled security.tokenVersion createdAt updatedAt __v',
     {base:pageId==='super-customers'?{role:'customer'}:pageId==='super-admins'?{$or:[{platformAccessManagedAt:{$type:'date'}},{role:{$in:['super_admin','country_admin','finance','moderator','support','warehouse']}}]}:{}});
@@ -40,9 +49,9 @@ export function superAdminPageDefinition(pageId,tab=''){
     if(tab==='approvals')return approvalDefinition({type:'platform_staff_access'});
     return base(PlatformGrant,['Grant','Role','Countries','Expiry','Status'],r=>[r.publicId,label(r.role),(r.operationalCountries||[]).join(', '),date(r.expiresAt),label(r.status)],['publicId','role'],'publicId userId role operationalCountries warehouseScopes startsAt expiresAt status reason approvalPublicId createdAt __v',{countryField:'operationalCountries'});
   }
-  if(pageId==='super-sellers')return base(Store,['Store','Name','Country','Currency','Status'],r=>[r.publicId,r.name,r.country,r.currency,label(r.status)],['publicId','name'],'publicId name country currency status ownerUserId createdAt updatedAt __v');
-  if(pageId==='super-promoters')return base(PromoterVerification,['Verification','Account','Country','Reviewed','Status'],r=>[r.publicId,String(r.userId),r.country,date(r.reviewedAt),label(r.status)],['publicId'],'publicId userId country status submittedAt reviewedAt reviewReason createdAt __v');
-  if(pageId==='super-products')return base(Product,['Product','Title','Countries','Risk','Status'],r=>[r.publicId,r.title,(r.countries||[]).join(', '),label(r.moderation?.riskLevel||'unassessed'),label(r.status)],['publicId','title'],'publicId title countries status moderation.riskLevel moderation.secondReviewRequired storeId createdAt updatedAt __v',{countryField:'countries'});
+  if(pageId==='super-sellers')return base(Store,['Store','Name','Country','Currency','Status'],r=>[r.publicId,r.name,r.country,r.currency,label(r.status)],['publicId','name'],'publicId name country currency status ownerUserId suspensionReason createdAt updatedAt __v');
+  if(pageId==='super-promoters')return base(PromoterVerification,['Verification','Account','Country','Sent','Status'],r=>[r.publicId,r.accountPublicId,r.country,date(r.submittedAt),label(r.status)],['publicId','accountPublicId','accountName'],'publicId userId accountPublicId accountName country status submittedAt reviewedAt reviewReason createdAt __v',{join:{Model:User,localField:'userId',values:{accountPublicId:'publicId',accountName:'name'}}});
+  if(pageId==='super-products')return base(Product,['Product','Title','Countries','Risk','Status'],r=>[r.publicId,r.title,(r.countries||[]).join(', '),label(r.moderation?.riskLevel||'unassessed'),label(r.status)],['publicId','title'],'publicId title countries status moderation.riskLevel moderation.secondReviewRequired suspension.reason storeId createdAt updatedAt __v',{countryField:'countries'});
   if(pageId==='super-categories')return base(Category,['Category','Name','Countries','Restricted','Visibility'],r=>[r.publicId,r.name,(r.countries||[]).join(', ')||'Global',r.restricted?'Yes':'No',r.active?'Active':'Inactive'],['publicId','name'],'publicId name slug countries active restricted createdAt updatedAt __v',{countryField:'countries',global:true,noStatus:true});
   if(['super-orders','super-analytics'].includes(pageId))return base(Order,['Order','Country','Payment','Fulfilment','Total'],r=>[r.publicId,r.country,label(r.paymentState),label(r.fulfillmentState),amount(r.totals?.totalMinor,r.totals?.currency)],['publicId'],'publicId country status paymentState fulfillmentState cancellationState returnState refundState totals createdAt updatedAt __v');
   if(pageId==='super-finance'){
@@ -63,7 +72,7 @@ export function superAdminPageDefinition(pageId,tab=''){
     return base(Dispute,['Dispute','Order','Country','Priority','Status'],r=>[r.publicId,r.orderPublicId,r.country,label(r.priority),label(r.status)],['publicId','orderPublicId'],'publicId orderPublicId country subject priority status requestedResolution resolution createdAt __v');
   }
   if(pageId==='super-reports')return base(DataExport,['Export','Dataset','Country','Expiry','Status'],r=>[r.publicId,label(r.type),r.country||'Global',date(r.expiresAt),label(r.status)],['publicId','type'],'publicId type country status requestedByUserId approvedByUserId rowCount expiresAt createdAt __v',{global:true});
-  if(pageId==='super-audit')return base(AuditLog,['Request','Actor','Action','Target','Result'],r=>[r.requestId,r.actorPublicId,r.action,r.targetPublicId,r.result],['requestId','actorPublicId','action','targetPublicId'],'requestId actorPublicId action targetType targetPublicId country result createdAt __v',{noStatus:true});
+  if(pageId==='super-audit')return base(AuditLog,['Request','Time','Actor','Action','Target','Result'],r=>[r.requestId,date(r.createdAt),r.actorPublicId,label(r.action).replaceAll('.',': '),r.targetPublicId,r.result],['requestId','actorPublicId','action','targetPublicId'],'requestId actorPublicId action targetType targetPublicId country result createdAt __v',{noStatus:true,hidden:[0]});
   if(pageId==='super-security'){
     if(tab==='alerts')return base(OperationalAlert,['Alert','Country','Severity','Last seen','Status'],r=>[r.publicId,r.country||'Global',label(r.severity),date(r.lastSeenAt),label(r.status)],['publicId','title'],'publicId country type title message severity status lastSeenAt resolutionNote createdAt __v',{global:true});
     if(tab==='incidents')return base(Incident,['Incident','Title','Country','Severity','Status'],r=>[r.publicId,r.title,r.country||'Global',label(r.severity),label(r.status)],['publicId','title'],'publicId title summary country severity status timeline ownerUserId resolvedAt createdAt __v',{global:true});
@@ -86,7 +95,7 @@ export function superAdminPageDefinition(pageId,tab=''){
 function approvalDefinition(extra){return base(ApprovalRequest,['Request','Type','Country','Target','Status'],r=>[r.publicId,label(r.type),r.country||'Global',r.targetPublicId,label(r.status)],['publicId','targetPublicId'],'publicId type country targetType targetPublicId payload reason status requestedByUserId requesterGrantPublicId requesterTokenVersion decidedByUserId decisionReason createdAt __v',{base:extra,global:true});}
 function filters(request,pageId){
   const options=tabs[pageId]||[],fallback=options[0]?.[0]||'';
-  const selected=z.object({search:z.string().trim().max(100).default(''),q:z.string().trim().max(100).optional(),status:z.string().trim().max(40).default(''),tab:z.string().trim().max(40).default(fallback),after:z.string().trim().max(512).default(''),id:z.string().trim().max(120).default(''),revisionBefore:z.string().regex(/^$|^[1-9]\d{0,9}$/).default('')}).parse(request.query||{});
+  const selected=z.object({search:z.string().trim().max(100).default(''),q:z.string().trim().max(100).optional(),status:z.string().trim().max(40).default(''),tab:z.string().trim().max(40).default(fallback),after:z.string().trim().max(512).default(''),id:z.string().trim().max(120).default(''),days:z.enum(['7','30','90']).default('30'),revisionBefore:z.string().regex(/^$|^[1-9]\d{0,9}$/).default('')}).parse(request.query||{});
   if(options.length&&!options.some(([value])=>value===selected.tab))throw new AppError('Choose an available Super Admin view.',422,'SUPER_ADMIN_TAB_INVALID');
   if(selected.after&&!decodeCursor(selected.after))throw new AppError('The page cursor is invalid.',422,'SUPER_ADMIN_CURSOR_INVALID');
   return {...selected,search:selected.q??selected.search};
@@ -114,6 +123,13 @@ function sourcePipeline(definition,query){
 }
 const projection=definition=>Object.fromEntries(definition.select.split(/\s+/).filter(Boolean).map(field=>[field,1]));
 const listSelect=definition=>definition.Model===CmsContent?definition.select.replace(/\brevisions\b/,''):definition.select;
+// Names behind the account, store and product references shown on this page.
+async function referenceNames(cells){
+  const ids=prefix=>[...new Set(cells.filter(cell=>typeof cell==='string'&&cell.startsWith(prefix+'_')))];
+  const sources=[[User,'usr','name'],[Store,'str','name'],[Product,'prd','title']];
+  const found=await Promise.all(sources.map(async([Model,prefix,field])=>{const references=ids(prefix);return references.length?(await Model.find({publicId:{$in:references}}).select('publicId '+field).lean()).map(row=>[row.publicId,row[field]]):[];}));
+  return Object.fromEntries(found.flat());
+}
 async function sourceRows(definition,query,{after='',limit=SIZE+1,idQuery=null}={}){
   if(definition.join){const stages=sourcePipeline(definition,query);if(idQuery)stages.push({$match:idQuery});if(after)stages.push({$match:cursorScope({},after)});stages.push({$sort:cursorSort()},{$limit:limit},{$project:projection(definition)});return definition.Model.aggregate(stages);}
   const select=idQuery?definition.select:listSelect(definition);
@@ -132,8 +148,8 @@ async function pageTotals(context, selected, definition, query) {
   const sumStatuses = statuses => statuses.reduce((sum, status) => sum + (summary[status] || 0), 0);
   return {
     total: count ?? groups.reduce((sum, row) => sum + row.count, 0),
-    active: sumStatuses(['active', 'approved', 'paid', 'completed', 'delivered', 'published', 'ready', 'applied']),
-    attention: sumStatuses(['requested', 'pending', 'submitted', 'failed', 'blocked', 'held', 'unknown', 'open', 'investigating', 'risk_review', 'pending_approval']),
+    active: sumStatuses(['active', 'approved', 'paid', 'completed', 'delivered', 'published', 'ready', 'applied', 'verified', 'succeeded', 'resolved']),
+    attention: sumStatuses(['requested', 'pending', 'submitted', 'failed', 'blocked', 'held', 'unknown', 'open', 'investigating', 'risk_review', 'pending_approval', 'pending_verification', 'appealed', 'in_progress', 'escalated']),
   };
 }
 
@@ -179,12 +195,22 @@ export async function loadSuperAdminPage(request,pageId,{ deferTotals = false, l
   if(['super-overview','super-analytics','super-reports'].includes(pageId)){
     const country=context.country?{country:context.country}:{};
     const [users,orders,stores,tickets,approvalCount,orderGroups]=await Promise.all([User.countDocuments(country),Order.countDocuments(country),Store.countDocuments(country),SupportTicket.countDocuments({...country,status:{$nin:['resolved','closed']}}),ApprovalRequest.countDocuments({...country,status:'requested'}),Order.aggregate([{$match:country},{$group:{_id:'$status',count:{$sum:1}}}])]);
-    extra={platformMetrics:[{label:'Accounts',value:users},{label:'Orders',value:orders},{label:'Stores',value:stores},{label:'Open support',value:tickets}],approvalCount,orderGroups:orderGroups.map(row=>({label:label(row._id),count:row.count}))};
+    extra={platformMetrics:[{label:'Accounts',value:users,detail:'Everyone who signed up'},{label:'Orders',value:orders,detail:'All time'},{label:'Stores',value:stores,detail:'All stores'},{label:'Open support',value:tickets,detail:'Tickets not solved yet'}],approvalCount,orderGroups:orderGroups.map(row=>({label:label(row._id),count:row.count}))};
   }
+  const [work,queue,performance,soleAdministrator]=await Promise.all([
+    superRecordWork(pageId,selected.tab,detail),
+    pageId==='super-overview'?loadOwnerWorkQueue(context.country):null,
+    ['super-analytics','super-reports'].includes(pageId)?loadMarketPerformance(context,Number(selected.days)):null,
+    isSoleSuperAdministrator(context.actor),
+  ]);
+  const marketTerms=pageId==='super-commissions'?await CountrySetting.find({code:{$in:context.country?[context.country]:context.countries.map(row=>row.code)}}).select('code name platformFeeBps growth.promoterCommissionBps').sort({name:1}).lean():null;
+  if(performance&&selected.days!=='30')parameters.set('days',selected.days);
+  const names=await referenceNames([...paged.items,...(detail?[detail]:[])].flatMap(row=>definition.cells(row)));
   const current=await assertSuperAdminReadAccess(request,context);
-  return {kind:'super-admin',pageId,path,context:superAdminPublicContext(current),country:context.country,currency:context.currency,filters:selected,tabs:(tabs[pageId]||[]).map(([value,name])=>({value,label:name})),columns:definition.columns,
+  return {kind:'super-admin',pageId,path,context:superAdminPublicContext(current),country:context.country,currency:context.currency,filters:selected,tabs:(tabs[pageId]||[]).map(([value,name])=>({value,label:name})),columns:definition.columns,names,countryNames:Object.fromEntries(context.countries.map(row=>[row.code,row.name])),hiddenColumns:definition.hidden||[],
+    work,pageWork:superPageWork(pageId,selected.tab),queue,performance,soleAdministrator,marketTerms,
     items:paged.items.map(row=>({...row,version:row.__v||0})),rows:paged.items.map(row=>({id:rowKey(row),href:href(rowKey(row)),cells:definition.cells(row)})),selected:detail,detailRows:detail?definition.columns.map((name,index)=>({label:name,value:definition.cells(detail)[index]})):[],page:paged.page,parameters:Object.fromEntries(parameters),
-    metrics:extra.platformMetrics||[{label:'Records',value:total,detail:'Matching current filters'},{label:'Active / completed',value:active,detail:'Recorded source status'},{label:'Needs attention',value:attention,detail:'Open or unresolved source status'},{label:'Markets',value:context.country?1:context.countries.length,detail:context.country||'Active platform markets'}],
+    metrics:extra.platformMetrics||[{label:'Records',value:total,detail:'In this list'},{label:'Active / completed',value:active,detail:'Finished or running'},{label:'Needs attention',value:attention,detail:'Waiting, failed or on hold'},{label:'Markets',value:context.country?1:context.countries.length,detail:context.country||'Countries you sell in'}],
     statusOptions:definition.noStatus?[]:['',...(definition.Model.schema.path('status')?.enumValues||[])].map(value=>({value,label:value?label(value):'All statuses'})),
     exportHref:path+'/export.csv'+(parameters.size?'?'+parameters:''),
     ...(deferred ? { totalsHref: path+'/summary'+(parameters.size?'?'+parameters:'') } : {}),
@@ -199,6 +225,6 @@ export async function streamSuperAdminCsv(request,response,pageId){
   await assertSuperAdminReadAccess(request,context);
   response.set({'Cache-Control':'private, no-store','Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="${pageId}-${selected.tab||'records'}.csv"`,'X-Robots-Tag':'noindex, nofollow, noarchive'});
   const exportAccess=exportAccessCheck(response,()=>assertSuperAdminReadAccess(request,context));
-  try{await writeLine(response,definition.columns);for await(const row of cursor){await exportAccess();await writeLine(response,definition.cells(row));rows++;}}finally{exportAccess.release();await cursor.close();}
+  try{await writeLine(response,definition.columns);for await(const row of cursor){await exportAccess();await writeLine(response,definition.cells(row).map(csvValue));rows++;}}finally{exportAccess.release();await cursor.close();}
   await writeAudit(request,'super_admin.records_exported',{actor:context.actor,targetType:'export',targetPublicId:pageId,country:context.country,metadata:{tab:selected.tab,rows,snapshot:snapshot.toISOString()}});response.end();
 }

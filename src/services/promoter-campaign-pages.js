@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { AiJob, AttributionTouch, Brand, Campaign, CampaignApplication, Category, CountrySetting, Device, Product, ProductVariant, PromoterLink, PromoterVerification, Store, StoreMember, User } from '../models/index.js';
 import { promoterAccess } from './promoter-workspace-access.js';
@@ -275,6 +276,7 @@ export async function secureSubmitPromoterVerification(request, input) {
     row.appeal = { message: '' };
     row.markModified('status'); await row.save({ session });
     await writeAudit(request, 'promoter.verification_submitted', { session, actor: access.actor, targetType: 'promoter_verification', targetPublicId: row.publicId, country: access.country, metadata: { disclosureAccepted: true } });
+    await queueOwnerAlert({ country: access.country, title: 'A promoter is waiting for approval', body: 'Review their channels and audience, then approve or reject.', href: '/admin/promoter-approvals/' + row.publicId }, session);
     return row;
   });
 }

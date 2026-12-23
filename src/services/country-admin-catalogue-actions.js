@@ -27,9 +27,9 @@ function booleanValue(value) {
   throw new AppError('Choose a valid catalogue setting.', 422, 'COUNTRY_ADMIN_CATALOGUE_INPUT_INVALID');
 }
 
-function countryValues(value) {
+function countryValues(value, minimum = 1) {
   const values = typeof value === 'string' ? value.split(/[\s,]+/).filter(Boolean) : value;
-  return [...new Set(z.array(z.string().trim().regex(/^[A-Z]{2}$/)).min(1).max(20).parse(values))];
+  return [...new Set(z.array(z.string().trim().regex(/^[A-Z]{2}$/)).min(minimum).max(20).parse(values))];
 }
 
 const attributeValue = z.object({
@@ -38,7 +38,7 @@ const attributeValue = z.object({
   required: z.boolean().default(false), options: z.array(z.string().trim().min(1).max(80)).max(100).default([]),
 }).strict();
 
-function categoryAttributes(value) {
+export function categoryAttributes(value) {
   let parsed = value;
   if (typeof value === 'string') {
     if (!value.trim()) parsed = [];
@@ -81,7 +81,7 @@ function catalogueInput(body, kind) {
     if (body.description !== undefined) changes.description = z.string().trim().max(500).parse(body.description);
     if (body.active !== undefined) changes.active = booleanValue(body.active);
     if (body.restricted !== undefined) changes.restricted = booleanValue(body.restricted);
-    if (body.countries !== undefined) changes.countries = countryValues(body.countries);
+    if (body.countries !== undefined) changes.countries = countryValues(body.countries, 0);
     if (body.attributes !== undefined) changes.attributes = categoryAttributes(body.attributes);
   } else {
     const decision = body.decision === undefined ? input.action : z.enum(['approve', 'reject']).parse(body.decision);
@@ -111,13 +111,17 @@ async function catalogueSources(config, record, session = null) {
   return { products, stores, countries, invalid };
 }
 
-function editRestriction(context, config, record, source, nextCountries = []) {
+function editRestriction(context, config, record, source, nextCountries) {
+  if (source.invalid) return 'The current catalogue source linkage needs investigation.';
+  // The global Super Admin grant covers every market, including shared records.
+  if (context.grant?.role === 'super_admin' && context.scopes.includes('*')) return '';
   if (config.kind === 'category' && !asArray(record.countries).length) return 'Global categories require platform-wide administration.';
   if (config.kind === 'brand' && record.status === 'approved') return 'Approved brands are shared across markets and require platform-wide administration.';
   if (config.kind === 'brand' && !record.requestedByStoreId) return 'A verified requesting store is required to change this brand.';
-  if (source.invalid || !source.countries.length) return 'The current catalogue source linkage needs investigation.';
+  if (!source.countries.length) return 'The current catalogue source linkage needs investigation.';
+  if (nextCountries && !nextCountries.length) return 'Choose at least one market you are authorized to manage.';
   const allowed = new Set(context.countries.map(row => row.code));
-  if ([...source.countries, ...nextCountries].some(code => !/^[A-Z]{2}$/.test(code) || !allowed.has(code))) return 'Every affected selling market and source store must be within your authorized countries.';
+  if ([...source.countries, ...(nextCountries || [])].some(code => !/^[A-Z]{2}$/.test(code) || !allowed.has(code))) return 'Every affected selling market and source store must be within your authorized countries.';
   return '';
 }
 
@@ -186,10 +190,10 @@ export async function actCountryAdminCategory(request, type = 'categories') {
       if (Number(record.__v || 0) !== input.version) throw conflict();
       const source = await catalogueSources(config, record, session);
       assertVisible(context, config, record, source);
-      const restriction = editRestriction(context, config, record, source, input.changes.countries || []);
+      const restriction = editRestriction(context, config, record, source, input.changes.countries);
       if (restriction) throw new AppError(restriction, 403, 'COUNTRY_ADMIN_CATALOGUE_COUNTRY_FORBIDDEN');
       if (config.kind === 'category') {
-        if (input.changes.countries && source.products.some(product => product.countries.some(code => !input.changes.countries.includes(code)))) {
+        if (input.changes.countries?.length && source.products.some(product => product.countries.some(code => !input.changes.countries.includes(code)))) {
           throw new AppError('The category must retain every market used by an existing product.', 409, 'COUNTRY_ADMIN_CATEGORY_COUNTRIES_IN_USE');
         }
         if (input.changes.attributes) preserveProductAttributes(input.changes.attributes, source.products);
@@ -205,7 +209,7 @@ export async function actCountryAdminCategory(request, type = 'categories') {
         { session, runValidators: true, returnDocument: 'after' }).lean();
       if (!saved) throw conflict();
       await writeAudit(request, 'country_admin.' + config.kind + '_updated', { session, actor: context.actor, targetType: config.kind, targetPublicId: id,
-        country: context.country || source.countries[0], metadata: { reason: input.reason, changedFields: Object.keys(input.changes), countries: source.countries,
+        country: context.country || source.countries[0] || '', metadata: { reason: input.reason, changedFields: Object.keys(input.changes), countries: source.countries,
           version: saved.__v, ...(config.kind === 'brand' ? { previousStatus: record.status, status: saved.status } : {}) } });
       result = catalogueDto(saved, config.kind);
     });

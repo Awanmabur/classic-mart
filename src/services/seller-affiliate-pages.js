@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { Campaign, CampaignApplication, Product, StoreMember, User, PromoterVerification, PromoterLink } from '../models/index.js';
 import { sellerOperationsAccess, sellerTransaction, sellerVersion, sameSellerId, sellerConflict } from './seller-operations-access.js';
@@ -80,6 +81,7 @@ export async function transitionSellerAffiliateCampaign(request, id, raw) {
     }
     await row.save({ session });
     if (input.action === 'submit') await queueCountryAdminAlert({ country: row.country, kind: 'priority', sourceType: 'campaign', sourcePublicId: row.publicId }, session);
+    if (input.action === 'submit') await queueOwnerAlert({ country: row.country, title: 'A seller campaign is waiting for approval', body: 'Approve the campaign before promoters can join it.', href: '/admin/campaigns?tab=affiliate&id=' + row.publicId }, session);
     await audit(request, `seller.affiliate_campaign_${input.action}`, context, row, session); return dto(row);
   });
   clearSponsoredOfferCache(request.store.country); return result;

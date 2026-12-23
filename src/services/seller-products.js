@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Product, ProductVariant, ProductMedia, Store, StoreMember, Category, Brand, CountrySetting, Warehouse, StockItem, InventoryLot, InventoryMovement, Notification, User } from '../models/index.js';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId, slugify } from '../core/ids.js';
 import { hasPermission } from '../core/roles.js';
 import { env } from '../config/env.js';
@@ -551,6 +552,8 @@ export async function transitionSellerProduct(request, action) {
     await saveProduct(request, product, store, session, `catalogue.product_${product.status}`);
     if (action === 'submit' && product.moderation.riskLevel === 'high') await queueModerationAlert({ country: store.country, kind: 'priority', href: '/moderation/products?record=' + product.publicId + '&country=' + store.country }, session);
     if (action === 'submit' && product.moderation.riskLevel === 'high') await queueCountryAdminAlert({country:store.country,kind:'priority',sourceType:'product',sourcePublicId:product.publicId},session);
+    else if (action === 'submit') await queueOwnerAlert({ country: store.country, title: 'A product is waiting for review', body: `${store.name} sent “${product.title}” for review.`.slice(0, 1500),
+      href: '/admin/products/' + product.publicId }, session);
     await notifyOwner(store, product, session);
     return product;
   });

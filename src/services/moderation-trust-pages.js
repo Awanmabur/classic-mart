@@ -104,7 +104,7 @@ export function moderationRiskSignalPipeline(context, filters = {}) {
     ], default: false } } } }];
 }
 
-async function notifyUser(userId, country, title, body, href, session) {
+export async function notifyUser(userId, country, title, body, href, session) {
   if (!userId) return;
   const exists = await User.exists({ _id: userId, status: 'active' }).session(session);
   if (!exists) return;
@@ -131,7 +131,7 @@ async function affectedStore(product, doc, session) {
   return store;
 }
 
-async function noConflict(actor, { product, store, reporter, buyer, disputer }, session) {
+export async function noConflict(actor, { product, store, reporter, buyer, disputer }, session) {
   if ([reporter, buyer, disputer, product?.ownerUserId, store?.ownerUserId].some(value => value && same(value, actor._id))) throw new AppError('An independent reviewer must handle this record.', 403, 'MODERATION_CONFLICT_OF_INTEREST');
   const storeId = store?._id || product?.storeId;
   if (storeId && await StoreMember.exists({ storeId, userId: actor._id, status: mongoose.trusted({ $in: ['active', 'invited'] }) }).session(session)) throw new AppError('A current or invited member of the affected store cannot review this record.', 403, 'MODERATION_CONFLICT_OF_INTEREST');
@@ -358,7 +358,8 @@ function assertGlobalScope(context, countries) {
     throw new AppError('Global enforcement requires current authority over every affected selling country.', 403, 'TRUST_ENFORCEMENT_COUNTRY_FORBIDDEN');
   }
 }
-async function enforceSubject(request, context, doc, source, enforcement, reason, session) {
+/** Suspend or restore a store or product. The caller checks current authority and owns the transaction. */
+export async function enforceSubject(request, context, doc, source, enforcement, reason, session) {
   if (enforcement === 'none') return;
   const { product, store } = source;
   if (enforcement.endsWith('_product') && !product) throw new AppError('This case has no verified product subject.', 409, 'TRUST_ENFORCEMENT_SUBJECT');

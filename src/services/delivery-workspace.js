@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { decryptSensitive, decryptPrivateBuffer } from '../core/sensitive.js';
 import { DeliveryException, DeliveryOffer, DeliveryProfile, EvidenceDocument, LedgerAccount, Order, Payout, PayoutAccount, PickupPoint, Shipment, ShippingZone, User, Warehouse } from '../models/index.js';
@@ -95,7 +96,9 @@ export async function saveDeliveryProfile(request) {
     if (!profile) [profile] = await DeliveryProfile.create([{ publicId: publicId('dlp'), userId: access.actor._id, country: access.market.code, transport }], { session });
     profile.transport = transport; profile.vehicleLabel = vehicleLabel; profile.serviceAreas = [...new Set(serviceAreas)]; profile.available = false; profile.codEnabled = false; profile.verificationStatus = 'draft'; profile.approvedAt = null; profile.reviewedAt = null; profile.reviewedByUserId = null;
     if (action === 'submit') { requireProfileEvidence(profile, await verificationEvidence(profile, session)); profile.verificationStatus = 'submitted'; profile.submittedAt = new Date(); profile.submittedByUserId = access.actor._id; profile.reviewReason = ''; }
-    await profile.save({ session }); await audit(request, access, 'delivery.profile_' + (action === 'submit' ? 'submitted' : 'saved'), profile, session); return profileView(profile);
+    await profile.save({ session }); await audit(request, access, 'delivery.profile_' + (action === 'submit' ? 'submitted' : 'saved'), profile, session);
+    if (action === 'submit') await queueOwnerAlert({ country: profile.country, title: 'A delivery rider is waiting for approval', body: 'Check the rider’s documents before they can take jobs.', href: '/warehouse/carriers' }, session);
+    return profileView(profile);
   });
 }
 

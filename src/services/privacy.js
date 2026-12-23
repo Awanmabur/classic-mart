@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { hashPassword, hashToken, hashValue, normalizeEmail, verifyPassword } from '../core/crypto.js';
 import { publicId } from '../core/ids.js';
 import { decryptSensitive, encryptSensitive } from '../core/sensitive.js';
@@ -83,6 +84,7 @@ export async function createPrivacyRequest(request, { type, password, details = 
     if (type === 'consent_withdrawal') await stopOptionalProcessing(user, session, { restriction: false });
     const [doc] = await PrivacyRequest.create([{ publicId: publicId('prv'), userId: user._id, userPublicId: user.publicId, country: user.country, type, details: cleanDetails, identityVerifiedAt: new Date(), status: type === 'consent_withdrawal' ? 'completed' : 'requested', ...(type === 'consent_withdrawal' ? { completedAt: new Date(), decision: 'Marketing consent withdrawn immediately; queued outreach rechecks current consent before dispatch.' } : {}), nextAttemptAt: new Date() }], { session });
     await writeAudit(request, 'privacy.request_recorded', { session, targetType: 'privacy_request', targetPublicId: doc.publicId, country: doc.country, metadata: { type } });
+    if (doc.status === 'requested') await queueOwnerAlert({ country: doc.country, title: 'A privacy request needs a decision', body: `Someone asked for: ${type.replaceAll('_', ' ')}.`, href: '/super/settings?tab=privacy&id=' + doc.publicId }, session);
     return doc;
   });
 }

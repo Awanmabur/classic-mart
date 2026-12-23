@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { encryptSensitive } from '../core/sensitive.js';
 import { Brand, Category, BusinessBudget, BusinessMember, BusinessOrganization, BusinessInvoice, CountrySetting, ProcurementRequest, ProcurementRun, ProcurementTemplate, Product, ProductVariant, PurchaseOrder, QuoteRequest, Store, User, PlatformGrant } from '../models/index.js';
@@ -358,7 +359,7 @@ export async function processBusinessRecurrence(now=new Date(),{limit=50}={}){
 }
 export async function requestBusinessCreditTerms(value,input){
   const data=businessInput(z.object({version,limitMinor:money.refine(v=>v>0),termsDays:z.coerce.number().int().min(1).max(120)}).strict(),input);
-  return businessTransaction(value,'members',async(context,session)=>{assertBusinessVersion(context.org,data.version+1);context.org.creditRequestedAt=new Date();context.org.creditRequestedByUserId=context.actor._id;context.org.creditRequesterTokenVersion=context.actor.security.tokenVersion;context.org.creditRequestedLimitMinor=data.limitMinor;context.org.creditRequestedTermsDays=data.termsDays;await context.org.save({session});await audit(context,session,'business.credit.requested',context.org);return clean(context.org);});
+  return businessTransaction(value,'members',async(context,session)=>{assertBusinessVersion(context.org,data.version+1);context.org.creditRequestedAt=new Date();context.org.creditRequestedByUserId=context.actor._id;context.org.creditRequesterTokenVersion=context.actor.security.tokenVersion;context.org.creditRequestedLimitMinor=data.limitMinor;context.org.creditRequestedTermsDays=data.termsDays;await context.org.save({session});await audit(context,session,'business.credit.requested',context.org);await queueOwnerAlert({country:context.org.country,title:'A company asked for credit terms',body:'Review the requested limit and days.',href:'/super/settings?tab=business-credit&id='+context.org.publicId},session);return clean(context.org);});
 }
 
 /** Actual independently reviewed credit terms; never inferred from a staff form. */

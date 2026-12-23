@@ -1,3 +1,4 @@
+import { ZERO_DECIMAL_CURRENCIES } from '../core/plain-amounts.js';
 import { assetUrl } from '../core/public-assets.js';
 import { hasPermission, roleLabel } from '../core/roles.js';
 import { env } from '../config/env.js';
@@ -26,7 +27,6 @@ function configuredSocialLinks() {
 }
 
 const socialLinks = Object.freeze(configuredSocialLinks());
-const ZERO_DECIMAL = new Set(['UGX', 'RWF', 'JPY', 'KRW']);
 
 const whatsappShopNumber = env.whatsapp.accessToken && env.whatsapp.phoneNumberId && env.whatsapp.appSecret && env.whatsapp.verifyToken
   && /^\d{8,15}$/.test(env.whatsapp.displayNumber) ? env.whatsapp.displayNumber : '';
@@ -56,7 +56,7 @@ export function viewLocals(request, response, next) {
     formatMoney(value, currency = request.country?.currency || request.user?.currency || 'UGX') {
       const code = String(currency || 'UGX').toUpperCase();
       const minor = Number(value || 0);
-      const zeroDecimal = ZERO_DECIMAL;
+      const zeroDecimal = ZERO_DECIMAL_CURRENCIES;
       const major = zeroDecimal.has(code) ? minor : minor / 100;
       try {
         if (!moneyFormatters.has(code)) moneyFormatters.set(code, new Intl.NumberFormat(request.user?.locale || request.country?.locale || 'en-UG', {

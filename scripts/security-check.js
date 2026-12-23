@@ -20,6 +20,7 @@ const recoveredIncludes = new Map([
   ['views/group-buy.ejs', ["include('partials/flash-assets', { pageScripts: ['group-buy'] })"]],
   ['views/pay-in-parts.ejs', ["include('partials/flash-assets', { pageScripts: ['pay-in-parts'] })"]],
   ['views/approved-dashboard.ejs', [
+    "include('partials/owner-workspaces')",
     "include('partials/super-admin-main')",
     "include('partials/business-main')",
     "include('partials/delivery-live')",
@@ -71,7 +72,12 @@ const recoveredIncludes = new Map([
     "include('seller-policy-case-forms')",
     "include('seller-business-forms')",
   ]],
-  ['views/partials/super-admin-main.ejs', ["include('super-admin-forms')"]],
+  ['views/partials/super-admin-main.ejs', [
+    "include('super-admin-forms')",
+    "include('super-admin-work',{displayDashboardCell})",
+    "include('super-admin-list',{displayDashboardCell,shownColumns,listTitle,showRecords,sentence,statusTone,href})",
+  ]],
+  ['views/partials/country-admin-sidebar.ejs', ["include('owner-workspaces')"]],
   ['views/partials/warehouse-live.ejs', ["include('warehouse-measured-report', { measured: flow.measured })"]],
 ].map(([file, expressions]) => [path.normalize(file), new Set(expressions)]));
 // These static partials render escaped MFA fields or fixed SVG paths. Keep
@@ -87,7 +93,7 @@ for (const [file, expressions] of [
   ]],
   ...['country-admin-main', 'finance-standard-live', 'moderation-standard-live',
     'promoter-standard-live', 'seller-orders-live', 'seller-standard-live',
-    'super-admin-main', 'support-standard-live'].map(name => [`views/partials/${name}.ejs`, ["include('record-eye-icon')"]]),
+    'super-admin-list', 'support-standard-live'].map(name => [`views/partials/${name}.ejs`, ["include('record-eye-icon')"]]),
   ...['customer-live-pages', 'seller-products-live'].map(name => [`views/partials/${name}.ejs`, [
     "include('record-eye-icon')", "include('record-edit-icon')", "include('record-delete-icon')",
   ]]),

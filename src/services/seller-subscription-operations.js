@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import crypto from 'node:crypto';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { env } from '../config/env.js';
 import { publicId } from '../core/ids.js';
 import { SubscriptionPlan, SubscriptionChangeRequest, SubscriptionEnrollment, Store, StoreMember, User, CountrySetting, PlatformGrant } from '../models/index.js';
@@ -50,6 +51,7 @@ export async function requestReviewedSellerSubscription(request, raw) {
     const fenced = await SubscriptionPlan.updateOne({ _id: plan._id, status: 'active', __v: plan.__v || 0 }, { $inc: { subscriptionReadRevision: 1 } }, { session }); if (fenced.modifiedCount !== 1) throw sellerConflict();
     const [row] = await SubscriptionChangeRequest.create([{ publicId: publicId('scr'), audience: 'seller', userId: context.actor._id, storeId: context.store._id, storePublicId: context.store.publicId, planId: plan._id, planPublicId: plan.publicId, country: context.store.country, currency: context.store.currency, requestedPriceMinor: plan.priceMinor, requestedCadence: plan.cadence, terms: sellerPlanTerms(plan), note: input.note }], { session });
     await writeAudit(request, 'seller.subscription_change_requested', { actor: context.actor, session, targetType: 'subscription_change_request', targetPublicId: row.publicId, country: row.country, metadata: { storePublicId: context.store.publicId } });
+    await queueOwnerAlert({ country: row.country, title: 'A seller asked for a plan change', body: `${context.store.name} asked for ${plan.name}. Approve or reject the request.`, href: '/super/subscriptions?tab=requests&id=' + row.publicId }, session);
     return row;
   });
 }
