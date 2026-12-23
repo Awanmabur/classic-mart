@@ -1,17 +1,21 @@
 
 .people-main { background: #f6f7f9; min-height: 70vh; padding-bottom: 42px; }
-.people-hero { padding: 28px 0 23px; background: #172033; color: #fff; }
-.people-hero .catalog-breadcrumb a { color: rgba(255,255,255,.72); }
-.people-hero .catalog-breadcrumb span { color: rgba(255,255,255,.45); }
+.people-hero { position: relative; isolation: isolate; overflow: hidden; padding: 28px 0 23px; background: #23262b; color: #fff; }
+.cover-photos { display: flex; gap: 3px; overflow: hidden; }
+.cover-photos img { flex: 1 1 0; min-width: 0; width: 0; height: 100%; object-fit: cover; }
+.people-hero .cover-photos { position: absolute; inset: 0; z-index: -1; }
+.people-hero .cover-photos::after { content: ""; position: absolute; inset: 0; background: rgba(12,14,18,.72); }
+.people-hero .catalog-breadcrumb a { color: rgba(255,255,255,.88); }
+.people-hero .catalog-breadcrumb span { color: rgba(255,255,255,.75); }
 .people-hero .catalog-breadcrumb strong { color: #fff; }
 .people-hero-grid { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 20px; align-items: end; margin-top: 14px; }
 .people-hero-copy span { color: #ffb27f; font-size: 9px; font-weight: 850; text-transform: uppercase; letter-spacing: .08em; }
 .people-hero-copy h1 { margin: 6px 0 8px; font-size: clamp(28px,4vw,46px); }
-.people-hero-copy p { max-width: 690px; margin: 0; color: rgba(255,255,255,.72); font-size: 12px; line-height: 1.65; }
+.people-hero-copy p { max-width: 690px; margin: 0; color: rgba(255,255,255,.88); font-size: 12px; line-height: 1.65; }
 .people-hero-stats { display: flex; gap: 9px; }
-.people-hero-stats span { min-width: 92px; border: 1px solid rgba(255,255,255,.16); border-radius: 14px; padding: 11px; display: grid; gap: 2px; background: rgba(255,255,255,.07); }
+.people-hero-stats span { min-width: 92px; border: 1px solid rgba(255,255,255,.16); border-radius: 14px; padding: 11px; display: grid; gap: 2px; background: rgba(12,14,18,.55); }
 .people-hero-stats strong { font-size: 18px; }
-.people-hero-stats small { color: rgba(255,255,255,.67); font-size: 8px; }
+.people-hero-stats small { color: rgba(255,255,255,.85); font-size: 8px; }
 .people-workspace { padding-top: 23px; }
 .people-toolbar { display: grid; grid-template-columns: minmax(240px,1fr) 190px auto; gap: 10px; margin-bottom: 16px; }
 .people-toolbar label { min-height: 42px; border: 1px solid #e0e4e8; border-radius: 999px; padding: 0 14px; display: flex; align-items: center; gap: 9px; background: #fff; }
@@ -22,9 +26,8 @@
 .people-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 13px; }
 .person-card { border: 1px solid #e3e6ea; border-radius: 18px; overflow: hidden; background: #fff; transition: transform .2s ease, box-shadow .2s ease; }
 .person-card:hover { transform: translateY(-3px); box-shadow: 0 14px 28px rgba(22,31,49,.09); }
-.person-cover { height: 92px; background: #26344d; }
-.person-card:nth-child(3n+2) .person-cover { background: #f28a45; }
-.person-card:nth-child(3n+3) .person-cover { background: #2b9c93; }
+.person-cover { height: 118px; background: #eceff2; }
+.person-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .person-content { position: relative; padding: 48px 15px 15px; }
 .person-avatar { position: absolute; top: -48px; left: 15px; width: 82px; height: 82px; border-radius: 50%; object-fit: cover; border: 4px solid #fff; box-shadow: 0 6px 18px rgba(20,30,46,.16); }
 .person-verified { position: absolute; top: 9px; right: 12px; display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 4px 7px; background: #edf9f7; color: #087d74; font-size: 7.5px; font-weight: 850; }
@@ -49,12 +52,13 @@
 @media (max-width: 920px) { .people-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media (max-width: 760px) {
   .people-hero { padding: 22px 0; }
+  .cover-photos img:nth-child(n + 3) { display: none; }
   .people-hero-grid { grid-template-columns: 1fr; }
   .people-hero-stats { overflow-x: auto; }
   .people-hero-stats span { min-width: 100px; }
   .people-toolbar { grid-template-columns: 1fr; }
   .people-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
-  .person-cover { height: 74px; }
+  .person-cover { height: 88px; }
   .person-content { padding: 40px 10px 11px; }
   .person-avatar { width: 68px; height: 68px; top: -38px; left: 10px; }
   .person-content h2 { font-size: 12px; }

@@ -124,14 +124,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .category-panel .view-all { margin-top: 4px; border-top: 1px solid var(--line); font-weight: 600; }
 .category-panel .view-all > img:last-child { width: 8px; }
 
-.hero-slider { min-width: 0; aspect-ratio: 2.05 / 1; border-radius: 7px; overflow: hidden; position: relative; background: var(--teal); }
+.hero-slider { min-width: 0; aspect-ratio: 2.05 / 1; border-radius: 7px; overflow: hidden; position: relative; background: #23262b; }
 .hero-track { width: 100%; height: 100%; display: flex; transition: transform .65s cubic-bezier(.22,.61,.36,1); }
 .hero-slide { min-width: 100%; height: 100%; position: relative; overflow: hidden; display: grid; grid-template-columns: 52% 48%; align-items: center; padding: 38px 35px; isolation: isolate; }
-.hero-slide::before { content: ""; position: absolute; inset: 0; z-index: -2; }
-.hero-slide::after { content: ""; position: absolute; width: 430px; height: 430px; right: -110px; bottom: -230px; border-radius: 50%; background: rgba(255,255,255,.12); z-index: -1; }
-.hero-slide-a::before { background: #00a49c; }
-.hero-slide-b::before { background: #175daa; }
-.hero-slide-c::before { background: #d6755e; }
+/* The item photo fills the banner. The neutral shade keeps white copy readable on any photo. */
+.hero-photo { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.hero-slide::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(12,14,18,.76) 0%, rgba(12,14,18,.66) 50%, rgba(12,14,18,.08) 86%, rgba(12,14,18,.04) 100%); }
 .hero-copy { color: #fff; align-self: center; z-index: 3; }
 .eyebrow { display: inline-block; margin-bottom: 13px; color: #ffe814; font-size: 10px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; }
 .hero-copy h1, .hero-copy h2 { margin: 0; max-width: 520px; font-size: clamp(31px, 3.25vw, 56px); line-height: 1.04; letter-spacing: -1.9px; }
@@ -146,17 +144,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .button-secondary:hover { background: #e4e7eb; }
 .button-outline-light { color: #fff; border-color: rgba(255,255,255,.8); background: rgba(255,255,255,.08); }
 .button-outline-light:hover { background: #fff; color: var(--orange); }
-.hero-products { position: relative; height: 100%; z-index: 2; }
-.hero-product { position: absolute; width: 42%; max-width: 250px; border-radius: 50%; object-fit: contain; filter: drop-shadow(0 18px 24px rgba(0,0,0,.2)); mix-blend-mode: normal; }
-.hero-headphones { left: -7%; top: 0; width: 44%; transform: rotate(-6deg); }
-.hero-backpack { right: 4%; top: 10%; width: 52%; }
-.hero-watch { left: 17%; bottom: -5%; width: 38%; }
-.hero-phone { left: 1%; top: 0; width: 35%; }
-.hero-headphones-2 { right: 3%; top: 6%; width: 48%; }
-.hero-thermostat { left: 16%; bottom: -7%; width: 37%; }
-.hero-coffee { left: -1%; top: 6%; width: 46%; }
-.hero-mixer { right: 1%; top: 7%; width: 48%; }
-.hero-lamp { left: 23%; bottom: -16%; width: 34%; }
 .discount-disc { position: absolute; right: 5%; top: 8%; width: 78px; height: 78px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffe016; color: #113150; font-size: 8px; font-weight: 800; z-index: 4; transform: rotate(5deg); }
 .discount-disc strong { font-size: 23px; line-height: .95; }
 .blue-disc { background: #c8edff; color: #12375c; }
@@ -175,18 +162,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .hero-dots button.active::before { width: 20px; border-radius: 5px; background: #fff; }
 
 .promo-stack { display: grid; grid-template-rows: repeat(3, 1fr); gap: 8px; }
-.promo-card { position: relative; min-height: 0; border: 0; border-radius: 7px; padding: 11px 10px 10px 14px; display: grid; grid-template-columns: 1fr 43%; align-items: center; overflow: hidden; cursor: pointer; text-align: left; transition: transform .2s ease, box-shadow .2s ease; }
+.promo-card { position: relative; isolation: isolate; min-height: 0; border: 0; border-radius: 7px; padding: 11px 14px; display: grid; align-items: end; background: #23262b; overflow: hidden; cursor: pointer; text-align: left; transition: transform .2s ease, box-shadow .2s ease; }
 .promo-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
-.promo-tech { background: #d9f0ff; }
-.promo-home { background: #eaf6e8; }
-.promo-beauty { background: #ffe9e7; }
-.promo-card span { position: relative; z-index: 2; }
-.promo-card strong { display: block; margin-bottom: 4px; font-size: 12px; color: #087a76; }
-.promo-home strong { color: #2f7b41; }
-.promo-beauty strong { color: #ed583f; }
-.promo-card small { display: block; margin-bottom: 8px; font-size: 9px; color: #4b5664; }
-.promo-card b { display: inline-flex; border: 1px solid currentColor; border-radius: 3px; padding: 4px 8px; font-size: 8px; font-weight: 600; }
-.promo-card img { width: 100%; height: 100%; max-height: 105px; object-fit: contain; filter: drop-shadow(0 10px 10px rgba(20,40,60,.13)); }
+.promo-card::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(12,14,18,.78) 0%, rgba(12,14,18,.66) 60%, rgba(12,14,18,.1) 100%); }
+.promo-card strong { display: block; margin-bottom: 4px; font-size: 13px; color: #fff; }
+.promo-card small { display: block; margin-bottom: 8px; font-size: 10px; color: #fff; }
+.promo-card b { display: inline-flex; border: 1px solid currentColor; color: #fff; border-radius: 3px; padding: 4px 8px; font-size: 8px; font-weight: 600; }
+.promo-card > img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 
 .benefits { margin: 9px 0 17px; border: 1px solid var(--line); border-radius: 6px; display: grid; grid-template-columns: repeat(5, 1fr); background: #fff; overflow: hidden; }
 .benefits article { min-height: 68px; padding: 9px 18px; display: flex; align-items: center; justify-content: center; gap: 13px; position: relative; }
@@ -534,8 +516,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .discount-disc strong { font-size: 16px; }
   .hero-arrow { display: none; }
   .promo-stack { grid-template-columns: repeat(3, 1fr); grid-template-rows: none; gap: 6px; }
-  .promo-card { min-height: 105px; padding: 8px; grid-template-columns: 1fr; align-content: space-between; }
-  .promo-card img { position: absolute; right: -2px; bottom: -9px; width: 55%; height: 70%; opacity: .9; }
+  .promo-card { min-height: 105px; padding: 9px; }
   .promo-card strong { font-size: 10px; }
   .promo-card small { font-size: 7px; }
   .promo-card b { display: none; }
@@ -594,7 +575,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .hero-slider { aspect-ratio: 1.08 / 1; }
   .hero-slide { grid-template-columns: 62% 38%; padding: 19px 14px; }
   .hero-copy h1, .hero-copy h2 { font-size: 27px; }
-  .hero-products { transform: translateX(-5px); }
   .discount-disc { right: 3%; top: 5%; }
   .promo-card { min-height: 93px; }
   .benefits article { gap: 8px; }
@@ -1528,21 +1508,6 @@ body { font-size: 15px; line-height: 1.55; }
   .hero-grid { grid-template-columns: 205px minmax(0, 1fr) 205px; }
 }
 
-/* A more dynamic diagonal product composition inside each centre hero slide. */
-.hero-products { perspective: 900px; }
-.hero-product {
-  border-radius: 24px;
-  transform-origin: center;
-}
-.hero-headphones { left: -2%; top: -2%; width: 40%; transform: rotate(-14deg) translateY(3%); }
-.hero-backpack { right: 0; top: 11%; width: 51%; transform: rotate(5deg) translateX(2%); }
-.hero-watch { left: 24%; bottom: -4%; width: 35%; transform: rotate(12deg); }
-.hero-phone { left: 5%; top: 2%; width: 32%; transform: rotate(-11deg) translateY(4%); }
-.hero-headphones-2 { right: -1%; top: 9%; width: 46%; transform: rotate(10deg); }
-.hero-thermostat { left: 24%; bottom: -5%; width: 34%; transform: rotate(-7deg); }
-.hero-coffee { left: 2%; top: 7%; width: 42%; transform: rotate(-9deg); }
-.hero-mixer { right: -1%; top: 6%; width: 45%; transform: rotate(8deg); }
-.hero-lamp { left: 27%; bottom: -13%; width: 31%; transform: rotate(13deg); }
 
 /* Approved promotional motions pause while a card is being used. Keep the
    label and its backing opaque throughout; only the decorative photo fades. */
@@ -1597,9 +1562,9 @@ body { font-size: 15px; line-height: 1.55; }
   50% { transform: scale(.98); }
 }
 /* Unspecified endpoints retain each photo's normal desktop/mobile opacity. */
-@keyframes promoPhotoSlide { 44%, 55% { opacity: 0; } }
-@keyframes promoPhotoZoom { 48%, 56% { opacity: 0; } }
-@keyframes promoPhotoFade { 50% { opacity: 0; } }
+@keyframes promoPhotoSlide { 44%, 55% { opacity: .5; } }
+@keyframes promoPhotoZoom { 48%, 56% { opacity: .5; } }
+@keyframes promoPhotoFade { 50% { opacity: .5; } }
 
 /* Keep section scroll arrows at the vertical middle of the section's right edge. */
 .store-section,
@@ -3896,7 +3861,6 @@ body { font-size: 15px; line-height: 1.55; }
 /* The small banners beside the hero are the only homepage frames whose
    geometry changes. Category circles and product-card corners stay approved. */
 .promo-stack .promo-card { border-radius: 24px; }
-.promo-stack .promo-card > img { border-radius: 20px; clip-path: var(--promo-photo-clip, none); }
 
 /* Supporting photos follow their own approved frame, including responsive
    gallery and checkout radii. Keep quantity badges outside the photo clip. */

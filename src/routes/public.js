@@ -93,8 +93,10 @@ for (const [path, view] of pages) {
         // Never serialize internal user IDs or earnings in the public snapshot.
         const publicPeople = result.items.map(({ userMongoId, earnedMinor, ...person }) => person);
         const page = result.page || { count: publicPeople.length, total: publicPeople.length, next: '', hasMore: false };
+        const { products } = mongoose.connection.readyState === 1 ? await getStorefront(request.country) : { products: [] };
         return response.render(view, {
           cmsContent: null,
+          bannerPhotos: products.slice(0, 12).map(product => product.image),
           initialPeople: publicPeople,
           initialPeopleJson: request.user ? null : jsonForHtml({ people: publicPeople, page }),
         });
@@ -212,6 +214,8 @@ router.get('/sellers', async (request, response, next) => {
     publicCache(response);
     const page = result.page || { count: result.items.length, total: result.items.length, next: '', hasMore: false };
     return response.render('sellers', {
+      // One photo per shop first, so the banner shows several sellers' items.
+      bannerPhotos: [0, 1, 2, 3].flatMap(index => result.items.map(seller => seller.productImages?.[index])),
       initialPeople: result.items,
       // Public snapshot avoids fetching the same directory immediately again.
       // User-specific followed flags and CSRF still require the private API.

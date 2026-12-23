@@ -32,8 +32,13 @@
     }
   }
 
+  function coverPhoto(person) {
+    const photo = person.productImages?.[1] || person.productImages?.[0];
+    return photo ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async" data-fallback-src="/assets/product-placeholder.svg">` : '';
+  }
+
   function promoterCard(person) {
-    return `<article class="person-card"><div class="person-cover"></div><div class="person-content">
+    return `<article class="person-card"><div class="person-cover">${coverPhoto(person)}</div><div class="person-content">
       <img class="person-avatar" src="${escapeHtml(person.image)}" alt="${escapeHtml(person.name)}" loading="lazy" decoding="async" data-fallback-src="/assets/image-placeholder.svg">
       <span class="person-verified"><img src="/assets/icons/circle-check.svg" alt="">Verified</span>
       <h2>${escapeHtml(person.name)}</h2><p class="person-role">${escapeHtml(person.country)} marketplace promoter</p>
@@ -45,7 +50,7 @@
   }
 
   function sellerCard(person) {
-    return `<article class="person-card"><div class="person-cover"></div><div class="person-content">
+    return `<article class="person-card"><div class="person-cover">${coverPhoto(person)}</div><div class="person-content">
       <img class="person-avatar" src="${escapeHtml(person.image)}" alt="${escapeHtml(person.name)}" loading="lazy" decoding="async" data-fallback-src="/assets/product-placeholder.svg">
       <span class="person-verified"><img src="/assets/icons/circle-check.svg" alt="">Verified</span>
       <h2>${escapeHtml(person.name)}</h2><p class="person-role">${escapeHtml(person.country)} marketplace seller</p>
