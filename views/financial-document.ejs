@@ -39,7 +39,7 @@
       <div class="doc-total-row"><strong><%= document.type==='refund_credit_note'?'Refunded amount':document.type==='chargeback_notice'?'Reversed amount':'Paid amount' %></strong><strong><%= formatMoney(document.amountMinor, document.currency) %></strong></div>
     </div><% } %>
 
-    <p class="doc-meta">This is an immutable financial-event snapshot. Later order-status or refund changes do not modify this document.</p>
+    <p class="doc-meta">This document shows the payment as it happened. Later order or refund changes do not change it.</p>
     <% if((documents||[]).length>1){ %><nav class="doc-links" aria-label="Financial documents"><% documents.forEach(doc=>{ if(doc.publicId!==document.publicId){ %><a href="<%= businessContextMode ? `/business/financial-documents/${encodeURIComponent(doc.publicId)}` : `/orders/${encodeURIComponent(order.id)}/documents/${encodeURIComponent(doc.publicId)}` %>"><%= names[doc.type]||doc.type %> · <%= doc.documentNumber %></a><% } }) %></nav><% } %>
     <div class="doc-actions"><button type="button" onclick="window.print()">Print</button><a class="primary" href="<%= businessContextMode ? '/business#documents' : `/track-order?order=${encodeURIComponent(order.id)}` %>"><%= businessContextMode ? 'Back to company documents' : 'Track order' %></a></div>
   </section>

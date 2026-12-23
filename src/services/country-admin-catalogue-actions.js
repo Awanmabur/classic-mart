@@ -242,7 +242,7 @@ export async function loadCountryAdminReviewDetail(request, rawId) {
   let independenceReason = '';
   if ([row.userId, row.disputedByUserId, row.sourceProduct.ownerUserId, row.sourceStore.ownerUserId].some(value => value && same(value, context.actor._id))
     || await StoreMember.exists({ storeId: row.sourceStore._id, userId: context.actor._id, status: mongoose.trusted({ $in: ['active', 'invited'] }) })) {
-    independenceReason = 'An independent reviewer must handle this review.';
+    independenceReason = 'Someone else must handle this review, because you are involved in it.';
   }
   const record = reviewDto(row, context.actor), active = ['pending', 'disputed'].includes(row.status), canAct = active && !independenceReason;
   await assertCountryAdminReadAccess(request, context);

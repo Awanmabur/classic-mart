@@ -36,7 +36,7 @@
     <div class="role-settings-content">
       <form class="panel form-panel role-settings-panel <%= profileSection === 'profile' ? 'active' : '' %>" id="promoterPersonalInformation" method="post" action="/promoter/profile/identity">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= promoterProfile.version %>">
-        <div class="section-heading"><div><h2>Personal Information</h2><p class="form-intro">Keep the information shown across Classic Mart accurate and consistent.</p></div><% if (profileVerification.status === 'verified') { %><span class="verified-label"><svg><use href="#i-check"></use></svg>Verified promoter</span><% } else { %><span class="role-status warn"><%= profileStatusLabel(profileVerification.status) %></span><% } %></div>
+        <div class="section-heading"><div><h2>Personal Information</h2><p class="form-intro">This is what people see about you on Classic Mart.</p></div><% if (profileVerification.status === 'verified') { %><span class="verified-label"><svg><use href="#i-check"></use></svg>Verified promoter</span><% } else { %><span class="role-status warn"><%= profileStatusLabel(profileVerification.status) %></span><% } %></div>
         <div class="role-form-grid">
           <label>Full name<input name="name" value="<%= identityDraft.name ?? profileActor.name %>" required minlength="2" maxlength="120" autocomplete="name"></label>
           <label>Display name<input name="publicName" value="<%= identityDraft.publicName ?? roleProfile.publicName ?? '' %>" maxlength="100" autocomplete="nickname"></label>

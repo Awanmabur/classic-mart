@@ -29,6 +29,6 @@ export async function queueSupportAlert({ country, kind = 'priority', href }, se
   }
   await Notification.create(recipients.map(actor => ({ publicId: publicId('ntf'), userId: actor._id, country,
     type: 'support_work', title: kind === 'priority' ? 'Support work awaiting review' : 'Support exception awaiting review',
-    body: kind === 'priority' ? 'Recorded Support work is ready for independent review.' : 'A recorded Support exception needs review and supporting evidence.', href })), { session, ordered: true });
+    body: kind === 'priority' ? 'Support work is waiting for you.' : 'A recorded Support exception needs review and supporting evidence.', href })), { session, ordered: true });
   return recipients.length;
 }

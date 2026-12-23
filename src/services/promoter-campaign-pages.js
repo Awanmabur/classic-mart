@@ -13,6 +13,8 @@ import { writeAudit } from './audit.js';
 import { currentRequestDevice } from './moderation-workspace-access.js';
 import { countryAdminPersonalAccountEligible } from './country-admin-people-actions.js';
 import { overlappedRead } from '../core/overlapped-read.js';
+import { env } from '../config/env.js';
+import { tellSupplier } from './business-notices.js';
 
 const recordId = z.string().trim().regex(/^[a-z][a-z0-9_-]{4,99}$/, 'Choose a valid record.');
 const revision = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -140,10 +142,18 @@ async function fenceCampaign(access, session) {
   }
 }
 
+// A share link only works outside the site with the site's full address. Saved kits
+// hold the short path, so their text is completed when it is shown.
+const shareAddress = path => new URL(path, env.baseUrl).href;
+const withShareAddress = (text, path) => typeof text === 'string' && path ? text.replaceAll(path, () => shareAddress(path)) : text;
+
 export function validatePromoterDestination(value) {
-  const destination = z.string().trim().min(1).max(500).parse(value);
-  if (destination.includes('\\') || destination.includes('%') || destination.includes('?') || destination.includes('#') || /[\u0000-\u0020]/u.test(destination)) throw new AppError('Choose a local product or marketplace destination.', 422, 'PROMOTER_DESTINATION_INVALID');
-  if (!/^\/products\/[a-z][a-z0-9_-]{4,99}$/.test(destination) && destination !== '/products' && destination !== '/') throw new AppError('Choose a local product or marketplace destination.', 422, 'PROMOTER_DESTINATION_INVALID');
+  // People paste the address from their browser; keep the page it points to.
+  const typed = z.string().trim().min(1).max(500).parse(value);
+  const pasted = /^https?:/i.test(typed) && URL.canParse(typed) ? new URL(typed) : null;
+  const destination = pasted && pasted.origin === new URL(env.baseUrl).origin && !pasted.username ? pasted.pathname : typed;
+  if (destination.includes('\\') || destination.includes('%') || destination.includes('?') || destination.includes('#') || /[\u0000-\u0020]/u.test(destination)) throw new AppError('Choose a Classic Mart product page.', 422, 'PROMOTER_DESTINATION_INVALID');
+  if (!/^\/products\/[a-z][a-z0-9_-]{4,99}$/.test(destination) && destination !== '/products' && destination !== '/') throw new AppError('Choose a Classic Mart product page.', 422, 'PROMOTER_DESTINATION_INVALID');
   return destination;
 }
 async function destinationFor(value, access, session) {
@@ -197,6 +207,7 @@ export async function secureApplyToCampaign(request, campaignId, note = '', inpu
     const automaticallyApproved = access.campaign.scope === 'marketplace' && access.campaign.systemManaged && access.campaign.visibility === 'public';
     const [application] = await CampaignApplication.create([{ publicId: publicId('cap'), campaignId: access.campaign._id, campaignPublicId: access.campaign.publicId, promoterUserId: access.actor._id, country: access.country, note: applicationNote, status: automaticallyApproved ? 'approved' : 'pending', ...(automaticallyApproved ? { reviewedAt: new Date() } : {}) }], { session });
     await writeAudit(request, 'promoter.campaign_applied', { session, actor: access.actor, targetType: 'campaign_application', targetPublicId: application.publicId, country: access.country, metadata: { campaignPublicId: access.campaign.publicId, status: application.status } });
+    if (application.status === 'pending' && access.campaign.storeId) await tellSupplier(session, access.campaign.storeId, { type: 'campaign_update', title: 'A promoter wants to join your campaign', body: `${access.actor.name || 'A promoter'} applied to ${access.campaign.name}.`, href: '/seller/affiliate' });
     return application;
   });
 }
@@ -382,7 +393,7 @@ function filtersFor(request, statuses) {
   if (request.query.after && !decodeCursor(request.query.after)) throw new AppError('Reload the campaign list before continuing.', 422, 'CAMPAIGN_QUERY_INVALID');
   return { search, status, statuses: [{ value: '', label: 'All' }, ...statuses.map(value => ({ value, label: value[0].toUpperCase() + value.slice(1) }))], after: String(request.query.after || '').slice(0, 512), params: {} };
 }
-function metrics(items) { return items.map(([label, value, note]) => ({ label, value: String(value), detail: note || 'Current account records', change: '', tone: 'neutral' })); }
+function metrics(items) { return items.map(([label, value, note]) => ({ label, value: String(value), detail: note || 'In your account', change: '', tone: 'neutral' })); }
 export async function promoterCampaignPage(request, mode) {
   const filters = filtersFor(request, mode === 'links' ? ['active', 'inactive'] : mode === 'content' ? ['completed'] : ['available', 'pending', 'approved', 'rejected', 'revoked']);
   const access = normalizeAccess(await promoterAccess(request));
@@ -417,18 +428,18 @@ export async function promoterCampaignPage(request, mode) {
     const result = pageResult(found, { limit: 20, total }); page = result.page;
     const names = new Map(historicalCampaigns.map(row => [key(row._id), row]));
     links = result.items.map(row => ({ publicId: row.publicId, destination: row.destination, channel: row.channel, couponCode: row.couponCode, subId: row.subId,
-      active: row.active, createdAt: row.createdAt, __v: row.__v || 0, url: '/r/' + row.token, campaignName: names.get(key(row.campaignId))?.name || '', campaignPublicId: names.get(key(row.campaignId))?.publicId || '' }));
+      active: row.active, createdAt: row.createdAt, __v: row.__v || 0, url: shareAddress('/r/' + row.token), campaignName: names.get(key(row.campaignId))?.name || '', campaignPublicId: names.get(key(row.campaignId))?.publicId || '' }));
     columns = ['Tracking link', 'Campaign', 'Channel', 'Destination', 'Status']; rows = links.map(row => ({ id: row.publicId, cells: [row.publicId, row.campaignName, row.channel || 'Direct', row.destination, row.active ? 'Active' : 'Inactive'], href: rowHref('link', row.publicId) }));
   } else if (mode === 'content') {
     const scope = { actorUserId: access.actor._id, country: access.country, type: 'promoter_content', resultSchemaKey: 'promoter_content_kit', 'result.campaignId': mongoose.trusted({ $in: approved.map(row => row.publicId) }), ...(search ? { 'result.campaignName': search } : {}) };
     const [found, total] = await Promise.all([AiJob.find(cursorScope(scope, filters.after)).sort(cursorSort()).limit(21).lean(), AiJob.countDocuments(scope)]);
     const result = pageResult(found, { limit: 20, total }); page = result.page;
     kits = result.items.map(row => ({ publicId: row.publicId, createdAt: row.createdAt, status: row.status, campaignName: row.result.campaignName, campaignId: row.result.campaignId,
-      channel: row.result.channel, caption: row.result.caption, whatsapp: row.result.whatsapp, posterText: row.result.posterText, hashtags: row.result.hashtags,
-      trackedUrl: /^\/r\/[A-Za-z0-9_-]{4,100}$/.test(row.result.trackedUrl || '') ? row.result.trackedUrl : '', disclosure: row.result.disclosure,
+      channel: row.result.channel, caption: withShareAddress(row.result.caption, row.result.trackedUrl), whatsapp: withShareAddress(row.result.whatsapp, row.result.trackedUrl), posterText: row.result.posterText, hashtags: row.result.hashtags,
+      trackedUrl: /^\/r\/[A-Za-z0-9_-]{4,100}$/.test(row.result.trackedUrl || '') ? shareAddress(row.result.trackedUrl) : '', disclosure: row.result.disclosure,
       generator: row.result.generator, policyVersion: row.result.policyVersion, approvedFacts: row.result.approvedFacts,
       assets: (row.result.assets || []).filter(asset => safeCampaignAssetUrl(asset.url)).map(asset => ({ type: asset.type, label: asset.label, url: safeCampaignAssetUrl(asset.url) })) }));
-    columns = ['Content kit', 'Campaign', 'Channel', 'Created', 'Status']; rows = kits.map(row => ({ id: row.publicId, cells: [row.publicId, row.campaignName, row.channel || 'Direct', new Date(row.createdAt).toLocaleDateString('en-GB', { timeZone: access.market.timeZone }), row.status], href: rowHref('kit', row.publicId) }));
+    columns = ['Content kit', 'Campaign', 'Channel', 'Created', 'Status']; rows = kits.map(row => ({ id: row.publicId, cells: [row.campaignName + ' post', row.campaignName, row.channel || 'Direct', new Date(row.createdAt).toLocaleDateString('en-GB', { timeZone: access.market.timeZone }), row.status], href: rowHref('kit', row.publicId) }));
   } else {
     let displayCampaigns = campaigns, records = dtos;
     if (mode === 'campaigns') {
@@ -454,9 +465,9 @@ export async function promoterCampaignPage(request, mode) {
     metrics: metrics([['Available campaigns', campaigns.length], ['Approved campaigns', approved.length], ['Active tracking links', activeLinkCount], [mode === 'content' ? 'Saved content kits' : 'Attributed visits', mode === 'content' ? kitCount : touchCount]]),
     campaigns: approved, marketplaceCampaigns: dtos, links, kits, selectedLink, selectedKit,
     detail: selectedCampaign ? { campaign: selectedCampaign, application: selectedCampaign.promoterApplication, products: selectedCampaign.products, assets: selectedCampaign.assets, facts: selectedCampaign.facts } : null,
-    insights: [{ title: 'Campaign access', text: 'Only active campaigns and approved products in ' + access.country + ' are available.' }, { title: 'Programme status', text: access.verification?.status === 'verified' ? 'Your promoter verification is current.' : 'Submit your channels and affiliate disclosure for review before applying or generating links.' }],
+    insights: [{ title: 'Campaign access', text: 'Campaigns and products available in ' + access.country + ' are available.' }, { title: 'Programme status', text: access.verification?.status === 'verified' ? 'Your promoter verification is current.' : 'Submit your channels and affiliate disclosure for review before applying or generating links.' }],
     health: { label: 'Programme verification', value: access.verification?.status === 'verified' ? 100 : 0,
-      rows: [{ label: 'Verification', value: access.verification?.status || 'draft' }, { label: 'Operating market', value: access.country }, { label: 'Tracking links', value: linkCount }], note: 'Programme approval is required to apply to campaigns and create tracked promotional content.' },
+      rows: [{ label: 'Verification', value: access.verification?.status || 'draft' }, { label: 'Operating market', value: access.country }, { label: 'Tracking links', value: linkCount }], note: 'Get approved as a promoter first. Then you can join campaigns and share links.' },
     workflow: [{ title: 'Browse campaigns', text: campaigns.length + ' active campaigns are available in your operating market.', label: 'Browse', href: '/promoter/marketplace' }, { title: 'Review applications', text: applications.length + ' applications for currently active campaigns.', label: 'Review', href: '/promoter/campaigns' }, { title: 'Share tracked links', text: activeLinkCount + ' tracking links are active.', label: 'Create link', href: '/promoter/links' }, { title: 'Use approved copy', text: kitCount + ' content kits have been saved.', label: 'Create content', href: '/promoter/content' }],
     create: ['links', 'content'].includes(mode) ? { label: mode === 'links' ? 'Create Tracking Link' : 'Create Content Kit', href: '#promoterCampaignEditor' } : { label: 'Browse Campaign Marketplace', href: '/promoter/marketplace' },
     exportHref: pathFor(mode) + '/export.csv' + (filters.search || filters.status || brand ? '?' + new URLSearchParams({ ...filters.params, ...(filters.search ? { search: filters.search } : {}), ...(filters.status ? { status: filters.status } : {}) }) : ''), linkCount };

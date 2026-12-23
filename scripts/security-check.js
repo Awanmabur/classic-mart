@@ -32,10 +32,10 @@ const recoveredIncludes = new Map([
     "include('customer-return-details',{returnRequest:row,proposalReturnTo:'/account/returns'})",
   ]],
   ['views/partials/business-main.ejs', [
-    "include('business-procurement-forms',{flow,money,link,statusTone})",
-    "include('business-quote-forms',{flow,money,link,statusTone})",
-    "include('business-invoice-forms',{flow,money,link,statusTone})",
-    "include('business-settings-forms',{flow,money,link,statusTone})",
+    "include('business-procurement-forms',{flow,money,link,statusTone,stateName})",
+    "include('business-quote-forms',{flow,money,link,statusTone,stateName})",
+    "include('business-invoice-forms',{flow,money,link,statusTone,stateName})",
+    "include('business-settings-forms',{flow,money,link,statusTone,stateName})",
   ]],
   ['views/partials/customer-case-history.ejs', [
     "include('customer-history-navigation',{historyPage:pageData.pagination?.refunds,historyLabel:'refunds'})",
@@ -61,8 +61,8 @@ const recoveredIncludes = new Map([
   ['views/partials/finance-standard-live.ejs', ["include('specialist-order-case-forms')"]],
   ['views/partials/moderation-standard-live.ejs', ["include('specialist-order-case-forms')"]],
   ['views/partials/seller-affiliate-forms.ejs', [
-    "include('seller-affiliate-editor-fields', { draft: {} })",
-    "include('seller-affiliate-editor-fields', { draft: campaign })",
+    "include('seller-affiliate-editor-fields', { draft: {}, products: flow.products })",
+    "include('seller-affiliate-editor-fields', { draft: campaign, products: flow.products })",
   ]],
   ['views/partials/seller-growth-forms.ejs', ["include('seller-subscription-billing')"]],
   ['views/partials/seller-standard-live.ejs', [

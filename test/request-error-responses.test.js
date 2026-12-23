@@ -48,7 +48,7 @@ test('unsupported JSON character sets return415 and HTML failures can render bef
   const encoding = await request(app).post('/api/probe').set('Content-Type', 'application/json; charset=iso-8859-1').send('{}').expect(415);
   assert.equal(encoding.body.error.code, 'REQUEST_ENCODING_UNSUPPORTED');
   const html = await request(app).post('/probe').set('Content-Type', 'application/json').set('Accept', 'text/html').send('{invalid').expect(400);
-  assert.match(html.text, /REQUEST BODY INVALID/);
+  assert.match(html.text, /REQUEST_BODY_INVALID/);
   assert.doesNotMatch(html.text, /\{invalid|SyntaxError/);
 });
 
@@ -98,7 +98,7 @@ test('real Mongo selection/network failures before session locals return safe503
       if (accept === 'application/json') {
         assert.equal(response.body.error.code, 'DATABASE_UNAVAILABLE');
         assert.equal(response.body.error.requestId, `mongo-outage-${index}`);
-      } else assert.match(response.text, /DATABASE UNAVAILABLE/);
+      } else assert.match(response.text, /DATABASE_UNAVAILABLE/);
     }
   }
   assert.equal(diagnostics.length, originalErrors.length * 2);

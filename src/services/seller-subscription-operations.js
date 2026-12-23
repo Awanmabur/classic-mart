@@ -73,7 +73,7 @@ export async function reviewSellerSubscriptionRequest(request, id, raw, { sessio
   if (input.decision === 'approve' && (!store || !['pending_verification', 'verified'].includes(store.status) || !plan
     || !authority.countries.some(country => country.code === row.country && country.currency === row.currency)
     || !termsEqual(row.terms, sellerPlanTerms(plan)))) throw new AppError('The plan or store changed. Submit a new request with current terms.', 409, 'SUBSCRIPTION_TERMS_CHANGED');
-  if (sameSellerId(actor._id, row.userId) || sameSellerId(actor._id, store?.ownerUserId) || await StoreMember.exists({ storeId: row.storeId, userId: actor._id, status: { $in: ['active', 'invited'] } }).session(session)) throw new AppError('An independent reviewer must decide this subscription.', 403, 'SUBSCRIPTION_REVIEW_CONFLICT');
+  if (sameSellerId(actor._id, row.userId) || sameSellerId(actor._id, store?.ownerUserId) || await StoreMember.exists({ storeId: row.storeId, userId: actor._id, status: { $in: ['active', 'invited'] } }).session(session)) throw new AppError('Someone else must decide this subscription, because you are involved in it.', 403, 'SUBSCRIPTION_REVIEW_CONFLICT');
   if (store) { const fence = await Store.updateOne({ _id: store._id, __v: store.__v || 0 }, { $inc: { __v: 1 } }, { session }); if (fence.modifiedCount !== 1) throw sellerConflict(); }
   if (input.decision === 'approve') { const planFence = await SubscriptionPlan.updateOne({ _id: plan._id, __v: plan.__v || 0, status: 'active' }, { $inc: { subscriptionReadRevision: 1 } }, { session }); if (planFence.modifiedCount !== 1) throw sellerConflict(); }
   row.status = input.decision === 'approve' ? 'approved' : 'rejected'; row.reviewReason = input.reason; row.reviewedByUserId = actor._id; row.reviewedAt = new Date(); if (row.status === 'approved') row.approvedTerms = row.terms.toObject(); await row.save({ session });
@@ -137,7 +137,7 @@ async function applySubscriptionVerification(id, data, tracking, request = null,
       sellerVersion(charge, administrativeRecovery.version);
       const recoveryStore = await Store.findById(charge.storeId).session(session);
       if (sameSellerId(authority.actor._id, charge.userId) || sameSellerId(authority.actor._id, recoveryStore?.ownerUserId)
-        || await StoreMember.exists({ storeId: charge.storeId, userId: authority.actor._id, status: { $in: ['active', 'invited'] } }).session(session)) throw new AppError('An independent reviewer must reconcile this payment.', 403, 'SUBSCRIPTION_REVIEW_CONFLICT');
+        || await StoreMember.exists({ storeId: charge.storeId, userId: authority.actor._id, status: { $in: ['active', 'invited'] } }).session(session)) throw new AppError('Someone else must confirm this payment, because you are involved in it.', 403, 'SUBSCRIPTION_REVIEW_CONFLICT');
       await writeAudit(request, 'super_admin.subscription_payment_reconciled', { actor: authority.actor, session, targetType: 'subscription_charge', targetPublicId: charge.publicId, country: charge.country, metadata: { reason: administrativeRecovery.reason } });
     }
     if (charge.providerTrackingId && tracking !== charge.providerTrackingId) throw new AppError('Provider tracking reference mismatch.', 400, 'PESAPAL_REFERENCE_MISMATCH');

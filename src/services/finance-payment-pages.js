@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
+import { minorAmount } from '../core/plain-amounts.js';
 import { PaymentIntent, Refund, Order, ReturnRequest, Dispute } from '../models/index.js';
 import { financeAccess, assertFinanceExportAccess } from './finance-workspace-access.js';
 import { cursorScope, cursorSort, pageResult, decodeCursor } from './pagination.js';
@@ -141,7 +142,7 @@ export async function loadFinancePaymentPage(request,pageId, { forPageResponse =
   if (!pageContext) await assertFinanceExportAccess(request, context);
   const doorRefunds=paymentPage?[]:await readyDoorRefunds(context.countries.map(row=>row.code));
   return {kind:'payments',pageId,doorRefunds,country:context.country,countries:context.countries.map(row=>({code:row.code,name:row.name,currency:row.currency})),market:context.market,currency:context.market?.currency||null,timeZone:context.market?.timeZone||'UTC',items,selected,refundOrder,returnContext,referredDisputes,idempotencyKey:refundOrder?.returnPublicId?'return-refund:'+refundOrder.returnPublicId:crypto.randomUUID(),
-    metrics:paymentPage?[{label:'Captured value',value:totalsLabel(summary,['succeeded','partially_refunded','refunded'],locale),detail:'Recorded captured intents, separated by currency'},
+    metrics:paymentPage?[{label:'Captured value',value:totalsLabel(summary,['succeeded','partially_refunded','refunded'],locale),detail:'Money received, per currency'},
       {label:'Successful payments',value:String(count(['succeeded','partially_refunded','refunded'])),detail:'Captured payment records'},
       {label:'Awaiting payment',value:String(count(['created','requires_action','pending','pending_collection'])),detail:'Open intents and COD collections'},
       {label:'Failed payments',value:String(count(['failed'])),detail:'Provider or verification failures'}]
@@ -154,7 +155,7 @@ export async function loadFinancePaymentPage(request,pageId, { forPageResponse =
     filters:{search:filters.search,status:filters.status,after:filters.after,country:context.country,statuses:[{value:'all',label:'All statuses'},...statuses.map(value=>({value,label:label(value)}))]},
     pagination:{...paged.page,nextHref:paged.page.hasMore?queryHref(base,filteredQuery,{after:paged.page.next}):''},page:paged.page,
     exportHref:queryHref(base+'/export.csv',filteredQuery),create:paymentPage?null:{label:'Record refund',href:'#finance-refund-request'},
-    insights:[{text:paymentPage?'Payment confirmation is verified with the provider. Dashboard actions do not infer payment success.':'Refund completion reverses the recorded settlement and requires a different operator for manual disbursement.',href:paymentPage?'/finance/reconciliation':'/finance/payments',label:paymentPage?'Review reconciliation':'Find payment'}],
+    insights:[{text:paymentPage?'Payment confirmation is verified with the provider. Dashboard actions do not infer payment success.':'Completing a refund takes the money back from the seller. If you pay it by hand, a different person must confirm it.',href:paymentPage?'/finance/reconciliation':'/finance/payments',label:paymentPage?'Review reconciliation':'Find payment'}],
     workflow:paymentPage?[{title:'Verify a payment',text:'Open a Pesapal payment to fetch its current verified provider outcome.',href:base,label:'Review payments'}]:[{title:'Record a refund',text:'Find the original payment, enter a reason and allocate partial amounts to order lines.',href:'/finance/payments',label:'Find payment'}]};
 }
 
@@ -176,8 +177,17 @@ function refundInput(body) {
     amountMinor:z.union([z.literal(''),z.coerce.number().int().positive().max(2_000_000_000)]).optional(),allocations:z.array(z.object({storePublicId:z.string().trim().min(4).max(100),productPublicId:z.string().trim().max(100).optional(),orderLineId:z.string().trim().min(4).max(100),grossMinor:z.coerce.number().int().positive().max(2_000_000_000)})).max(100).optional()}).parse(body);
   return {...parsed,amountMinor:parsed.amountMinor===''?undefined:parsed.amountMinor};
 }
-export async function requestFinanceRefund(request,body={}) {
-  const context=await financeAccess(request,{country:''}),input=refundInput(body);
+/** The refund form takes everyday amounts in the order's own currency. */
+async function typedRefund(context,body) {
+  const typed=Object.entries(body).filter(([key])=>key==='refundAmount'||key.startsWith('lineAmount:'));if(!typed.length)return body;
+  const rest=Object.fromEntries(Object.entries(body).filter(([key])=>!typed.some(([name])=>name===key)));
+  const order=await Order.findOne(and(context.countryScope,{publicId:String(body.orderId||'')})).select('totals.currency').lean();
+  if(!order)throw new AppError('Order not found.',404,'ORDER_NOT_FOUND');
+  for(const [key,value] of typed)if(String(value).trim())rest[key==='refundAmount'?'amountMinor':'line:'+key.slice('lineAmount:'.length)]=minorAmount(value,order.totals.currency);
+  return rest;
+}
+export async function requestFinanceRefund(request,rawBody={}) {
+  const context=await financeAccess(request,{country:''}),body=await typedRefund(context,rawBody),input=refundInput(body);
   if(!input.allocations){
     const lines=Object.entries(body).filter(([key,value])=>key.startsWith('line:')&&String(value).trim()&&String(value)!=='0');
     if(lines.length){const order=await Order.findOne(and(context.countryScope,{publicId:input.orderId})).select('items').lean();if(!order)throw new AppError('Order not found.',404,'ORDER_NOT_FOUND');input.allocations=lines.map(([key,value])=>{const line=order.items.find(row=>row.linePublicId===key.slice(5));if(!line)throw new AppError('Unknown order line.',422,'REFUND_ALLOCATION_INVALID');return{storePublicId:line.storePublicId,productPublicId:line.productPublicId,orderLineId:line.linePublicId,grossMinor:z.coerce.number().int().positive().max(2_000_000_000).parse(value)};});}

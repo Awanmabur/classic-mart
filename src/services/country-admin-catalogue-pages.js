@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Product, Store, StoreMember, SellerVerification, PromoterVerification, User, Category, Brand, Review, PlatformGrant, BusinessMember, BusinessOrganization, PlatformStaffInvitation, VerificationDocument } from '../models/index.js';
 import { AppError } from '../core/errors.js';
+import { isSoleSuperAdministrator } from './sole-administrator.js';
 import { cursorScope, decodeCursor, pageResult } from './pagination.js';
 import { countryAdminAccess, fenceCountryAdminAccess, assertCountryAdminReadAccess, countryAdminPublicContext } from './country-admin-workspace-access.js';
 import { writeAudit } from './audit.js';
@@ -12,6 +13,7 @@ import { moderationReviewPipeline } from './moderation-trust-pages.js';
 import { loadCountryAdminPromoterDetail, actCountryAdminPromoter, loadCountryAdminCustomerDetail, actCountryAdminCustomer } from './country-admin-people-actions.js';
 import { loadCountryAdminCategoryDetail, actCountryAdminCategory, loadCountryAdminReviewDetail, actCountryAdminReview } from './country-admin-catalogue-actions.js';
 import { csvCell } from '../core/csv.js';
+import { requestWith } from '../core/request-view.js';
 
 const SIZE = 25;
 export const COUNTRY_ADMIN_CATALOGUE_PATHS = Object.freeze({
@@ -29,7 +31,7 @@ const iso = value => value ? new Date(value).toISOString() : '';
 const assignment = (id, actor) => !id ? 'unassigned' : String(id) === String(actor._id) ? 'mine' : 'other';
 const assignmentLabel = value => ({ mine:'Assigned to you',other:'Assigned to another reviewer',unassigned:'Unassigned' })[value];
 const codes = context => context.country ? [context.country] : context.countries.map(row => row.code);
-const adminRequest = request => ({ ...request, user:request.user, session:request.session, sessionID:request.sessionID, device:request.device, query:request.query, get:request.get.bind(request), requiredOperationalWorkspace:'admin' });
+const adminRequest = request => requestWith(request, { requiredOperationalWorkspace:'admin' });
 function filters(request,pageId) {
   const value = z.object({ search:z.string().trim().max(100).default(''),status:z.enum(STATUSES[pageId]).default('all'),
     assignment:z.enum(['all','mine','unassigned']).default('all'),risk:z.enum(['all','high','standard']).default('all'),
@@ -114,7 +116,7 @@ async function selectedRecord(request,context,pageId,id,query) {
     const detail=await reviewerProductDetail(guarded,id),p=detail.product;
     if(!codes(context).includes(detail.store.country)) throw new AppError('Product not found.',404,'PRODUCT_NOT_FOUND');
     const product={publicId:p.publicId,title:p.title,description:p.description,tags:p.tags || [],attributes:p.attributes,videoUrl:p.videoUrl || '',status:p.status,version:p.__v || 0,
-      assignment:assignment(p.moderation?.assignedUserId,context.actor),firstReviewOwn:String(p.moderation?.firstApprovalByUserId || '') === String(context.actor._id),moderation:{reason:p.moderation?.reason || '',secondReviewRequired:Boolean(p.moderation?.secondReviewRequired),firstApprovalRecorded:Boolean(p.moderation?.firstApprovalByUserId),reviewHistory:safeHistory(p.moderation?.reviewHistory)}};
+      assignment:assignment(p.moderation?.assignedUserId,context.actor),firstReviewOwn:String(p.moderation?.firstApprovalByUserId || '') === String(context.actor._id) && !await isSoleSuperAdministrator(context.actor),moderation:{reason:p.moderation?.reason || '',secondReviewRequired:Boolean(p.moderation?.secondReviewRequired),firstApprovalRecorded:Boolean(p.moderation?.firstApprovalByUserId),reviewHistory:safeHistory(p.moderation?.reviewHistory)}};
     return {type:'product',productFlow:{product,store:{publicId:detail.store.publicId,name:detail.store.name,country:detail.store.country,status:detail.store.status},category:detail.category?{name:detail.category.name,attributes:detail.category.attributes}:null,brand:detail.brand?{name:detail.brand.name,status:detail.brand.status}:null,
       variants:detail.variants.map(row=>({publicId:row.publicId,title:row.title,sku:row.sku,priceMinor:row.priceMinor,compareAtMinor:row.compareAtMinor,currency:row.currency,weightGrams:row.weightGrams,active:row.active})),
       media:detail.media.map(row=>({publicId:row.publicId,altText:row.altText,status:row.status})),stocks:detail.stocks.map(row=>({sku:detail.variants.find(v=>String(v._id) === String(row.variantId))?.sku || 'Unavailable',warehouse:detail.warehouses.find(w=>String(w._id) === String(row.warehouseId))?.name || 'Unavailable',onHand:row.onHand,reserved:row.reserved,available:Number(row.onHand || 0)-Number(row.reserved || 0)-Number(row.damaged || 0)-Number(row.quarantined || 0)})),stockHasMore:detail.stockHasMore,error:'',draft:{}}};
@@ -148,16 +150,16 @@ export async function loadCountryAdminCataloguePage(request,pageId, { forPageRes
   const path=COUNTRY_ADMIN_CATALOGUE_PATHS[pageId],params={country:context.country,type:query.type,assignment:query.assignment,risk:query.risk,status:query.status,search:query.search};
   const reviewQueue=['admin-products','admin-seller-approvals','admin-promoter-approvals','admin-reviews'].includes(pageId);
   return {kind:'catalogue',pageId,context:countryAdminPublicContext(context),country:context.country,items,selected,page:result.page,columns:config.columns,
-    metrics:[{label:'Total records',value:stats.total,detail:'Current source records in your country scope'},{label:pageId === 'admin-customers'?'Suspended accounts':pageId === 'admin-categories'?'Policy attention':'Requires attention',value:stats.high,detail:'Recorded risk or current exceptional source state'},
+    metrics:[{label:'Total records',value:stats.total,detail:'In your countries'},{label:pageId === 'admin-customers'?'Suspended accounts':pageId === 'admin-categories'?'Policy attention':'Requires attention',value:stats.high,detail:'Something here needs a decision'},
       {label:reviewQueue?'Assigned to you':'Matching records',value:reviewQueue?stats.mine:result.page.total,detail:reviewQueue?'Your current claimed records':'Full count for the selected filters'},
-      {label:reviewQueue?'Unassigned':'Shown on this page',value:reviewQueue?stats.unassigned:result.page.count,detail:reviewQueue?'Available for independent assignment':'At most 25 source records'}],
+      {label:reviewQueue?'Unassigned':'Shown on this page',value:reviewQueue?stats.unassigned:result.page.count,detail:reviewQueue?'Nobody is working on these yet':'Shown 25 at a time'}],
     rows:items.map(row=>({id:row.publicId,href:path+'/'+encodeURIComponent(row.publicId)+'?'+new URLSearchParams(params),cells:cells(row,pageId)})),filters:{...query,country:context.country,params,
       statuses:STATUSES[pageId].filter(value=>pageId !== 'admin-categories' || value === 'all' || (query.type === 'categories'?['active','inactive']:['pending','approved','rejected']).includes(value)).map(value=>({value,label:value === 'all'?'All statuses':label(value)})),
       assignments:reviewQueue?[{value:'all',label:'All assignments'},{value:'mine',label:'Assigned to you'},{value:'unassigned',label:'Unassigned'}]:[],risks:[{value:'all',label:'All risk levels'},{value:'high',label:'Requires attention'},{value:'standard',label:'Standard'}],types:pageId === 'admin-categories'?[{value:'categories',label:'Categories'},{value:'brands',label:'Brands'}]:[]},
-    tableTitle:config.title,tableDescription:'Authoritative records from currently authorized markets.',exportHref:path+'/export.csv?'+new URLSearchParams(params),emptyText:'No source records match this view.',
-    insights:[{text:stats.high+' source records require attention.',href:path+'?'+new URLSearchParams({...params,risk:'high'}),label:'Review records requiring attention'}],
-    health:{label:'Current source records',value:null,rows:[{label:'Total',value:stats.total},{label:'Matches',value:result.page.total}],note:'Counts use the entire authorized source scope.'},
-    workflow:[{title:'Inspect the current source',text:'Open a record to review its saved evidence and current version.'},{title:reviewQueue?'Claim independently':'Confirm the full affected scope',text:reviewQueue?'Owners and current or invited store staff cannot decide their own cases.':'Changes require authority over every market affected by the record.'},{title:'Save a reasoned action',text:'The change and audit record are committed together.'}],activityHref:'/admin/reports'};
+    tableTitle:config.title,tableDescription:'Everything in the countries you manage.',exportHref:path+'/export.csv?'+new URLSearchParams(params),emptyText:'Nothing matches this view.',
+    insights:[{text:stats.high+' items need attention.',href:path+'?'+new URLSearchParams({...params,risk:'high'}),label:'Review records requiring attention'}],
+    health:{label:'Records',value:null,rows:[{label:'Total',value:stats.total},{label:'Matches',value:result.page.total}],note:'Counts use the entire authorized source scope.'},
+    workflow:[{title:'Inspect the current source',text:'Open an item to see its details and documents.'},{title:reviewQueue?'Claim it':'Check what will change',text:reviewQueue?'Owners and current or invited store staff cannot decide their own cases.':'Changes require authority over every market affected by the record.'},{title:'Save a reasoned action',text:'The change and audit record are committed together.'}],activityHref:'/admin/reports'};
 }
 export async function countryAdminCatalogueAction(request,pageId,action) {
   await countryAdminAccess(request);const guarded=adminRequest(request);
@@ -172,7 +174,7 @@ export async function countryAdminCatalogueAction(request,pageId,action) {
 async function authorizeSellerDocument(request) {
   const context=await countryAdminAccess(request),record=await SellerVerification.findOne({publicId:request.params.publicId}),store=record && await Store.findById(record.storeId);
   if(!record || !store || !codes(context).includes(store.country) || String(record.userId) !== String(store.ownerUserId)) throw new AppError('Document not found.',404,'DOCUMENT_NOT_FOUND');
-  if([store.ownerUserId,record.userId].some(id=>String(id) === String(context.actor._id)) || await StoreMember.exists({storeId:store._id,userId:context.actor._id,status:{$in:['active','invited']}})) throw new AppError('An independent reviewer must view this evidence.',403,'REVIEW_CONFLICT_OF_INTEREST');
+  if([store.ownerUserId,record.userId].some(id=>String(id) === String(context.actor._id)) || await StoreMember.exists({storeId:store._id,userId:context.actor._id,status:{$in:['active','invited']}})) throw new AppError('Someone else must look at this, because you are involved in it.',403,'REVIEW_CONFLICT_OF_INTEREST');
   const document=await VerificationDocument.findOne({publicId:request.params.documentId,verificationId:record._id,storeId:store._id,status:{$ne:'superseded'}}).select('+storageKey');
   if(!document || !record.documents.some(row=>row.mediaPublicId === document.publicId)) throw new AppError('Document not found.',404,'DOCUMENT_NOT_FOUND');
   return {context,record,store,document};
@@ -209,7 +211,7 @@ export async function streamCountryAdminCatalogueCsv(request,response,pageId) {
     for(const row of flow.rows) {
       const current=await assertCountryAdminReadAccess(request,context),config=catalogueConfig(current,pageId,query);
       const source=await config.Model.aggregate([...config.filtered,{$match:{publicId:row.id}},{$limit:1}]);
-      if(!source.length)throw new AppError('A source record changed during export.',409,'COUNTRY_ADMIN_SOURCE_CHANGED');
+      if(!source.length)throw new AppError('Something changed while the file was being made. Try again.',409,'COUNTRY_ADMIN_SOURCE_CHANGED');
       await assertCountryAdminReadAccess(request,context);
       if(!await chunk(response,[...cells(listDto(source[0],current,pageId,query),pageId),row.id].map(csvCell).join(',')+'\r\n'))return;
     }

@@ -1,4 +1,4 @@
-import { ZERO_DECIMAL_CURRENCIES } from '../core/plain-amounts.js';
+import { ZERO_DECIMAL_CURRENCIES, majorAmount, moneyStep } from '../core/plain-amounts.js';
 import { assetUrl } from '../core/public-assets.js';
 import { hasPermission, roleLabel } from '../core/roles.js';
 import { env } from '../config/env.js';
@@ -53,6 +53,7 @@ export function viewLocals(request, response, next) {
     currentPath: request.originalUrl || request.url || '/',
     deliveryCity: String(request.session?.deliveryCity || ''),
     deliveryLocation: request.session?.deliveryCity ? `${request.session.deliveryCity}, ${request.country?.name || ''}`.replace(/,\s*$/, '') : request.country?.name,
+    majorAmount, moneyStep,
     formatMoney(value, currency = request.country?.currency || request.user?.currency || 'UGX') {
       const code = String(currency || 'UGX').toUpperCase();
       const minor = Number(value || 0);

@@ -186,6 +186,7 @@ const operationalSearchLabel = superAdminLive ? 'Search platform accounts...' : 
   </div>
 
 
+  <% if (!liveCustomer) { %>
   <aside class="ai-drawer" id="classicAiDrawer" aria-hidden="true" aria-labelledby="classicAiTitle">
     <div class="ai-drawer-backdrop" data-ai-close></div>
     <section class="ai-drawer-panel" role="dialog" aria-modal="true">
@@ -206,6 +207,7 @@ const operationalSearchLabel = superAdminLive ? 'Search platform accounts...' : 
       <footer class="ai-drawer-foot"><span><svg><use href="#i-shield"></use></svg> Demo assistant · no external requests</span><kbd>Esc</kbd> closes</footer>
     </section>
   </aside>
+  <% } %>
 
   <div class="profile-menu" id="profileMenu">
     <button data-page-target="<%= adminLive ? 'admin-settings' : realSeller && sellerSettings ? 'seller-store' : 'profile' %>"><svg><use href="#i-user"></use></svg>Profile</button>

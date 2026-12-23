@@ -12,6 +12,7 @@ import { writeAudit } from './audit.js';
 import { hasPublicProductApproval } from './storefront.js';
 import { countryAdminAccess } from './country-admin-workspace-access.js';
 import { canonicalPhone } from '../core/phone.js';
+import { tellApprovers, tellPerson, tellSupplier } from './business-notices.js';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{4,100}$/);
 const money = z.coerce.number().int().min(0).max(10_000_000_000);
@@ -24,7 +25,7 @@ const clean = row => ({ publicId: row.publicId, version: Number(row.__v || 0), s
 const event = (type, message, actor) => ({ type, message, actorUserId: actor._id });
 export function businessInput(schema, value) {
   const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new AppError('Check the business form and submit valid values.', 422, 'BUSINESS_INPUT_INVALID');
+  if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message || 'Check the form and try again.', 422, 'BUSINESS_INPUT_INVALID');
   return parsed.data;
 }
 export function assertBusinessVersion(row, expected) {
@@ -75,7 +76,7 @@ export async function inviteBusinessMember(value, input) {
   return businessTransaction(value, 'members', async (context, session) => {
     if (data.role === 'admin' && context.member.role !== 'owner') throw new AppError('Only the business owner can appoint administrators.', 403, 'BUSINESS_OWNER_REQUIRED');
     const user = await User.findOne({ email: data.email, status: 'active', role: mongoose.trusted({ $in: ['customer','business'] }), platformAccessManagedAt: null }).session(session);
-    if (!user || businessSame(user._id, context.org.ownerUserId) || !user.emailVerifiedAt || await PlatformGrant.exists({userId:user._id}).session(session)) throw new AppError('An eligible verified registered business member is required.', 422, 'BUSINESS_MEMBER_INVALID');
+    if (!user || businessSame(user._id, context.org.ownerUserId) || !user.emailVerifiedAt || await PlatformGrant.exists({userId:user._id}).session(session)) throw new AppError('That person needs a Classic Mart customer or business account with a confirmed email first.', 422, 'BUSINESS_MEMBER_INVALID');
     await fenceBusinessRecord(User, user, session, { status: 'active', role: user.role, 'security.tokenVersion': user.security.tokenVersion });
     const existing = await BusinessMember.findOne({ organizationId: context.org._id, userId: user._id }).session(session);
     if (existing?.status !== 'revoked' && existing) throw new AppError('This person already has a membership or invitation.', 409, 'BUSINESS_MEMBER_EXISTS');
@@ -85,6 +86,7 @@ export async function inviteBusinessMember(value, input) {
       member = await existing.save({ session });
     } else [member] = await BusinessMember.create([{ publicId: publicId('bmem'), organizationId: context.org._id, userId: user._id, role: data.role, spendingLimitMinor: data.spendingLimitMinor, canApprove: data.canApprove, status: 'invited', invitedByUserId: context.actor._id,inviterTokenVersion:context.actor.security.tokenVersion }], { session });
     await audit(context, session, 'business.member.invited', member, { role: data.role });
+    await tellPerson(session, user._id, context.org.country, { title: `${context.org.companyName} invited you`, body: `Join ${context.org.companyName} on Classic Mart to help with its buying. Open the page to accept.`, href: '/business/overview' });
     return clean(member);
   });
 }
@@ -160,8 +162,10 @@ async function submitWithin(context, data, session) {
   const budget = data.budgetId ? await BusinessBudget.findOne({ publicId: data.budgetId, organizationId: context.org._id, currency: context.org.currency, active: true, periodStart: mongoose.trusted({ $lte: new Date() }), periodEnd: mongoose.trusted({ $gt: new Date() }) }).session(session) : null;
   if (data.budgetId && !budget) throw new AppError('Select an active budget in this business.', 409, 'BUSINESS_BUDGET_UNAVAILABLE');
   if (budget) await fenceBusinessRecord(BusinessBudget, budget, session, { active: true });
-  const [row] = await ProcurementRequest.create([{ publicId: publicId('bpr'), organizationId: context.org._id, requesterUserId: context.actor._id, requesterTokenVersion: context.actor.security.tokenVersion, budgetId: budget?._id, title: data.title, items, estimatedSubtotalMinor: subtotal, taxBps: policy.taxBps, estimatedTaxMinor: tax, taxPolicyVersion: policy.policyVersion, commercialPolicy: policy, estimatedTotalMinor: total, currency: context.org.currency, operationKey: data.idempotencyKey, timeline: [event('submitted','Request submitted for independent approval.',context.actor)] }], { session });
-  await audit(context, session, 'business.procurement.submitted', row); return row;
+  const [row] = await ProcurementRequest.create([{ publicId: publicId('bpr'), organizationId: context.org._id, requesterUserId: context.actor._id, requesterTokenVersion: context.actor.security.tokenVersion, budgetId: budget?._id, title: data.title, items, estimatedSubtotalMinor: subtotal, taxBps: policy.taxBps, estimatedTaxMinor: tax, taxPolicyVersion: policy.policyVersion, commercialPolicy: policy, estimatedTotalMinor: total, currency: context.org.currency, operationKey: data.idempotencyKey, timeline: [event('submitted','Request sent for approval.',context.actor)] }], { session });
+  await audit(context, session, 'business.procurement.submitted', row);
+  await tellApprovers(session, context.org, context.actor._id, { title: 'A purchase needs your approval', body: `${row.title} for ${context.org.companyName}.`, href: '/business/orders' });
+  return row;
 }
 export async function submitBusinessProcurement(value, input) {
   const data = businessInput(procurementInput, input);
@@ -193,7 +197,11 @@ export async function decideBusinessProcurement(value, publicIdValue, input) {
       row.status = 'approved'; row.approvedByUserId = context.actor._id; row.approvedAt = new Date();
     } else { row.status = 'rejected'; row.rejectedAt = new Date(); row.rejectionReason = data.reason; }
     row.timeline.push(event('decision.' + data.decision, data.reason || `Request ${data.decision}d by an independent approver.`, context.actor));
-    await row.save({ session }); await audit(context, session, 'business.procurement.' + data.decision, row); return clean(row);
+    await row.save({ session }); await audit(context, session, 'business.procurement.' + data.decision, row);
+    await tellPerson(session, row.requesterUserId, context.org.country, data.decision === 'approve'
+      ? { title: 'Your purchase was approved', body: `${row.title}. Next, ask the supplier for a price.`, href: '/business/quotes' }
+      : { title: 'Your purchase was not approved', body: `${row.title}. ${data.reason}`.trim(), href: '/business/orders' });
+    return clean(row);
   });
 }
 
@@ -223,7 +231,7 @@ export async function requestBusinessQuotation(value, input) {
     const procurement = await ProcurementRequest.findOne({ publicId: data.procurementRequestId, organizationId: context.org._id, status: mongoose.trusted({ $in: ['approved','partially_ordered'] }), closedAt: null }).session(session);
     if (!procurement) throw new AppError('An independently approved open request is required.', 409, 'BUSINESS_APPROVAL_REQUIRED');
     assertBusinessVersion(procurement, data.version); businessCommercialPolicy(procurement.commercialPolicy);
-    if (businessSame(procurement.requesterUserId, procurement.approvedByUserId)) throw new AppError('Independent approval is required.', 409, 'BUSINESS_INDEPENDENT_APPROVAL_REQUIRED');
+    if (businessSame(procurement.requesterUserId, procurement.approvedByUserId)) throw new AppError('Someone else in your company must approve this.', 409, 'BUSINESS_INDEPENDENT_APPROVAL_REQUIRED');
     const store = await Store.findOne({ publicId: data.storeId, country: context.org.country, currency: context.org.currency, status: 'verified' }).session(session);
     if (!store) throw new AppError('A verified supplier in your market is required.', 409, 'BUSINESS_SUPPLIER_UNAVAILABLE');
     if (await QuoteRequest.exists({ procurementRequestId: procurement._id, storeId: store._id, status: mongoose.trusted({ $in: ['requested','negotiating','responded'] }) }).session(session)) throw new AppError('An open quotation already exists for this supplier.', 409, 'BUSINESS_QUOTE_EXISTS');
@@ -233,7 +241,9 @@ export async function requestBusinessQuotation(value, input) {
     await validateBusinessItems(context, selected, session);
     await fenceBusinessRecord(ProcurementRequest, procurement, session, { status: procurement.status, closedAt: null });
     const [quote] = await QuoteRequest.create([{ publicId: publicId('bqr'), organizationId: context.org._id, procurementRequestId: procurement._id, requesterUserId: context.actor._id, storeId: store._id, storePublicId: store.publicId, country: context.org.country, currency: context.org.currency, approvedAmountMinor: businessApprovedAmount(procurement, selected, coverage.quantities), items: selected.map(line => ({ productPublicId: line.productPublicId, variantPublicId: line.variantPublicId, sku: line.sku, title: line.title, variantTitle: line.variantTitle, quantity: line.quantity, requestedUnitMinor: line.estimatedUnitMinor })), messages: data.message ? [{ actorType: 'buyer', actorUserId: context.actor._id, message: data.message }] : [] }], { session });
-    await audit(context, session, 'business.quotation.requested', quote); return clean(quote);
+    await audit(context, session, 'business.quotation.requested', quote);
+    await tellSupplier(session, store._id, { title: 'A company wants a price from you', body: `${context.org.companyName} asked for a price on ${selected.length} ${selected.length === 1 ? 'product' : 'products'}.`, href: '/seller/business-quotes' });
+    return clean(quote);
   });
 }
 export async function replyBusinessQuotation(value, publicIdValue, input) {
@@ -243,7 +253,9 @@ export async function replyBusinessQuotation(value, publicIdValue, input) {
     if (!row) throw new AppError('Open quotation not found.', 404, 'BUSINESS_QUOTE_NOT_FOUND');
     assertBusinessVersion(row, data.version);
     row.messages.push({ actorType: 'buyer', actorUserId: context.actor._id, message: data.message }); row.status = 'negotiating';
-    await row.save({ session }); await audit(context, session, 'business.quotation.replied', row); return clean(row);
+    await row.save({ session }); await audit(context, session, 'business.quotation.replied', row);
+    await tellSupplier(session, row.storeId, { title: `${context.org.companyName} replied to your offer`, body: data.message, href: '/seller/business-quotes' });
+    return clean(row);
   });
 }
 export async function businessCreditExposure(organizationId, session) {
@@ -274,7 +286,9 @@ export async function acceptBusinessQuotation(value, publicIdValue, input) {
     quote.status='accepted';quote.acceptedAt=new Date();await quote.save({session});
     const poId=publicId('bpo');
     const [po]=await PurchaseOrder.create([{publicId:poId,poNumber:`CM-${poId.toUpperCase()}`,organizationId:context.org._id,quoteRequestId:quote._id,procurementRequestId:procurement._id,storeId:quote.storeId,storePublicId:quote.storePublicId,issuedByUserId:context.actor._id,issuerTokenVersion:context.actor.security.tokenVersion,country:context.org.country,currency:context.org.currency,items:quote.items.map(line=>({productPublicId:line.productPublicId,variantPublicId:line.variantPublicId,sku:line.sku,title:line.title,variantTitle:line.variantTitle,quantity:line.quantity,unitMinor:line.offeredUnitMinor,lineMinor:line.offeredLineMinor})),approvedAmountMinor:approvedAmount,subtotalMinor:subtotal,taxBps:policy.taxBps,taxMinor,taxPolicyVersion:policy.policyVersion,totalMinor:total,commercialPolicy:policy,paymentTerms:data.paymentTerms,invoiceTermsDays:data.paymentTerms==='credit'?context.org.invoiceTermsDays:0,timeline:[event('issued','Buyer reviewed the seller offer and issued this purchase order.',context.actor)]}],{session});
-    await issuePurchaseOrderDocument(po,{session,issuedByUserId:context.actor._id});await audit(context,session,'business.purchase_order.issued',po);return clean(po);
+    await issuePurchaseOrderDocument(po,{session,issuedByUserId:context.actor._id});await audit(context,session,'business.purchase_order.issued',po);
+    await tellSupplier(session,quote.storeId,{title:'New company order',body:`${context.org.companyName} accepted your offer. Accept the order to start.`,href:'/seller/business-orders'});
+    return clean(po);
   });
 }
 export async function cancelBusinessProcurement(value, publicIdValue, input) {
@@ -386,6 +400,7 @@ export async function reviewBusinessCreditTerms(request,organizationPublicId,inp
     }else{org.invoiceTermsApproved=false;org.creditLimitMinor=0;org.invoiceTermsDays=0;}
     org.creditReviewedAt=new Date();org.creditReviewedByUserId=staff.actor._id;org.creditReviewDecision=data.decision;org.creditReviewReason=data.reason;
     await org.save({session});
+    await tellPerson(session,org.creditRequestedByUserId||org.ownerUserId,org.country,{title:({approve:'Your company credit was approved',reject:'Your company credit was not approved',revoke:'Your company credit has ended'})[data.decision],body:data.reason,href:'/business/settings'});
     await writeAudit(request,'business.credit.'+data.decision,{actor:staff.actor,country:org.country,targetType:'business_organization',targetPublicId:org.publicId,metadata:{limitMinor:org.creditLimitMinor,termsDays:org.invoiceTermsDays,reason:data.reason},session});
     return clean(org);
   });}finally{await session.endSession();}

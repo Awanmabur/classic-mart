@@ -47,7 +47,7 @@
         <form class="role-create-form" method="post" action="<%= contentEditor ? '/promoter/content' : '/promoter/links' %>">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="campaignId" value="<%= campaign.publicId %>"><input type="hidden" name="campaignVersion" value="<%= campaignVersionFor(campaign) %>"><input type="hidden" name="applicationVersion" value="<%= applicationVersionFor(campaign) %>">
           <div class="role-create-grid">
-            <% if (!contentEditor) { %><label class="role-create-field wide">Destination *<input name="destination" value="<%= draftForCampaign.destination || campaignDefaultDestination %>" maxlength="500" required placeholder="/products/approved-product-reference"><small><%= campaign.scope === 'marketplace' ? 'Use /products or an approved Classic Mart product page.' : 'Use a product page approved for this campaign.' %></small></label><% } %>
+            <% if (!contentEditor) { %><% if (campaign.scope !== 'marketplace' && campaign.products?.length) { %><label class="role-create-field wide">Product to share<select name="destination" required><% for (const product of campaign.products) { const productPage = product.href || '/products/' + product.publicId; %><option value="<%= productPage %>" <%= (draftForCampaign.destination || campaignDefaultDestination) === productPage ? 'selected' : '' %>><%= product.title || 'Product' %></option><% } %></select></label><% } else { %><label class="role-create-field wide">Page to share<input name="destination" value="<%= draftForCampaign.destination || campaignDefaultDestination %>" maxlength="500" required><small>Paste the address of a Classic Mart product, or keep /products to share the whole shop.</small></label><% } %><% } %>
             <label class="role-create-field">Channel<% if (allowedChannels.length) { %><select name="channel" required><% for (const channel of allowedChannels) { %><option value="<%= channel %>" <%= draftForCampaign.channel === channel ? 'selected' : '' %>><%= channel %></option><% } %></select><% } else { %><input name="channel" value="<%= draftForCampaign.channel || '' %>" maxlength="50" placeholder="For example, Instagram"><% } %></label>
             <% if (contentEditor) { %><label class="role-create-field">Market locale<input value="<%= campaignLocale %>" readonly></label><% } else { %>
               <label class="role-create-field">Coupon code<input name="couponCode" value="<%= draftForCampaign.couponCode || '' %>" maxlength="32" autocapitalize="characters" placeholder="Optional coupon code"></label>
@@ -66,8 +66,9 @@
     <% if (!campaignLinks.length) { %><p class="form-intro">You have no tracking links on this page.</p><% } %>
     <% for (const link of campaignLinks) { const linkPath = '/promoter/links/' + encodeURIComponent(link.publicId); const linkDraft = promoterCampaignFlow.draftId === link.publicId ? promoterCampaignDraft : {}; %>
       <details class="faq-item" id="link-<%= link.publicId %>" <%= promoterCampaignFlow.draftId === link.publicId || promoterCampaignFlow.selectedLink?.publicId === link.publicId ? 'open' : '' %>>
-        <summary><%= link.campaignName || link.campaignPublicId || 'Tracking link' %> · <%= link.publicId %> · <%= link.active ? 'Active' : 'Inactive' %></summary>
+        <summary><%= link.campaignName || 'Share link' %><%= link.channel ? ' · ' + link.channel : '' %> · <%= link.active ? 'Active' : 'Inactive' %></summary>
         <p class="form-intro">Share link: <a class="plain-link" href="<%= link.url %>"><%= link.url %></a></p>
+        <% if (link.active) { %><p><a class="outline-button" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=<%= encodeURIComponent((link.campaignName || 'Classic Mart') + '\n' + link.url) %>">Share on WhatsApp</a></p><% } %>
         <% if (link.active && promoterCampaignFlow.canPromote) { %>
           <form class="role-create-form" method="post" action="<%= linkPath %>/update">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= link.__v ?? link.version %>">
@@ -89,6 +90,7 @@
         <div class="role-form-grid"><label class="wide">Approved copy<textarea readonly rows="6"><%= kit.text || kit.caption || '' %></textarea></label><% if (kit.whatsapp) { %><label class="wide">WhatsApp message<textarea readonly rows="5"><%= kit.whatsapp %></textarea></label><% } %><% if (kit.posterText) { %><label class="wide">Poster copy<textarea readonly rows="4"><%= kit.posterText %></textarea></label><% } %></div>
         <% if (kit.disclosure || kit.disclosureText) { %><p class="form-intro"><strong>Required disclosure:</strong> <%= kit.disclosure || kit.disclosureText %></p><% } %>
         <% if (kit.trackedUrl) { %><p class="form-intro">Share link: <a class="plain-link" href="<%= kit.trackedUrl %>"><%= kit.trackedUrl %></a></p><% } %>
+        <% if (kit.whatsapp) { %><p><a class="outline-button" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=<%= encodeURIComponent(kit.whatsapp) %>">Share on WhatsApp</a></p><% } %>
         <% if (kit.hashtags) { %><p class="form-intro"><%= kit.hashtags %></p><% } %>
         <% for (const asset of (kit.assets || []).filter(asset => asset.approved !== false)) { if (asset.url) { %><p><a class="plain-link" href="<%= asset.url %>" target="_blank" rel="noopener noreferrer"><%= asset.label || campaignStatusLabel(asset.type) %></a></p><% } } %>
       </details>

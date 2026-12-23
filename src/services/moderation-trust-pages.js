@@ -12,6 +12,7 @@ import { queueCountryAdminAlert } from './country-admin-notifications.js';
 import { sellerOperationsAccess } from './seller-operations-access.js';
 import { clearStorefrontCache } from './storefront.js';
 import { csvCell } from '../core/csv.js';
+import { requestWith } from '../core/request-view.js';
 
 const SIZE = 25;
 const idValue = z.string().trim().min(4).max(100).regex(/^[A-Za-z0-9_-]+$/);
@@ -132,7 +133,7 @@ async function affectedStore(product, doc, session) {
 }
 
 export async function noConflict(actor, { product, store, reporter, buyer, disputer }, session) {
-  if ([reporter, buyer, disputer, product?.ownerUserId, store?.ownerUserId].some(value => value && same(value, actor._id))) throw new AppError('An independent reviewer must handle this record.', 403, 'MODERATION_CONFLICT_OF_INTEREST');
+  if ([reporter, buyer, disputer, product?.ownerUserId, store?.ownerUserId].some(value => value && same(value, actor._id))) throw new AppError('Someone else must handle this, because you are involved in it.', 403, 'MODERATION_CONFLICT_OF_INTEREST');
   const storeId = store?._id || product?.storeId;
   if (storeId && await StoreMember.exists({ storeId, userId: actor._id, status: mongoose.trusted({ $in: ['active', 'invited'] }) }).session(session)) throw new AppError('A current or invited member of the affected store cannot review this record.', 403, 'MODERATION_CONFLICT_OF_INTEREST');
 }
@@ -412,7 +413,7 @@ async function noticeParticipants(kind, doc, source, reason, session) {
     for (const userId of [store.ownerUserId, ...members.map(row => row.userId)]) {
       if (!userId || recipients.has(String(userId)) || same(userId, customer)) continue;
       recipients.add(String(userId));
-      await notifyUser(userId, doc.country, 'Store moderation update', `${doc.publicId}: ${reason}`.slice(0, 1500), kind === 'reviews' ? '/seller/reviews' : '/seller/settings', session);
+      await notifyUser(userId, doc.country, 'Store moderation update', reason.slice(0, 1500), kind === 'reviews' ? '/seller/reviews' : '/seller/settings', session);
     }
   }
 }
@@ -589,12 +590,12 @@ export async function loadModerationTrustPage(request, pageId) {
     records: rows.map(row => row.record), page: paged.page, filters: { ...query, statuses: query.statuses.map(value => ({ value, label: label(value) })), params },
     kindLinks: query.kind === 'reviews' ? [] : ['cases', 'signals'].map(kind => ({ kind, label: kind === 'cases' ? 'Customer concerns' : 'Risk signals', href: config.path + '?' + new URLSearchParams({ country: context.country, kind }) })),
     metrics: [{ label: 'Matching records', value: stats.total, detail: 'Verified current source links' }, { label: 'Awaiting review', value: stats.active, detail: 'Active records in this view' },
-      { label: 'Unassigned', value: stats.unassigned, detail: 'Ready for an independent claim' }, { label: 'Assigned to you', value: stats.mine, detail: 'Current saved claims' }],
+      { label: 'Unassigned', value: stats.unassigned, detail: 'Nobody is working on these yet' }, { label: 'Assigned to you', value: stats.mine, detail: 'Current saved claims' }],
     tableTitle: query.kind === 'reviews' ? 'Verified purchase review queue' : query.kind === 'cases' ? 'Customer trust concerns' : 'Recorded risk signals',
-    tableDescription: 'Current records with verified subject links within your assigned countries.', exportHref: config.path + '/export.csv?' + new URLSearchParams(params),
+    tableDescription: 'In the countries you review.', exportHref: config.path + '/export.csv?' + new URLSearchParams(params),
     emptyText: 'No verified records match this view.', insights: [{ text: stats.unassigned + ' matching records have no reviewer.', href: link({ assignment: 'unassigned' }), label: 'Review unassigned records' }],
     health: { label: 'Review queue', value: null, rows: [{ label: 'Awaiting review', value: stats.active }, { label: 'Assigned to you', value: stats.mine }], note: 'Counts use current record status and saved ownership.' },
-    workflow: [{ title: 'Check source evidence', text: 'Verify the original purchase or actual product and store.' }, { title: 'Claim independently', text: 'Affected buyers, reporters and store staff cannot own a decision.' },
+    workflow: [{ title: 'Check the details', text: 'Check the order, product and store.' }, { title: 'Claim it', text: 'Affected buyers, reporters and store staff cannot own a decision.' },
       { title: 'Record the outcome', text: 'The decision, public explanation, participant notices and audit save together.' }], activityHref: '/moderation/audit' };
 }
 
@@ -634,7 +635,7 @@ async function streamChunk(response, content) {
   });
 }
 export async function streamModerationTrustCsv(request, response, pageId) {
-  const context = await moderationAccess(request), pageRequest = { ...request, query: { ...request.query, after: '', record: undefined } };
+  const context = await moderationAccess(request), pageRequest = requestWith(request, { query: { ...request.query, after: '', record: undefined } });
   let flow = await loadModerationTrustPage(pageRequest, pageId);
   await transaction(async session => {
     const current = await moderationAccess(request, { session, country: context.country }); await fenceModerationAccess(current, session);

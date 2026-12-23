@@ -34,7 +34,7 @@ const tabs={
   'super-subscriptions':[['requests','Plan requests'],['plans','Plan catalogue'],['enrollments','Enrollments'],['charges','Billing attempts']],
   'super-finance':[['payments','Payments'],['refunds','Refunds'],['payouts','Payouts'],['reconciliation','Reconciliation']],
   'super-disputes':[['disputes','Disputes'],['trust','Trust cases']],
-  'super-security':[['findings','Security findings'],['alerts','Operational alerts'],['incidents','Incidents'],['workers','Worker heartbeats'],['evidence','Launch evidence']],
+  'super-security':[['findings','Security findings'],['alerts','Operational alerts'],['incidents','Incidents'],['workers','Worker heartbeats'],['evidence','Launch checklist']],
   'super-settings':[['countries','Markets'],['features','Feature flags'],['approvals','Change decisions'],['cms','Content'],['privacy','Privacy operations'],['business-credit','Business credit']],
 };
 // A reference column is left out of the page when the next column names the record.
@@ -182,7 +182,7 @@ export async function loadSuperAdminPage(request,pageId,{ deferTotals = false, l
       const found=await CmsContent.aggregate([{$match:{$and:[query,idQuery]}},{$set:{revisionCount:{$size:'$revisions'},revisions:{$slice:[{$reverseArray:{$filter:{input:'$revisions',as:'revision',cond:{$lt:['$$revision.version',selected.revisionBefore?Number(selected.revisionBefore):Number.MAX_SAFE_INTEGER]}}}},11]}}},{$project:{...projection(definition),revisionCount:1}}]);
       detail=found[0];if(detail){detail.revisionPage={hasMore:detail.revisions.length>10,next:detail.revisions.length>10?detail.revisions[9].version:null};detail.revisions=detail.revisions.slice(0,10);}
     }else detail=(await sourceRows(definition,query,{idQuery,limit:1}))[0];
-    if(!detail)throw new AppError('The source record is unavailable in this view.',404,'SUPER_ADMIN_RECORD_NOT_FOUND');detail={...detail,...(definition.Model===FeatureFlag?{rolloutVersion:detail.version}:{}),version:detail.__v||0};if(pageId==='super-settings'&&selected.tab==='countries')detail.sourceDigest=countryPolicyDigest(detail);
+    if(!detail)throw new AppError('This is not available here.',404,'SUPER_ADMIN_RECORD_NOT_FOUND');detail={...detail,...(definition.Model===FeatureFlag?{rolloutVersion:detail.version}:{}),version:detail.__v||0};if(pageId==='super-settings'&&selected.tab==='countries')detail.sourceDigest=countryPolicyDigest(detail);
     if(definition.Model===ApprovalRequest){
       detail.requester=await User.findById(detail.requestedByUserId).select('publicId name').lean();
       const sourcePaths={country:'/super/settings?tab=countries',feature_flag:'/super/settings?tab=features',cms:'/super/settings?tab=cms',subscription_plan:'/super/subscriptions?tab=plans',user:'/super/users'};

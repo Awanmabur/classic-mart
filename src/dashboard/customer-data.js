@@ -1,4 +1,4 @@
-import { CountrySetting, CustomerReward, Dispute, LoyaltyEntry, Notification, Order, Product, Refund, ReturnRequest, Shipment, SupportKnowledge, SupportTicket, TrustCase } from '../models/index.js';
+import { CountrySetting, CustomerReward, Dispute, LoyaltyEntry, Notification, Order, Product, Refund, ReturnRequest, Review, Shipment, SupportKnowledge, SupportTicket, TrustCase } from '../models/index.js';
 import { AppError } from '../core/errors.js';
 import { customerHistoryPage, customerHistoryWindow } from '../services/customer-history.js';
 import { listCustomerAddresses } from '../services/customer-addresses.js';
@@ -39,6 +39,17 @@ async function loadOverview(request){
   ]);
   return {recentOrders,orderCount,loyalty,wallet,wishlist,cart,unread,monthlySavingsMinor:Number(spendRows[0]?.monthlySavings||0),club:customerClubSummary(loyalty,Number(spendRows[0]?.total||0),market)};
 }
+/** Delivered items on this page of orders that the buyer has not reviewed yet. */
+async function reviewableItems(userId,orders){
+  const delivered=orders.filter(order=>order.fulfillmentState==='delivered');if(!delivered.length)return [];
+  const written=await Review.find({userId,orderPublicId:{$in:delivered.map(order=>order.publicId)}}).select('orderPublicId productPublicId').lean();
+  const done=new Set(written.map(row=>row.orderPublicId+'::'+row.productPublicId)),items=[];
+  for(const order of delivered)for(const item of order.items||[]){
+    const key=order.publicId+'::'+item.productPublicId;if(Number(item.deliveredQuantity||0)<1||done.has(key))continue;
+    done.add(key);items.push({key,title:item.title,variantTitle:item.variantTitle});
+  }
+  return items;
+}
 async function loadOrders(request){
   const status=request.query?.status||'all';
   if(typeof status!=='string'||!['all','processing','shipped','delivered'].includes(status))throw new AppError('Choose a valid order status.',422,'ORDER_FILTER_INVALID');
@@ -65,7 +76,8 @@ async function loadOrders(request){
     // Past purchases are a convenience: a failure here must not hide the orders.
     buyAgainItems(request,{limit:8}).catch(()=>[]),
   ]);
-  return {orders:page.items,pagination:page.pagination,filter:status,counts:counts[0]||{all:0,processing:0,shipped:0,returns:0},buyAgain};
+  const reviewable=await reviewableItems(request.user._id,page.items);
+  return {orders:page.items,reviewable,pagination:page.pagination,filter:status,counts:counts[0]||{all:0,processing:0,shipped:0,returns:0},buyAgain};
 }
 async function loadAddresses(request){
   const addresses=await listCustomerAddresses(request.user._id),edit=request.query?.edit;

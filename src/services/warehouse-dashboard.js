@@ -1,4 +1,5 @@
 import { AppError } from '../core/errors.js';
+import { isSoleSuperAdministrator } from './sole-administrator.js';
 import { InventoryDiscrepancy, InventoryMovement, ProductVariant, StockItem, Warehouse, WarehouseTask,
   WarehouseWave, Parcel, Order, InventoryReservation, Store, Shipment, AuditLog } from '../models/index.js';
 import { assertWarehouseAccess } from './warehouse-operations.js';
@@ -237,6 +238,7 @@ export async function loadWarehousePage(request, page = 'overview') {
     }
   }
   if (['inventory', 'reports'].includes(mode)) {
+    const soleAdministrator = await isSoleSuperAdministrator(scope.access.actor);
     const discrepancyQuery = query => InventoryDiscrepancy.find(query).select('publicId __v warehouseId variantId expectedOnHand countedOnHand variance reason status stockVersionSnapshot countedAt countedByUserId reviewedByUserId reviewedAt reviewNote createdAt')
       .populate('warehouseId', 'publicId name').populate('variantId', 'sku title').populate('countedByUserId', 'name').populate('reviewedByUserId', 'name')
       .lean();
@@ -251,8 +253,8 @@ export async function loadWarehousePage(request, page = 'overview') {
       sku: row.variantId?.sku || '', title: row.variantId?.title || '', expectedOnHand: row.expectedOnHand, countedOnHand: row.countedOnHand, variance: row.variance,
       reason: row.reason, status: row.status, countedAt: row.countedAt, countedByName: row.countedByUserId?.name || '', reviewedAt: row.reviewedAt,
       reviewedByName: row.reviewedByUserId?.name || '', reviewNote: row.reviewNote,
-      recountRequired: !Number.isSafeInteger(row.stockVersionSnapshot), canApprove: Number.isSafeInteger(row.stockVersionSnapshot) && scope.access.supervisor && row.status === 'pending_review' && !same(row.countedByUserId?._id, scope.access.actor._id),
-      canReview: scope.access.supervisor && row.status === 'pending_review' && !same(row.countedByUserId?._id, scope.access.actor._id) }));
+      recountRequired: !Number.isSafeInteger(row.stockVersionSnapshot), canApprove: Number.isSafeInteger(row.stockVersionSnapshot) && scope.access.supervisor && row.status === 'pending_review' && (soleAdministrator || !same(row.countedByUserId?._id, scope.access.actor._id)),
+      canReview: scope.access.supervisor && row.status === 'pending_review' && (soleAdministrator || !same(row.countedByUserId?._id, scope.access.actor._id)) }));
   }
   if (mode === 'picking' || mode === 'overview') {
     const waveQuery = query => WarehouseWave.find(query).select('publicId __v warehouseId status assignedUserId taskCount totalQuantity dueAt startedAt')

@@ -59,7 +59,7 @@ router.post('/seller/verification/documents', ...seller, uploadLimit, sellerActi
   await parseUpload(request, response);
   return uploadSellerVerificationDocument(request);
 }, 'Verification document uploaded.'));
-router.post('/seller/verification/submit', ...seller, mutationLimit, sellerAction(submitSellerVerification, 'Verification submitted for independent review.'));
+router.post('/seller/verification/submit', ...seller, mutationLimit, sellerAction(submitSellerVerification, 'Verification sent for review.'));
 router.post('/seller/verification/appeal', ...seller, mutationLimit, sellerAction(appealSellerVerification, 'Appeal submitted for review.'));
 router.get('/seller/verification/documents/:documentId', ...seller, asyncHandler(async (request, response) => {
   const document = await readableVerificationDocument(request, request.params.documentId);

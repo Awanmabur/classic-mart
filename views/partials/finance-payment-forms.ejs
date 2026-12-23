@@ -24,12 +24,12 @@
   <% } else if (selectedFinanceRecord.canComplete) { %>
     <form method="post" action="/finance/refunds/<%= encodeURIComponent(selectedFinanceRecord.publicId) %>/complete" class="role-form-grid">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= selectedFinanceRecord.version %>">
-      <label ><span>Verified disbursement reference</span><input name="reference" minlength="4" maxlength="180" required autocomplete="off"></label>
-      <p class="wide form-intro">Confirm the merchant portal or disbursement record first. A different operator must confirm the refund.</p>
+      <label ><span>Payment reference</span><input name="reference" minlength="4" maxlength="180" required autocomplete="off"></label>
+      <p class="wide form-intro">Check the payment provider first. A different person must confirm the refund.</p>
       <div class="wide"><button class="primary-button" type="submit">Confirm refund completion</button></div>
     </form>
   <% } else if (paymentFlow.pageId === 'finance-refunds' && selectedFinanceRecord.status === 'processing') { %>
-    <p class="wide form-intro">A different finance operator must confirm this refund after verifying its disbursement.</p>
+    <p class="wide form-intro">A different Finance person must check the payment and confirm this refund.</p>
   <% } %>
   <% if (paymentFlow.pageId === 'finance-refunds' && selectedFinanceRecord.nonDisbursementReview) { const review = selectedFinanceRecord.nonDisbursementReview; %>
     <div class="role-form-grid">
@@ -64,7 +64,7 @@
   <div class="role-form-grid"><div><span>Return</span><strong><%= returnContext.publicId %></strong></div><div><span>Order</span><strong><%= returnContext.orderPublicId %></strong></div><div><span>Inspected refund</span><strong><%= formatMoney(returnContext.amountMinor, returnContext.currency) %></strong></div><div><span>Referred on</span><strong><%= formatDate(returnContext.referredAt) %></strong></div>
     <% for (const item of returnContext.items) { %><div><span><%= item.title %> · <%= item.quantity %> returned</span><strong><%= formatMoney(item.grossMinor, returnContext.currency) %></strong></div><% } %>
   </div>
-  <% if (returnContext.status === 'refunded') { %><p class="form-intro">The linked refund is confirmed and posted to the ledger.</p><% } else if (selectedFinanceRecord && ['failed','cancelled'].includes(selectedFinanceRecord.status)) { %><p class="form-intro">The linked refund did not complete. Review its recorded provider outcome and reconcile this case before taking further financial action.</p><a class="soft-button" href="/finance/reconciliation">Review reconciliation</a><% } else if (returnContext.status === 'refund_processing') { %><p class="form-intro">The linked refund has been recorded. Confirm the actual disbursement before completing it.</p><% } else { %><p class="form-intro">The amount and order lines come from the received goods and completed Warehouse inspection.</p><% } %>
+  <% if (returnContext.status === 'refunded') { %><p class="form-intro">The linked refund is confirmed and posted to the ledger.</p><% } else if (selectedFinanceRecord && ['failed','cancelled'].includes(selectedFinanceRecord.status)) { %><p class="form-intro">The linked refund did not complete. Review its recorded provider outcome and reconcile this case before taking further financial action.</p><a class="soft-button" href="/finance/reconciliation">Review reconciliation</a><% } else if (returnContext.status === 'refund_processing') { %><p class="form-intro">The refund is saved. Confirm it was paid before finishing.</p><% } else { %><p class="form-intro">The amount and order lines come from the received goods and completed Warehouse inspection.</p><% } %>
 </section>
 <% } %>
 <% if (paymentFlow.pageId === 'finance-refunds' && paymentFlow.doorRefunds && paymentFlow.doorRefunds.length) { %>
@@ -100,12 +100,12 @@
       <% if (refundOrder.returnPublicId) { %><input type="hidden" name="returnPublicId" value="<%= refundOrder.returnPublicId %>"><input type="hidden" name="returnVersion" value="<%= refundOrder.returnVersion %>"><% } %>
       <div ><span>Order</span><strong><%= refundOrder.publicId %> · <%= refundOrder.country %> · <%= refundOrder.currency %></strong></div>
       <div ><span>Remaining refundable balance</span><strong><%= formatMoney(refundOrder.payment.remainingRefundMinor, refundOrder.currency) %></strong></div>
-      <% if (refundOrder.returnPublicId) { %><div><span>Inspected refund amount</span><strong><%= formatMoney(refundOrder.returnAmountMinor, refundOrder.currency) %></strong><input type="hidden" name="amountMinor" value="<%= refundOrder.returnAmountMinor %>"></div><% } else { %><label ><span>Amount in minor units (<%= refundOrder.currency %>)</span><input name="amountMinor" type="number" min="1" max="<%= refundOrder.payment.remainingRefundMinor %>" step="1" placeholder="Leave blank for the remaining balance"></label><% } %>
+      <% if (refundOrder.returnPublicId) { %><div><span>Inspected refund amount</span><strong><%= formatMoney(refundOrder.returnAmountMinor, refundOrder.currency) %></strong><input type="hidden" name="amountMinor" value="<%= refundOrder.returnAmountMinor %>"></div><% } else { %><label ><span>Amount to refund (<%= refundOrder.currency %>)</span><input name="refundAmount" type="number" min="<%= moneyStep(refundOrder.currency) %>" max="<%= majorAmount(refundOrder.payment.remainingRefundMinor, refundOrder.currency) %>" step="<%= moneyStep(refundOrder.currency) %>" placeholder="Leave blank for the remaining balance"></label><% } %>
       <label class="wide"><span>Refund reason</span><textarea name="reason" minlength="3" maxlength="300" required rows="3"></textarea></label>
       <% for (const item of refundOrder.items) { %>
-        <% if (refundOrder.returnPublicId) { %><div><span><%= item.title %> · inspected line amount</span><strong><%= formatMoney(item.refundMinor, refundOrder.currency) %></strong><input type="hidden" name="line:<%= item.orderLineId %>" value="<%= item.refundMinor %>"></div><% } else { %><label ><span><%= item.title %> · line amount in minor units</span><input name="line:<%= item.orderLineId %>" type="number" min="0" max="<%= item.lineTotalMinor %>" step="1" value="0"></label><% } %>
+        <% if (refundOrder.returnPublicId) { %><div><span><%= item.title %> · inspected line amount</span><strong><%= formatMoney(item.refundMinor, refundOrder.currency) %></strong><input type="hidden" name="line:<%= item.orderLineId %>" value="<%= item.refundMinor %>"></div><% } else { %><label ><span>For <%= item.title %> (<%= refundOrder.currency %>)</span><input name="lineAmount:<%= item.orderLineId %>" type="number" min="0" max="<%= majorAmount(item.lineTotalMinor, refundOrder.currency) %>" step="<%= moneyStep(refundOrder.currency) %>" value="0"></label><% } %>
       <% } %>
-      <% if (refundOrder.returnPublicId) { %><p class="wide form-intro">This refund is bound to the inspected return. Its amount and order lines must match the authoritative goods receipt.</p><% } else { %><p class="wide form-intro">For partial or follow-up refunds, assign the refund amount to the purchased lines. Line amounts must total the refund amount. A full untouched payment can be refunded without line amounts.</p><% } %>
+      <% if (refundOrder.returnPublicId) { %><p class="wide form-intro">This amount comes from the goods the warehouse received and inspected, so it cannot be changed here.</p><% } else { %><p class="wide form-intro">To refund everything, leave the amounts as they are. To refund part of an order, enter the total and split it across the items; the item amounts must add up to the total.</p><% } %>
       <div class="wide"><button class="primary-button" type="submit">Record refund</button></div>
     </form>
   <% } %>

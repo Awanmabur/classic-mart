@@ -115,7 +115,7 @@ export async function requestSuperPlanPublication(request,id,raw){
 export async function applySuperPlanApproval({approval,context,session,soleAdministrator=false}){
   if(context.actor.role!=='super_admin'||!context.grant||context.grant.role!=='super_admin'||!context.grant.operationalCountries.includes('*'))throw new AppError('A global Super Admin grant is required.',403,'SUPER_ADMIN_GRANT_REQUIRED');
   const plan=await SubscriptionPlan.findOne({publicId:approval.targetPublicId,audience:'seller',country:approval.country}).session(session);if(!plan)throw changed();checkVersion(plan,approval.payload.sourceVersion);
-  if(digest(sellerPlanTerms(plan))!==approval.payload.termsDigest||!soleAdministrator&&(String(plan.updatedByUserId)===String(context.actor._id)||String(plan.createdByUserId)===String(context.actor._id)))throw new AppError('An independent reviewer must verify unchanged plan terms.',403,'SUBSCRIPTION_PLAN_REVIEW_CONFLICT');
+  if(digest(sellerPlanTerms(plan))!==approval.payload.termsDigest||!soleAdministrator&&(String(plan.updatedByUserId)===String(context.actor._id)||String(plan.createdByUserId)===String(context.actor._id)))throw new AppError('Someone else must check this plan.',403,'SUBSCRIPTION_PLAN_REVIEW_CONFLICT');
   const next=approval.payload.status;if(!['active','retired'].includes(next)||next==='active'&&plan.status!=='draft'||next==='retired'&&plan.status!=='active')throw changed();
   plan.status=next;await plan.save({session});return {subscriptionPlan:plan.publicId,status:plan.status};
 }

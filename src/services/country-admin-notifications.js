@@ -78,7 +78,7 @@ export async function queueCountryAdminAlert({country,kind='priority',sourceType
     if(grantFence.modifiedCount !== 1)continue;
     await Notification.create([{publicId:publicId('ntf'),userId:recipient._id,country,type:'country_admin_work',
       title:sourceType === 'campaign'?'Seller affiliate campaign awaiting review':kind === 'priority'?'High risk Country Admin work awaiting review':'Country Admin appeal or dispute awaiting review',
-      body:'A recorded marketplace source requires independent review in your authorized country.',importance:kind === 'priority'?'high':'normal',
+      body:'Something in your country is waiting for your review.',importance:kind === 'priority'?'high':'normal',
       href:source.path+'?'+new URLSearchParams({record:sourcePublicId,country})}],{session});count++;
   }
   return count;

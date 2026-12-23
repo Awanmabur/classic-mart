@@ -45,7 +45,7 @@ export async function queueModerationAlert({ country, kind = 'priority', href },
   }
   await Notification.create(recipients.map(actor => ({ publicId: publicId('ntf'), userId: actor._id, country,
     type: 'moderation_work', title: kind === 'priority' ? 'High risk work awaiting review' : 'Moderation escalation awaiting review',
-    body: kind === 'priority' ? 'Recorded Moderation work is ready for independent review.' : 'A recorded Moderation escalation needs review and supporting evidence.',
+    body: kind === 'priority' ? 'Moderation work is waiting for you.' : 'A recorded Moderation escalation needs review and supporting evidence.',
     importance: kind === 'priority' ? 'high' : 'normal', href })), { session, ordered: true });
   return recipients.length;
 }
