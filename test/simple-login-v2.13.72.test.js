@@ -38,7 +38,7 @@ test('simple login bypasses MFA verification and onboarding gates without removi
   assert.match(auth,/requireVerified[\s\S]*env\.auth\.simpleLogin[\s\S]*return next\(\)/);
   assert.match(auth,/requireOnboarding[\s\S]*env\.auth\.simpleLogin[\s\S]*return next\(\)/);
   assert.match(auth,/enforcePrivilegedMfaEnrollment[\s\S]*env\.auth\.simpleLogin[\s\S]*return next\(\)/);
-  assert.match(identity,/if \(!env\.auth\.simpleLogin && user\.security\?\.mfaEnabled\)/);
+  assert.match(identity,/if \(!env\.auth\.simpleLogin && !env\.security\.mfaPaused && user\.security\?\.mfaEnabled\)/);
   assert.match(identity,/if \(!env\.auth\.simpleLogin\) \{[\s\S]*verify-email[\s\S]*verify-phone[\s\S]*onboarding/);
   assert.match(identity,/router\.get\('\/mfa'/);
   assert.match(identity,/router\.get\('\/verify-email'/);
