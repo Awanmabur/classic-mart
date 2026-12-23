@@ -10,7 +10,7 @@ import { canAccessWorkspace, allowedWorkspacesFor } from '../dashboard/access.js
 import { liveSellerAccountHeader as liveAccountHeader } from '../dashboard/live-account-header.js';
 import { sellerNavigation, SELLER_LIVE_ROUTES } from '../dashboard/seller-navigation.js';
 import { uploadProductImage } from '../services/media.js';
-import { scanUpload } from '../services/malware.js';
+import { scanUpload, scannerDidNotRun } from '../services/malware.js';
 import { snapToSellSuggestion } from '../services/snap-to-sell.js';
 import { sellerProductList, sellerProductOptions, sellerProductDetail, createSellerProduct, updateSellerProduct, setSellerProductDoorTrial,
   addSellerProductVariant, updateSellerProductVariant, createSellerProductWarehouse, adjustSellerProductStock,
@@ -72,7 +72,7 @@ function sellerAction(work, message, mode = 'detail') {
       return response.redirect(productPath(request.params.publicId || product.publicId));
     } catch (error) {
       const status = error.name === 'ZodError' ? 422 : error.status;
-      if (![422, 409, 413].includes(status) || request.accepts(['html', 'json']) === 'json') throw error;
+      if ((![422, 409, 413].includes(status) && !scannerDidNotRun(error)) || request.accepts(['html', 'json']) === 'json') throw error;
       response.status(status);
       return sellerPage(request, response, mode, error.name === 'ZodError' ? error.issues[0].message : error.message);
     }

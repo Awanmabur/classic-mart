@@ -9,6 +9,7 @@ import { setFlash } from '../middleware/view.js';
 import { canAccessWorkspace } from '../dashboard/access.js';
 import { renderSellerStore } from '../dashboard/seller-store-view.js';
 import { uploadVerificationImage } from '../services/media.js';
+import { scannerDidNotRun } from '../services/malware.js';
 import {
   sellerVerificationRecord, verificationDetail, uploadSellerVerificationDocument, submitSellerVerification,
   appealSellerVerification, reviewerVerificationRecord, reviewSellerVerification, readableVerificationDocument,
@@ -42,7 +43,7 @@ function sellerAction(work, message) {
     try { await work(request, response); setFlash(request, 'success', message); return response.redirect('/seller/verification'); }
     catch (error) {
       const status = error.name === 'ZodError' ? 422 : error.code === 'LIMIT_FILE_SIZE' ? 413 : error.status;
-      if (![422, 409, 413].includes(status) || request.accepts(['html', 'json']) === 'json') throw error;
+      if ((![422, 409, 413].includes(status) && !scannerDidNotRun(error)) || request.accepts(['html', 'json']) === 'json') throw error;
       response.status(status);
       return sellerPage(request, response, error.name === 'ZodError' ? error.issues[0].message : error.code === 'LIMIT_FILE_SIZE' ? 'Upload an image smaller than 8 MB.' : error.message);
     }

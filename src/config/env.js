@@ -259,6 +259,8 @@ export const env = Object.freeze({
   clamavPath: process.env.CLAMAV_PATH || 'clamscan',
   clamavHost: process.env.CLAMAV_HOST || '127.0.0.1',
   clamavPort: integer(process.env.CLAMAV_PORT, 3310),
+  // ClamAV itself warns at 7 days, so that is the most this allows.
+  clamavMaxSignatureAgeDays: Math.min(7, Math.max(1, integer(process.env.CLAMAV_MAX_SIGNATURE_AGE_DAYS, 2))),
   smtp: Object.freeze({
     host: process.env.SMTP_HOST || '',
     port: integer(process.env.SMTP_PORT, 587),
