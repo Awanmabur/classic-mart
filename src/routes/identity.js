@@ -224,12 +224,14 @@ router.post(
       const input = loginSchema.parse(request.body);
       const user = await authenticate(input.email, input.password, request);
       await hydratePlatformAuthorization(user);
-      if (!env.auth.simpleLogin && user.security?.mfaEnabled) {
+      if (!env.auth.simpleLogin && !env.security.mfaPaused && user.security?.mfaEnabled) {
         await beginMfaChallenge(request, user, false, input.next);
         await writeSecurityEvent(request, 'mfa.challenge_started', { actor: user, category: 'mfa', severity: 'low', result: 'success' });
         return response.redirect('/mfa');
       }
       await establishSession(request, user, false);
+      // A password-only session must not count as verified once MFA is back on.
+      if (env.security.mfaPaused) request.session.mfaVerifiedMethod = 'paused';
       await hydrateBusinessAuthorization({ user, session: request.session });
       rememberSellerSignup(request, user, input.next);
       await writeAudit(request, 'identity.login', {
@@ -394,6 +396,7 @@ router.post(
       }
       response.clearCookie('cm_ref', { path: '/' });
       await establishSession(request, user, false);
+      if (env.security.mfaPaused) request.session.mfaVerifiedMethod = 'paused';
       if (env.auth.simpleLogin) {
         setFlash(request, 'success', 'Your account was created. You are signed in.');
       } else if (!codeSent) {

@@ -40,12 +40,12 @@ test('an email outage does not strand a new account', { skip: !uri, timeout: 60_
   assert.match((await agent.get('/verify-email').expect(200)).text, /could not send the email code/);
   assert.equal(await models.VerificationToken.countDocuments({ consumedAt: null }), 0);
   const resend = await submit(agent, '/verify-email', '/verify-email/resend', {});
-  assert.equal(resend.status, 502);
+  assert.equal(resend.status, 503);
   assert.match(resend.text, /Email delivery failed[\s\S]*Send a New Code/);
   const correct = person().email;
   assert.equal((await submit(agent, '/verify-email', '/verify-email/change', { email: correct })).headers.location, '/verify-email');
   assert.ok(await models.User.exists({ emailNormalized: correct }));
   const forgot = await submit(request.agent(app), '/forgot-password', '/forgot-password', { identity: correct });
-  assert.equal(forgot.status, 502);
+  assert.equal(forgot.status, 503);
   assert.match(forgot.text, /id="forgotPasswordForm"/);
 });

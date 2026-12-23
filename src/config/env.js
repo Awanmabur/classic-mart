@@ -72,6 +72,9 @@ const publicRegistrationTypes = openRegistrationTypes({ production: nodeEnv === 
 if (nodeEnv === 'production' && boolean(process.env.SIMPLE_LOGIN, false)) {
   throw new Error('SIMPLE_LOGIN cannot bypass verification or MFA in production.');
 }
+// Temporary owner switch: sign-in and staff pages stop asking for a second factor.
+// Enrolled factors stay saved, so removing the setting restores every check.
+const mfaPaused = boolean(process.env.MFA_PAUSED, false);
 const simpleLoginMode = nodeEnv !== 'production' && boolean(process.env.SIMPLE_LOGIN, false);
 const mediaStorageDriver = String(process.env.MEDIA_STORAGE_DRIVER || (nodeEnv === 'production' ? '' : 'filesystem')).trim().toLowerCase();
 const storagePersistence = String(process.env.STORAGE_PERSISTENCE || '').trim().toLowerCase();
@@ -333,7 +336,8 @@ export const env = Object.freeze({
     cspStyleReportOnly: boolean(process.env.CSP_STYLE_REPORT_ONLY, false),
     idsEnabled: boolean(process.env.IDS_ENABLED, true),
     ipsEnabled: boolean(process.env.IPS_ENABLED, true),
-    privilegedMfaRequired: simpleLoginMode ? false : boolean(process.env.PRIVILEGED_MFA_REQUIRED, nodeEnv === 'production'),
+    mfaPaused,
+    privilegedMfaRequired: simpleLoginMode || mfaPaused ? false : boolean(process.env.PRIVILEGED_MFA_REQUIRED, nodeEnv === 'production'),
     integrityKey: secret('SECURITY_INTEGRITY_KEY', 'development-only-security-integrity-key-change-before-production'),
     eventRetentionDays: Math.max(30, integer(process.env.SECURITY_EVENT_RETENTION_DAYS, 180)),
     highEventRetentionDays: Math.max(180, integer(process.env.SECURITY_HIGH_EVENT_RETENTION_DAYS, 730)),
