@@ -9,7 +9,7 @@ import { setFlash } from '../middleware/view.js';
 import { canAccessWorkspace, allowedWorkspacesFor } from '../dashboard/access.js';
 import { liveSellerAccountHeader as liveAccountHeader } from '../dashboard/live-account-header.js';
 import { sellerNavigation, SELLER_LIVE_ROUTES } from '../dashboard/seller-navigation.js';
-import { uploadProductImage } from '../services/media.js';
+import { uploadListingPhotos, uploadProductImage } from '../services/media.js';
 import { scanUpload, scannerDidNotRun } from '../services/malware.js';
 import { snapToSellSuggestion } from '../services/snap-to-sell.js';
 import { sellerProductList, sellerProductOptions, sellerProductDetail, createSellerProduct, updateSellerProduct, setSellerProductDoorTrial,
@@ -29,6 +29,8 @@ const seller = [...common, (request, _response, next) => canAccessWorkspace(requ
 const reviewer = moderationPageGates();
 const mutationLimit = rateLimit({ scope: 'seller-products:1', windowMs: 15 * 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
 const uploadLimit = rateLimit({ scope: 'seller-products:2', windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
+// A listing has up to ten photos and each is its own upload, so one product must not use up the allowance.
+const photoLimit = rateLimit({ scope: 'seller-products:4', windowMs: 15 * 60_000, limit: 150, standardHeaders: 'draft-8', legacyHeaders: false });
 const shareLimit = rateLimit({ scope: 'seller-products:3', windowMs: 15 * 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
 const productPath = id => '/seller/products/' + encodeURIComponent(id);
 
@@ -36,7 +38,7 @@ function preservedDraft(request) {
   const draft = {};
   for (const [field, max] of Object.entries({ title: 180, description: 5000, categoryPublicId: 100, brandPublicId: 100, tags: 500, videoUrl: 800,
     variantTitle: 120, sku: 64, price: 30, compareAt: 30, barcode: 64, weightGrams: 20, optionName: 60, optionValue: 80, active: 5,
-    altText: 180, position: 10, reason: 300, reorderPoint: 20, quantity: 20, variantPublicId: 100, warehousePublicId: 100, name: 140, city: 120, address: 300 })) {
+    altText: 180, position: 10, reason: 300, reorderPoint: 20, quantity: 20, variantPublicId: 100, warehousePublicId: 100, name: 140, warehouseName: 120, city: 120, address: 300, doorTrial: 5 })) {
     if (typeof request.body?.[field] === 'string') draft[field] = request.body[field].slice(0, max);
   }
   for (const [field, value] of Object.entries(request.body || {}).slice(0, 80)) {
@@ -64,12 +66,18 @@ async function sellerPage(request, response, mode = 'detail', error = '') {
         canArchive: ['draft', 'submitted', 'changes_requested', 'approved', 'published', 'rejected'].includes(product?.status),
         publicHref: product?.status === 'published' ? '/products/' + encodeURIComponent(product.publicId) : '' } } });
 }
-function sellerAction(work, message, mode = 'detail') {
+function sellerAction(work, message, mode = 'detail', { steps = false, quiet = false } = {}) {
   return asyncHandler(async (request, response) => {
     try {
       const product = await work(request, response);
+      const href = productPath(request.params.publicId || product.publicId);
+      // The Add Product page saves in steps and opens the product itself at the end.
+      if (steps && request.accepts(['html', 'json']) === 'json') {
+        if (!quiet) setFlash(request, 'success', message);
+        return response.json({ publicId: product.publicId, version: product.__v, status: product.status, href });
+      }
       setFlash(request, 'success', message);
-      return response.redirect(productPath(request.params.publicId || product.publicId));
+      return response.redirect(href);
     } catch (error) {
       const status = error.name === 'ZodError' ? 422 : error.status;
       if ((![422, 409, 413].includes(status) && !scannerDidNotRun(error)) || request.accepts(['html', 'json']) === 'json') throw error;
@@ -78,7 +86,7 @@ function sellerAction(work, message, mode = 'detail') {
     }
   });
 }
-const parseUpload = (request, response) => new Promise((resolve, reject) => uploadProductImage(request, response, error => {
+const parseUpload = (request, response, upload = uploadProductImage) => new Promise((resolve, reject) => upload(request, response, error => {
   if (error) return reject(error.name === 'MulterError' ? new AppError(error.code === 'LIMIT_FILE_SIZE' ? 'Upload an image smaller than 8 MB.' : 'Upload one product image using the image field.', error.code === 'LIMIT_FILE_SIZE' ? 413 : 422, error.code) : error);
   try { verifyDeferredCsrf(request); resolve(); } catch (csrfError) { reject(csrfError); }
 }));
@@ -114,14 +122,14 @@ router.get('/seller/products/:publicId', ...seller, asyncHandler((request, respo
 for (const [id, href] of [['seller-products', '/seller/products'], ['seller-add-product', '/seller/products/new']]) {
   router.get('/dashboard/' + id, ...seller.slice(0, 6), (request, response) => response.redirect(308, href + new URL(request.originalUrl, 'http://localhost').search));
 }
-router.post('/seller/products', ...seller, mutationLimit, sellerAction(createSellerProduct, 'Product draft created.', 'create'));
-// Snap to sell: one photo in, a suggested listing out. Nothing is saved until the seller presses Save.
+router.post('/seller/products', ...seller, mutationLimit, sellerAction(createSellerProduct, 'Product draft created.', 'create', { steps: true }));
+// Snap to sell: up to four photos of one item in, a suggested listing out. Nothing is saved until the seller presses Save.
 router.post('/seller/products/snap', ...seller, uploadLimit, asyncHandler(async (request, response) => {
-  await parseUpload(request, response);
-  if (!request.file?.buffer) throw new AppError('Take or choose a photo of your item.', 422, 'SNAP_IMAGE_REQUIRED');
-  await scanUpload(request.file.buffer);
+  await parseUpload(request, response, uploadListingPhotos);
+  if (!request.files?.length) throw new AppError('Take or choose a photo of your item.', 422, 'SNAP_IMAGE_REQUIRED');
+  await Promise.all(request.files.map(file => scanUpload(file.buffer)));
   response.set('Cache-Control', 'private, no-store');
-  response.json(await snapToSellSuggestion(request, request.file.buffer));
+  response.json(await snapToSellSuggestion(request, request.files.map(file => file.buffer)));
 }));
 for (const [suffix, handler, message] of [
   ['update', updateSellerProduct, 'Product details saved.'], ['variants', addSellerProductVariant, 'Variant added.'],
@@ -129,10 +137,10 @@ for (const [suffix, handler, message] of [
   ['stock', adjustSellerProductStock, 'Stock adjustment recorded.'], ['images/reorder', reorderSellerProductImages, 'Image order saved.'],
   ['door-trial', setSellerProductDoorTrial, 'Try at the door setting saved.'],
 ]) router.post('/seller/products/:publicId/' + suffix, ...seller, mutationLimit, sellerAction(handler, message));
-router.post('/seller/products/:publicId/images', ...seller, uploadLimit, sellerAction(async (request, response) => {
+router.post('/seller/products/:publicId/images', ...seller, photoLimit, sellerAction(async (request, response) => {
   await parseUpload(request, response); return uploadSellerProductImage(request);
-}, 'Product image uploaded.'));
-router.post('/seller/products/:publicId/images/:mediaId/replace', ...seller, uploadLimit, sellerAction(async (request, response) => {
+}, 'Product image uploaded.', 'detail', { steps: true, quiet: true }));
+router.post('/seller/products/:publicId/images/:mediaId/replace', ...seller, photoLimit, sellerAction(async (request, response) => {
   await parseUpload(request, response); return uploadSellerProductImage(request);
 }, 'Product image replaced.'));
 router.post('/seller/products/:publicId/images/:mediaId', ...seller, mutationLimit, sellerAction(request => {
@@ -142,7 +150,7 @@ router.post('/seller/products/:publicId/images/:mediaId', ...seller, mutationLim
 }, 'Product image updated.'));
 for (const action of ['submit', 'publish', 'archive', 'reopen']) router.post('/seller/products/:publicId/' + action, ...seller, mutationLimit,
   sellerAction(request => transitionSellerProduct(request, action === 'reopen' ? 'draft' : action),
-    ({ submit: 'Product sent for review.', publish: 'Product published. Use the share card to post it on WhatsApp, TikTok or Facebook.', archive: 'Product archived.', reopen: 'Product returned to draft. Submit it for review after editing.' })[action]));
+    ({ submit: 'Product sent for review.', publish: 'Product published. Use the share card to post it on WhatsApp, TikTok or Facebook.', archive: 'Product archived.', reopen: 'Product returned to draft. Submit it for review after editing.' })[action], 'detail', { steps: action === 'submit' }));
 
 async function reviewPage(request, response, error = '') {
   const flow = await loadModerationCataloguePage(request, 'moderator-products', { forPageResponse: ['GET', 'HEAD'].includes(request.method) });

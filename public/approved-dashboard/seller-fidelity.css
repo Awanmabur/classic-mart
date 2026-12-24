@@ -43,20 +43,14 @@ body[data-dashboard-workspace="seller"] .seller-standard-live .form-panel > form
   body[data-dashboard-workspace="seller"] .seller-standard-live .role-table td { white-space: normal; }
 }
 
-/* Snap to sell: one photo fills in a new listing. */
+/* Add Product: the photos fill in the listing, and everything a review needs is on one page. */
 .snap-to-sell { border: 1px dashed #fdba8c; background: linear-gradient(135deg, #fff7f0, #ffffff 70%); }
-.snap-head { display: flex; gap: 14px; align-items: flex-start; }
-.snap-head h2 { margin: 0 0 4px; font-size: 1.05rem; }
-.snap-head p { margin: 0; color: #475569; font-size: .9rem; line-height: 1.45; }
-.snap-icon { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: #ff6500; color: #fff; }
-.snap-icon svg { width: 24px; height: 24px; }
 .snap-body { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 14px; }
 .snap-pick { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: 14px; background: #ff6500; color: #fff; font-weight: 700; cursor: pointer; }
 .snap-pick span { color: #fff; }
 .snap-pick:hover { background: #e85d00; }
 .snap-pick:focus-within { outline: 3px solid #172033; outline-offset: 2px; }
 .snap-to-sell[data-busy="true"] .snap-pick { opacity: .7; cursor: progress; }
-.snap-preview { width: 88px; height: 88px; object-fit: cover; border-radius: 14px; border: 1px solid #fde2cf; background: #fff; }
 .snap-status { margin: 12px 0 0; min-height: 1.2em; color: #334155; font-size: .9rem; line-height: 1.45; }
 .snap-status[data-state="busy"] { color: #b45309; }
 .snap-status[data-state="done"] { color: #166534; font-weight: 600; }
@@ -71,9 +65,43 @@ body[data-dashboard-workspace="seller"] .seller-standard-live .form-panel > form
 .snap-similar strong { font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snap-similar small { color: #475569; font-size: .78rem; }
 label.snap-filled > :is(input, select, textarea) { border-color: #fb923c; box-shadow: 0 0 0 3px rgba(255, 101, 0, .14); background-color: #fffaf5; }
-.snap-ready-note { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: #ecfdf5; color: #166534; font-weight: 600; font-size: .9rem; }
+.create-photo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+.create-photo-list:empty { display: none; }
+.create-photo-list li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; min-width: 0; }
+.create-photo-list img { width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid #fde2cf; border-radius: 14px; background: #fff; }
+.create-photo-list li[data-state="uploading"] img { opacity: .5; }
+.create-photo-list li[data-state="saved"] img { border-color: #16a34a; }
+.create-photo-list li[data-state="failed"] img { border: 2px solid #b91c1c; }
+.create-photo-badge { position: absolute; top: 6px; left: 6px; padding: 2px 8px; border-radius: 999px; background: #172033; color: #fff; font-size: .72rem; font-weight: 700; }
+.create-photo-actions { display: flex; gap: 6px; }
+.create-photo-actions button { flex: 1; min-height: 36px; padding: 0 6px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #334155; font-size: .76rem; font-weight: 600; cursor: pointer; }
+.create-photo-actions button:hover { border-color: #fb923c; color: #b45309; }
+.product-create .wide { grid-column: 1 / -1; }
+.product-create .checkout-remember { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; line-height: 1.45; }
+.product-create .checkout-remember input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; }
+.product-create .role-publish-card .form-intro { margin-bottom: 14px; }
+.snap-status a { color: inherit; text-decoration: underline; }
+.create-price-hint { margin: 10px 0 0; color: #475569; font-size: .85rem; }
+.create-options [data-options-body] { display: grid; gap: 10px; margin-top: 12px; }
+.create-options [data-options-body][hidden], .product-create .role-form-grid[hidden] { display: none; }
+.create-options [data-option-add] { justify-self: start; }
+.create-option-rows { display: grid; gap: 10px; }
+.create-option-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 10px; align-items: end; }
+.create-option-row label { display: grid; gap: 6px; min-width: 0; color: #35425a; font-size: 12px; font-weight: 500; }
+.create-option-row input { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid #dce4ef; border-radius: 12px; color: #17213b; background: #fff8f3; font-size: 12px; }
+.create-option-row button { min-height: 44px; }
+.create-checklist { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; font-size: .86rem; }
+.create-checklist li { position: relative; padding-left: 26px; color: #475569; line-height: 1.4; }
+.create-checklist li::before { content: ''; position: absolute; left: 0; top: 1px; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid #cbd5e1; border-radius: 50%; }
+.create-checklist li[data-done="true"] { color: #166534; }
+.create-checklist li[data-done="true"]::before { border-color: #16a34a; background: #16a34a; }
+.create-checklist li[data-done="true"]::after { content: ''; position: absolute; left: 6px; top: 4px; width: 4px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.create-checklist a { color: #b45309; font-weight: 600; }
 @media (max-width: 620px) {
-  .snap-pick { flex: 1 1 100%; }
+  .snap-body > * { flex: 1 1 100%; }
+  .create-photo-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .create-photo-actions { flex-direction: column; }
+  .create-option-row { grid-template-columns: 1fr 1fr; padding-bottom: 12px; border-bottom: 1px solid #f1e3d8; }
 }
 
 /* Share card: a picture to post on WhatsApp Status, TikTok or Facebook. */
@@ -87,3 +115,4 @@ label.snap-filled > :is(input, select, textarea) { border-color: #fb923c; box-sh
 .seller-share-actions { display: grid; gap: 8px; }
 .seller-share-status { min-height: 1.2em; margin: 0; color: #4f5967; font-weight: 700; overflow-wrap: anywhere; }
 .seller-share-status:empty { display: none; }
+.product-create [hidden] { display: none !important; }

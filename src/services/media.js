@@ -16,9 +16,9 @@ const acceptedInputTypes = new Set([
   'image/avif',
 ]);
 
-export const uploadProductImage = multer({
+const productImageUpload = (files) => multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 8, fieldArrayIndexLimit: 16 },
+  limits: { fileSize: 8 * 1024 * 1024, files, fields: 8, fieldArrayIndexLimit: 16 },
   fileFilter(_request, file, callback) {
     if (!acceptedInputTypes.has(file.mimetype)) {
       return callback(
@@ -31,7 +31,11 @@ export const uploadProductImage = multer({
     }
     return callback(null, true);
   },
-}).single('image');
+});
+
+export const uploadProductImage = productImageUpload(1).single('image');
+// Up to four photos of one item, read together to write its listing. They are never stored.
+export const uploadListingPhotos = productImageUpload(4).array('image', 4);
 
 export const uploadVerificationImage = multer({
   storage: multer.memoryStorage(),
