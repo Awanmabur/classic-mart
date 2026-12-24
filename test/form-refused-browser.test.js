@@ -32,9 +32,18 @@ test('A refused form keeps what the person typed, except secrets', async t => {
   await page.goto(url);
   await page.fill('[name=title]', 'Lamp'); await page.fill('[name=note]', 'Two lines'); await page.selectOption('[name=size]', 'L');
   await page.check('[name=agree]'); await page.fill('[name=password]', 'private');
-  await page.click('button'); await page.click('text=Go back and fix it');
+  await page.click('button'); await page.waitForURL('**/save'); await page.waitForLoadState('load');
+  await page.click('text=Go back and fix it'); await page.waitForURL(url); await page.waitForLoadState('load');
   assert.deepEqual(await page.evaluate(() => [...document.forms[0].elements].slice(0, 5).map(field => field.type === 'checkbox' ? field.checked : field.value)),
     ['Lamp', 'Two lines', 'L', true, '']);
   await page.reload();
   assert.equal(await page.inputValue('[name=title]'), '', 'the typed values are used once');
+
+  // A slow connection: the person goes back before the error page's script runs.
+  await page.fill('[name=title]', 'Second lamp');
+  await page.route('**/form-submission.js', route => route.abort());
+  await page.click('button'); await page.waitForURL('**/save');
+  await page.unroute('**/form-submission.js');
+  await page.click('text=Go back and fix it'); await page.waitForURL(url); await page.waitForLoadState('load');
+  assert.equal(await page.inputValue('[name=title]'), 'Second lamp', 'kept without the error page script');
 });

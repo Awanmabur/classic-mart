@@ -91,7 +91,12 @@
     store(last?.path === from ? { ...last, refused: true } : null);
   } else {
     store(null);
-    const form = last?.refused && last.path === here() && [...document.forms].filter(item => formKey(item) === last.action)[last.index];
+    // On a slow connection people go back before the error page's script has run.
+    // Its address is the form's own action, so arriving from there means the same.
+    const pathOf = address => { try { return new URL(address, location.href).pathname; } catch { return ''; } };
+    const cameFromRefusal = Boolean(last?.action && document.referrer) && pathOf(last.action) !== location.pathname
+      && pathOf(document.referrer) === pathOf(last.action);
+    const form = (last?.refused || cameFromRefusal) && last.path === here() && [...document.forms].filter(item => formKey(item) === last.action)[last.index];
     if (form) {
       const queues = last.values;
       for (const field of form.elements) {
