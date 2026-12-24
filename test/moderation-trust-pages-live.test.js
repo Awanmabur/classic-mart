@@ -173,6 +173,8 @@ test('Moderation reviews and trust cases use independent claims, actual sources,
       await moderator.client.post(url).set('Accept', 'application/json').send({ action: 'claim', version: current }).expect(403);
       await moderator.client.post(url).set('Accept', 'application/json').set('x-csrf-token', token).send({ action: 'publish', version: current, reason: 'Recorded buyer evidence supports publication.' }).expect(409);
       await moderator.client.post(url).set('Accept', 'application/json').set('x-csrf-token', token).send({ action: 'claim' }).expect(422);
+      const refused = await moderator.client.post(url).type('form').set('Accept', 'text/html').send({ _csrf: token, action: 'publish', version: current, reason: 'Clear evidence supports this.' }).expect(409);
+      assert.match(refused.text, /class="flash error|role="alert"/, 'a refused form comes back as the same page with the reason');
       const claimed = await moderator.client.post(url).set('Accept', 'application/json').set('x-csrf-token', token).send({ action: 'claim', version: current }).expect(200);
       assert.equal(claimed.body.record.version, current + 1);
       await assert.rejects(act('reviews', ownedReview, { action: 'publish', version: claimed.body.record.version, reason: 'Another operator cannot decide a claimed review.' }, second), error => error.code === 'MODERATION_CLAIM_REQUIRED');
@@ -224,7 +226,7 @@ test('Moderation reviews and trust cases use independent claims, actual sources,
       await assert.rejects(claim('reviews', Review, disputed, seller), error => error.status === 403);
       for (const entry of [platformSeller, buyer, activeMember, invitedMember]) await assert.rejects(claim('reviews', Review, disputed, entry), error => error.code === 'MODERATION_CONFLICT_OF_INTEREST');
       const ownPage = await pages.loadModerationTrustPage(req(buyer, { record: disputed.publicId }), 'moderator-reviews');
-      assert.equal(ownPage.selected.canAct, false); assert.match(ownPage.selected.independenceReason, /independent|store/i);
+      assert.equal(ownPage.selected.canAct, false); assert.match(ownPage.selected.independenceReason, /someone else|store/i);
       const separate = await seededReview(primary); await compatibility.publishReview(req(), separate.review.publicId, { decision: 'publish', reason: 'A genuine legacy caller receives an independent recorded decision.' });
       const membership = await StoreMember.create({ publicId: id('stm'), storeId: primary.store._id, userId: formerDisputer.user._id, role: 'support', status: 'active', invitedByUserId: seller.user._id });
       const historical = await pages.disputeOwnedReview(req(formerDisputer), separate.review.publicId, 'This affected store support employee requests review.');

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
+import { isSoleSuperAdministrator } from './sole-administrator.js';
 import { AppError } from '../core/errors.js';
 import { env } from '../config/env.js';
 import { publicId } from '../core/ids.js';
@@ -204,8 +205,8 @@ export async function transitionShipment({ shipment, nextStatus, actorUserId, pr
     await shipmentSource(current,{session,write:true});
     if(current.cod?.required&&!profile.codEnabled)throw new AppError('This delivery account is not approved to collect COD.',403,'DELIVERY_COD_NOT_ALLOWED');
     if (!canTransitionShipment(current.status, nextStatus)) throw new AppError('Shipment status transition is not allowed.', 409, 'SHIPMENT_TRANSITION_INVALID');
-    if (['in_transit','delivered','return_to_sender','returned'].includes(nextStatus) && !current.pickedUpAt) throw new AppError('Verify physical collection before moving goods in carrier custody.',409,'DELIVERY_COLLECTION_REQUIRED');
-    if (nextStatus === 'picked_up' && current.pickedUpAt) throw new AppError('This parcel is already in carrier custody.',409,'SHIPMENT_TRANSITION_INVALID');
+    if (['in_transit','delivered','return_to_sender','returned'].includes(nextStatus) && !current.pickedUpAt) throw new AppError('Confirm the parcel was collected first.',409,'DELIVERY_COLLECTION_REQUIRED');
+    if (nextStatus === 'picked_up' && current.pickedUpAt) throw new AppError('This parcel is already with a rider.',409,'SHIPMENT_TRANSITION_INVALID');
     if (['return_to_sender','returned'].includes(nextStatus) && !String(reason || '').trim()) throw new AppError('Describe the physical return to sender.',422,'REASON_REQUIRED');
     if(current.proofLockedUntil&&current.proofLockedUntil>new Date())throw new AppError('Proof-code verification is temporarily locked after repeated failures.',429,'PROOF_LOCKED');
     if(current.kind==='outbound'){
@@ -221,7 +222,7 @@ export async function transitionShipment({ shipment, nextStatus, actorUserId, pr
       if(nextStatus==='picked_up'||nextStatus==='delivered'){
         const parcels=await Parcel.find({shipmentId:current._id}).select('status').session(session).lean();
         const expected=nextStatus==='picked_up'?'handed_over':'in_transit';
-        if(!parcels.length||parcels.length!==current.parcelCount||parcels.some(parcel=>parcel.status!==expected))throw new AppError(nextStatus==='picked_up'?'Every seller parcel must be packed and handed over before carrier pickup.':'Every seller parcel must remain in carrier custody before delivery.',409,nextStatus==='picked_up'?'PARCEL_HANDOFF_REQUIRED':'PARCEL_DELIVERY_STATE');
+        if(!parcels.length||parcels.length!==current.parcelCount||parcels.some(parcel=>parcel.status!==expected))throw new AppError(nextStatus==='picked_up'?'Every seller parcel must be packed and handed over before carrier pickup.':'All parcels in this order must be with the rider before delivery.',409,nextStatus==='picked_up'?'PARCEL_HANDOFF_REQUIRED':'PARCEL_DELIVERY_STATE');
       }
     }
     const verifyField=nextStatus==='picked_up'?'pickupCodeHash':['delivered','returned'].includes(nextStatus)?'deliveryCodeHash':'';
@@ -346,7 +347,7 @@ export async function reviewInventoryDiscrepancy({ discrepancyPublicId, decision
     await withWarehouseTransaction(session,async session=>{
       const discrepancy = await InventoryDiscrepancy.findOne({ publicId: discrepancyPublicId, status: 'pending_review' }).session(session);
       if (!discrepancy) throw new AppError('Pending inventory discrepancy not found.', 404, 'INVENTORY_DISCREPANCY_NOT_FOUND');
-      if (String(discrepancy.countedByUserId) === String(actorUserId)) throw new AppError('The operator who counted stock cannot approve or reject their own variance.', 409, 'INVENTORY_REVIEW_FOUR_EYES');
+      if (String(discrepancy.countedByUserId) === String(actorUserId) && !await isSoleSuperAdministrator({ _id: actorUserId }, session)) throw new AppError('The operator who counted stock cannot approve or reject their own variance.', 409, 'INVENTORY_REVIEW_FOUR_EYES');
       const note = String(reviewNote || '').trim().slice(0, 300);
       if (decision === 'reject' && !note) throw new AppError('A rejection reason is required.', 422, 'INVENTORY_REVIEW_NOTE_REQUIRED');
       if (decision === 'reject') {
@@ -612,7 +613,7 @@ async function executeWarehouseTaskInSession({task,actorUserId,disposition},sess
       parcel.pickedQuantity+=qty;parcel.status=parcel.pickedQuantity===total?'picked':'picking';parcel.timeline.push({type:'pick',message:`Picked ${qty} item(s); ${parcel.pickedQuantity}/${total} complete.`,actorUserId});await parcel.save({session});await syncSellerShipmentFromParcel(parcel,actorUserId,session);current.result={pickedQuantity:qty,totalPicked:parcel.pickedQuantity,required:total,parcelStatus:parcel.status};
     } else if (current.type === 'pack') {
       const parcel=await warehouseParcelForTask(current,warehouse,session);if(parcel.status!=='picked')throw new AppError('Parcel must be completely picked before packing.',409,'PARCEL_STATE');
-      const requirements=await warehouseParcelTaskRequirements({parcel,warehouse,session});if(!requirements.canPack)throw new AppError('Complete the authoritative warehouse picks before packing.',409,'PARCEL_STATE');
+      const requirements=await warehouseParcelTaskRequirements({parcel,warehouse,session});if(!requirements.canPack)throw new AppError('Finish picking the items before packing.',409,'PARCEL_STATE');
       await fenceWarehouseOrder(requirements.orderId,current.storeId,warehouse.country,session);
       parcel.status='packed';parcel.timeline.push({type:'pack',message:'Parcel packing verified.',actorUserId});await parcel.save({session});await syncSellerShipmentFromParcel(parcel,actorUserId,session);current.result={parcelStatus:parcel.status};
     } else if (current.type === 'dispatch') {
@@ -724,12 +725,13 @@ export async function reconcileCod({ shipment, actorUserId, request }) {
       const currentShipment = await Shipment.findById(shipment._id).session(session);
       if (!currentShipment) throw new AppError('COD shipment is missing.', 404, 'COD_SHIPMENT_MISSING');
       const access=await financeAccess(request,{session,write:true,workspace:false,country:currentShipment.country});actorUserId=access.actor._id;
-      if(currentShipment.cod.handoverByUserId?.equals(actorUserId)||currentShipment.deliveryUserId?.equals(actorUserId))throw new AppError('A different finance operator must reconcile the delivery partner cash handover.',403,'FOUR_EYES_REQUIRED');
+      if(currentShipment.cod.handoverByUserId?.equals(actorUserId)||currentShipment.deliveryUserId?.equals(actorUserId))throw new AppError('A different Finance person must reconcile the delivery partner cash handover.',403,'FOUR_EYES_REQUIRED');
       if (!currentShipment.cod.required || currentShipment.status !== 'delivered') throw new AppError('Only delivered COD shipments can be reconciled.', 409, 'COD_NOT_READY');
       if (currentShipment.cod.reconciledAt) { reconciledShipment = currentShipment; return; }
       if (!currentShipment.cod.handoverAt || !currentShipment.cod.handoverEvidenceDocumentId) throw new AppError('Delivery partner COD handover receipt is required before finance reconciliation.', 409, 'COD_HANDOVER_REQUIRED');
       if(!currentShipment.cod.reviewedAt||!currentShipment.cod.reviewedByUserId)throw new AppError('An independent Warehouse receipt review is required before finance reconciliation.',409,'COD_WAREHOUSE_REVIEW_REQUIRED');
-      if(String(currentShipment.cod.reviewedByUserId)===String(actorUserId))throw new AppError('A different Finance operator must reconcile the Warehouse cash receipt review.',403,'FOUR_EYES_REQUIRED');
+      const soleAdministrator=String(currentShipment.cod.reviewedByUserId)===String(actorUserId);
+      if(soleAdministrator&&!await isSoleSuperAdministrator(access.actor,session))throw new AppError('A different Finance operator must reconcile the Warehouse cash receipt review.',403,'FOUR_EYES_REQUIRED');
       const evidence=await EvidenceDocument.findOne({_id:currentShipment.cod.handoverEvidenceDocumentId,contextType:'delivery_job',contextPublicId:currentShipment.publicId,country:currentShipment.country,documentType:'cod_handover',ownerUserId:currentShipment.cod.handoverByUserId,status:'ready',createdAt:{$gte:currentShipment.deliveredAt}}).session(session).lean();
       if(!evidence)throw new AppError('A ready handover receipt for this shipment is required.',409,'COD_HANDOVER_REQUIRED');
       if (currentShipment.cod.mismatchExceptionPublicId) throw new AppError('Resolve the open COD handover mismatch before reconciliation.', 409, 'COD_MISMATCH_OPEN');
@@ -743,7 +745,7 @@ export async function reconcileCod({ shipment, actorUserId, request }) {
       const order = await Order.findById(currentShipment.orderId).session(session);
       if (!order) throw new AppError('COD order record is missing.', 409, 'COD_ORDER_MISSING');
       if(order.country!==currentShipment.country||order.publicId!==currentShipment.orderPublicId||order.totals.currency!==currentShipment.cod.currency||currentShipment.cod.currency!==access.market.currency)throw new AppError('COD shipment and order market no longer match.',409,'COD_PAYMENT_MISMATCH');
-      if(order.paymentMethod!=='cod'||order.totals.totalMinor!==currentShipment.cod.amountMinor)throw new AppError('COD cash must match the immutable original order total.',409,'COD_PAYMENT_MISMATCH');
+      if(order.paymentMethod!=='cod'||order.totals.totalMinor!==currentShipment.cod.amountMinor)throw new AppError('The cash must match the order total.',409,'COD_PAYMENT_MISMATCH');
       if (!['confirmed', 'paid'].includes(order.status)) throw new AppError('COD order is not ready for reconciliation.', 409, 'COD_ORDER_NOT_READY');
       const intent = await PaymentIntent.findOne({ orderId: order._id, provider: 'cod', status: 'pending_collection' }).session(session);
       if (!intent) throw new AppError('COD payment record is missing.', 409, 'COD_PAYMENT_MISSING');
@@ -782,7 +784,7 @@ export async function reconcileCod({ shipment, actorUserId, request }) {
       const { makeOrderCommissionsPayable } = await import('./promoters.js'); await makeOrderCommissionsPayable(order, session);
       const {consumeOrderReward}=await import('./customer-rewards.js');await consumeOrderReward(order,session);
       const { applyGrowthForPaidOrder } = await import('./stage9.js'); await applyGrowthForPaidOrder(order, session);
-      await writeAudit(request,'finance.cod_reconciled',{actor:access.actor,targetType:'shipment',targetPublicId:currentShipment.publicId,country:order.country,metadata:{orderPublicId:order.publicId,amountMinor:intent.amountMinor,currency:intent.currency},session});
+      await writeAudit(request,'finance.cod_reconciled',{actor:access.actor,targetType:'shipment',targetPublicId:currentShipment.publicId,country:order.country,metadata:{orderPublicId:order.publicId,amountMinor:intent.amountMinor,currency:intent.currency,...(soleAdministrator?{soleAdministrator:true}:{})},session});
       reconciledShipment = currentShipment;
     });
     return reconciledShipment;

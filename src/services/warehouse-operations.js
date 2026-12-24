@@ -327,7 +327,7 @@ export async function mutateWarehouse(request, action) {
       }
       if (action === 'execute') {
         if ((input.quantity !== undefined && input.quantity !== row.quantity) || (input.binCode !== undefined && input.binCode !== (row.binCode || ''))) {
-          invalid('Task quantities and destination bins are authoritative. Reload this task before completing it.');
+          invalid('This task changed. Reload it before finishing it.');
         }
         if (row.type === 'transfer') {
           const destination = await warehouseById(access, row.destinationWarehouseId, session);

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { SellerVerification, Store, StoreMember, VerificationDocument, User, Notification, ModerationQaReview } from '../models/index.js';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { requestWithQuery } from '../core/request-scope.js';
 import { publicId } from '../core/ids.js';
 import { encryptSensitive, decryptSensitive } from '../core/sensitive.js';
@@ -126,6 +127,8 @@ export async function submitSellerVerification(request) {
     await writeAudit(request, 'seller.verification_submitted', { session, targetType: 'seller_verification', targetPublicId: record.publicId, country: store.country });
     if (record.sellerType === 'business') await queueModerationAlert({ country: store.country, kind: 'priority', href: '/moderation/verifications?record=' + record.publicId + '&country=' + store.country }, session);
     if (record.sellerType === 'business') await queueCountryAdminAlert({country:store.country,kind:'priority',sourceType:'seller_verification',sourcePublicId:record.publicId},session);
+    else await queueOwnerAlert({ country: store.country, title: 'A store is waiting for verification', body: `${store.name} sent its documents. Check them, then approve or reject the store.`,
+      href: '/admin/seller-approvals/' + record.publicId }, session);
     await notifyOwner(store, record, session);
     return record;
   });
@@ -140,6 +143,8 @@ export async function appealSellerVerification(request) {
     record.increment(); await record.save({ session });
     await writeAudit(request, 'seller.verification_appealed', { session, targetType: 'seller_verification', targetPublicId: record.publicId });
     await queueCountryAdminAlert({country:request.store.country,kind:'escalation',sourceType:'seller_verification',sourcePublicId:record.publicId},session);
+    await queueOwnerAlert({ country: request.store.country, title: 'A store appealed its verification', body: `${request.store.name} asked for another look after being rejected.`,
+      href: '/admin/seller-approvals/' + record.publicId }, session);
     await notifyOwner(request.store, record, session);
     return record;
   });

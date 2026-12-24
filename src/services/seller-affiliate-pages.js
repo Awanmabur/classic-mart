@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { Campaign, CampaignApplication, Product, StoreMember, User, PromoterVerification, PromoterLink } from '../models/index.js';
 import { sellerOperationsAccess, sellerTransaction, sellerVersion, sameSellerId, sellerConflict } from './seller-operations-access.js';
 import { assertSellerCapacity } from './seller-entitlements.js';
+import { tellPerson } from './business-notices.js';
 import { writeAudit } from './audit.js';
 import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { queueCountryAdminAlert } from './country-admin-notifications.js';
@@ -80,6 +82,7 @@ export async function transitionSellerAffiliateCampaign(request, id, raw) {
     }
     await row.save({ session });
     if (input.action === 'submit') await queueCountryAdminAlert({ country: row.country, kind: 'priority', sourceType: 'campaign', sourcePublicId: row.publicId }, session);
+    if (input.action === 'submit') await queueOwnerAlert({ country: row.country, title: 'A seller campaign is waiting for approval', body: 'Approve the campaign before promoters can join it.', href: '/admin/campaigns?tab=affiliate&id=' + row.publicId }, session);
     await audit(request, `seller.affiliate_campaign_${input.action}`, context, row, session); return dto(row);
   });
   clearSponsoredOfferCache(request.store.country); return result;
@@ -104,6 +107,7 @@ export async function decideSellerAffiliateApplication(request, id, raw) {
     }
     application.status = ({ approve: 'approved', reject: 'rejected', revoke: 'revoked' })[input.decision]; application.reason = input.reason; application.reviewedByUserId = context.actor._id; application.reviewedAt = new Date(); await application.save({ session });
     if (input.decision !== 'approve') await PromoterLink.updateMany({ campaignId: campaign._id, promoterUserId: application.promoterUserId, active: true }, { $set: { active: false }, $inc: { __v: 1 } }, { session });
+    await tellPerson(session, application.promoterUserId, application.country, { type: 'campaign_update', title: ({ approve: 'You can now promote ', reject: 'Your application was not accepted: ', revoke: 'You can no longer promote ' })[input.decision] + campaign.name, body: input.reason, href: input.decision === 'approve' ? '/promoter/links' : '/promoter/campaigns' });
     await audit(request, 'seller.affiliate_application_decided', context, campaign, session, { applicationPublicId: application.publicId, decision: input.decision });
     return { publicId: application.publicId, campaignPublicId: campaign.publicId, status: application.status, reason: application.reason, version: application.__v || 0 };
   });
@@ -118,6 +122,11 @@ export async function sellerAffiliatePage(request) {
   const applicationScope = { campaignId: { $in: ids }, country: context.store.country };
   const [applications, applicationTotal] = await Promise.all([CampaignApplication.find(cursorScope(applicationScope, request.query?.applicationsAfter)).sort(cursorSort()).limit(26).lean(), CampaignApplication.countDocuments(applicationScope)]);
   const applicationPage = pageResult(applications, { limit: 25, total: applicationTotal });
-  return { kind: 'affiliate', baseHref: '/seller/affiliate', products, campaigns: campaigns.items.map(dto), applications: applicationPage.items.map(row => ({ publicId: row.publicId, campaignPublicId: row.campaignPublicId, note: row.note, status: row.status, reason: row.reason, version: row.__v || 0 })), applicationsPage: applicationPage.page, page: campaigns.page,
-    columns: ['Campaign', 'Commission', 'Status'], rows: campaigns.items.map(row => ({ id: row.publicId, cells: [row.name, `${row.commissionBps / 100}%`, row.status], href: `#campaign-${row.publicId}` })), metrics: [{ label: 'Campaigns', value: total }, { label: 'Applications', value: applicationTotal }, { label: 'Store', value: context.store.name }, { label: 'Country', value: context.store.country }], insights: ['Country Admin independently approves submitted campaigns before promoters can apply.', 'Only independently verified promoters can receive usable links.'], health: { label: 'Campaign controls', rows: [{ label: 'Publication', value: 'Independent review' }] }, workflow: [{ title: 'Draft', text: 'Select products, factual claims and disclosure.' }, { title: 'Review', text: 'Submit for independent Country Admin approval.' }, { title: 'Promote', text: 'Review verified promoter applications before links are usable.' }] };
+  const [promoterRows, campaignRows] = await Promise.all([
+    User.find({ _id: { $in: applicationPage.items.map(row => row.promoterUserId) } }).select('name').lean(),
+    Campaign.find({ _id: { $in: applicationPage.items.map(row => row.campaignId) } }).select('name').lean(),
+  ]);
+  const nameOf = (rows, id, fallback) => rows.find(row => String(row._id) === String(id))?.name || fallback;
+  return { kind: 'affiliate', baseHref: '/seller/affiliate', products, campaigns: campaigns.items.map(dto), applications: applicationPage.items.map(row => ({ publicId: row.publicId, campaignPublicId: row.campaignPublicId, promoterName: nameOf(promoterRows, row.promoterUserId, 'Promoter'), campaignName: nameOf(campaignRows, row.campaignId, 'Campaign'), note: row.note, status: row.status, reason: row.reason, version: row.__v || 0 })), applicationsPage: applicationPage.page, page: campaigns.page,
+    columns: ['Campaign', 'Commission', 'Status'], rows: campaigns.items.map(row => ({ id: row.publicId, cells: [row.name, `${row.commissionBps / 100}%`, row.status], href: `#campaign-${row.publicId}` })), metrics: [{ label: 'Campaigns', value: total }, { label: 'Applications', value: applicationTotal }, { label: 'Store', value: context.store.name }, { label: 'Country', value: context.store.country }], insights: ['Classic Mart checks each campaign before promoters can apply.', 'Only checked promoters can get links.'], health: { label: 'Campaign controls', rows: [{ label: 'Publication', value: 'Independent review' }] }, workflow: [{ title: 'Draft', text: 'Choose the products and what promoters may say.' }, { title: 'Review', text: 'Send it for approval.' }, { title: 'Promote', text: 'Approve promoters. Then they can share your products.' }] };
 }

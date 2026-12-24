@@ -89,6 +89,19 @@ export function primaryWorkspaceFor(user) {
   return allowedWorkspacesFor(user)[0] || 'customer';
 }
 
+// Staff workspaces whose queues the platform owner may work directly.
+const OWNER_WORKSPACES = new Set(['admin', 'moderator', 'finance', 'support', 'warehouse']);
+
+/**
+ * Staff work in their one assigned workspace. A current global Super Admin grant
+ * also covers every staff workspace, so the owner can review stores, products,
+ * payments and tickets on the same pages, with the same checks, as staff.
+ */
+export function operatesWorkspace(user, workspace) {
+  if (!user || user.status !== 'active') return false;
+  return primaryWorkspaceFor(user) === workspace || (OWNER_WORKSPACES.has(workspace) && hasGlobalAdminGrant(user));
+}
+
 export function workspaceForPage(user, pageId) {
   const workspace = pageWorkspace(pageId);
   return workspace && canAccessWorkspace(user, workspace) ? workspace : null;

@@ -673,7 +673,7 @@ async function reserveRefund(request,{orderId,amountMinor,reason,idempotencyKey,
       await assertCancellationSettlementAccess(request,order,session);
       cancellationSettlement=(await remainingCancellationSettlement(order,intent,session,{amountMinor:amount})).snapshot;
     }
-    if(!cancellationRemainder&&(!Array.isArray(allocations)||!allocations.length)&&(reservedRefundMinor>0||refundedMinor>0||amount<capturedMinor))throw new AppError('Partial or follow-up refunds require explicit immutable order-line allocations.',422,'PARTIAL_REFUND_ALLOCATION_REQUIRED');
+    if(!cancellationRemainder&&(!Array.isArray(allocations)||!allocations.length)&&(reservedRefundMinor>0||refundedMinor>0||amount<capturedMinor))throw new AppError('Enter how much to refund for each item.',422,'PARTIAL_REFUND_ALLOCATION_REQUIRED');
     const cleanAllocations=[];let allocationTotal=0;
     const requestedAllocations=Array.isArray(allocations)?allocations:[];
     if(requestedAllocations.length){
@@ -758,7 +758,7 @@ export async function createRefund(request,input){
     try{refund=await persistRefundSubmission(request,refund);return refund;}
     catch(error){
       if(error instanceof AppError)throw error;
-      throw new AppError('The refund reservation is retained. Reconcile its actual provider outcome before any further disbursement.',503,'REFUND_SUBMISSION_RECONCILIATION_REQUIRED');
+      throw new AppError('This refund is still open. Check what happened with the payment provider before paying again.',503,'REFUND_SUBMISSION_RECONCILIATION_REQUIRED');
     }
   }
   // Persist the uncertain state before dispatch. If saving the provider reply
@@ -812,7 +812,7 @@ export async function recordRefundNonDisbursementReview(request,refundPublicId,{
   if(!Number.isSafeInteger(version)||version<0)throw new AppError('Provide the current refund version.',422,'REFUND_VERSION_INVALID');
   if(typeof reference!=='string'||reference.trim().length<4||reference.trim().length>180)throw new AppError('Enter the independently verified provider outcome reference.',422,'REFUND_REFERENCE_REQUIRED');
   if(typeof reason!=='string'||reason.trim().length<16||reason.trim().length>400)throw new AppError('Explain the verified final outcome in 16 to 400 characters.',422,'REFUND_REVIEW_REASON_REQUIRED');
-  if(terminalOutcomeConfirmed!==true)throw new AppError('Confirm that the provider evidence states a final outcome with no completed, accepted or pending disbursement. A missing portal record or timeout is insufficient.',422,'REFUND_TERMINAL_OUTCOME_CONFIRMATION_REQUIRED');
+  if(terminalOutcomeConfirmed!==true)throw new AppError('Confirm the payment provider clearly says no money was sent and none is on the way. A missing record or a timeout is not enough.',422,'REFUND_TERMINAL_OUTCOME_CONFIRMATION_REQUIRED');
   const cleanReference=reference.trim(),cleanReason=reason.trim(),session=await mongoose.startSession();let result;
   try{await session.withTransaction(async()=>{
     const refund=await Refund.findOne({publicId:refundPublicId}).session(session);
@@ -820,7 +820,7 @@ export async function recordRefundNonDisbursementReview(request,refundPublicId,{
     const order=await Order.findById(refund.orderId).session(session);
     if(!order)throw new AppError('Order not found.',404,'ORDER_NOT_FOUND');
     const access=await financeAccess(request,{session,write:true,workspace:true,country:order.country});
-    if(String(refund.requestedByUserId||'')===String(access.actor._id))throw new AppError('A different finance operator must independently review this provider outcome.',403,'FOUR_EYES_REQUIRED');
+    if(String(refund.requestedByUserId||'')===String(access.actor._id))throw new AppError('A different Finance person must independently review this provider outcome.',403,'FOUR_EYES_REQUIRED');
     const intent=await PaymentIntent.findById(refund.paymentIntentId).session(session);
     if(!intent||String(intent.orderId)!==String(order._id)||intent.orderPublicId!==order.publicId||intent.country!==order.country||intent.currency!==order.totals.currency||refund.currency!==order.totals.currency||intent.provider!==PAYMENT_PROVIDER||refund.provider!==PAYMENT_PROVIDER)throw new AppError('Refund accounting references do not match.',409,'REFUND_ACCOUNTING_MISMATCH');
     if(refund.nonDisbursementReview!==undefined){
@@ -857,14 +857,14 @@ export async function recordRefundNonDisbursementReview(request,refundPublicId,{
 }
 
 export async function completeManualRefund(request,refundPublicId,{reference,version}){
-  if(typeof reference!=='string'||reference.trim().length<4||reference.trim().length>180)throw new AppError('Enter the verified refund/disbursement reference.',422,'REFUND_REFERENCE_REQUIRED');
+  if(typeof reference!=='string'||reference.trim().length<4||reference.trim().length>180)throw new AppError('Enter the reference of the refund payment.',422,'REFUND_REFERENCE_REQUIRED');
   if(version!==undefined&&(!Number.isSafeInteger(version)||version<0))throw new AppError('Provide the current refund version.',422,'REFUND_VERSION_INVALID');
   const refund=await Refund.findOne({publicId:refundPublicId,provider:{$in:['cod_manual','external_manual','pesapal']},status:{$in:['processing','completed']}});
   if(!refund)throw new AppError('Pending refund not found.',404,'REFUND_NOT_FOUND');
   const order=await Order.findById(refund.orderId);if(!order)throw new AppError('Order not found.',404,'ORDER_NOT_FOUND');await financeAccess(request,{workspace:false,country:order.country});
-  if(refund.requestedByUserId?.equals(request.user._id))throw new AppError('A different finance operator must confirm refund disbursement.',403,'FOUR_EYES_REQUIRED');
+  if(refund.requestedByUserId?.equals(request.user._id))throw new AppError('A different Finance person must confirm this refund was paid.',403,'FOUR_EYES_REQUIRED');
   const intent=await PaymentIntent.findById(refund.paymentIntentId);if(!intent)throw new AppError('Payment record not found.',409,'REFUND_PAYMENT_MISSING');
-  refund.manualReference=String(reference||'').trim();if(refund.manualReference.length<4)throw new AppError('Enter the verified refund/disbursement reference.',422,'REFUND_REFERENCE_REQUIRED');
+  refund.manualReference=String(reference||'').trim();if(refund.manualReference.length<4)throw new AppError('Enter the reference of the refund payment.',422,'REFUND_REFERENCE_REQUIRED');
   refund.status='completed';refund.completedAt=new Date();refund.completedByUserId=request.user._id;refund.providerRefundId=refund.providerRefundId||`${refund.provider}:${refund.manualReference}`;refund.providerStatus='COMPLETED';
   await postRefundLedger(order,refund,intent,{request,manual:true,version});return Refund.findById(refund._id);
 }
@@ -878,7 +878,7 @@ async function postRefundLedger(orderLike,refundLike,intentLike,{request,manual=
     const access=await refundActorAccess(request,order,session,{write:true,financeRequired:manual,
       completedCancellation:refund.settlementMode==='cancellation_remainder'&&refund.status==='completed'});
     if(String(refund.paymentIntentId)!==String(loadedIntent._id)||String(loadedIntent.orderId)!==String(order._id)||loadedIntent.orderPublicId!==order.publicId||loadedIntent.country!==order.country||loadedIntent.currency!==order.totals.currency||refund.currency!==order.totals.currency)throw new AppError('Refund accounting references do not match.',409,'REFUND_ACCOUNTING_MISMATCH');
-    if(manual&&String(refund.requestedByUserId)===String(access.actor._id))throw new AppError('A different finance operator must confirm refund disbursement.',403,'FOUR_EYES_REQUIRED');
+    if(manual&&String(refund.requestedByUserId)===String(access.actor._id))throw new AppError('A different Finance person must confirm this refund was paid.',403,'FOUR_EYES_REQUIRED');
     let returnRequest=null;
     if(refund.returnRequestId||refund.returnPublicId){
       if(!refund.returnRequestId||!refund.returnPublicId)throw new AppError('The return refund binding is incomplete.',409,'RETURN_REFUND_BINDING_CONFLICT');
@@ -892,9 +892,9 @@ async function postRefundLedger(orderLike,refundLike,intentLike,{request,manual=
     if(manual&&request.requiredOperationalWorkspace==='admin'){
       const evidence=await EvidenceDocument.findOne({publicId:request.requiredRefundEvidencePublicId||'',_id:mongoose.trusted({$in:returnRequest.evidenceDocumentIds}),ownerUserId:access.actor._id,country:order.country,
         contextType:'return',contextPublicId:returnRequest.publicId,refundPublicId:refund.publicId,documentType:'refund_disbursement',status:'ready'}).session(session).lean();
-      if(!evidence)throw new AppError('Ready attached disbursement evidence is required for this exact inspected refund.',422,'REFUND_EVIDENCE_REQUIRED');
+      if(!evidence)throw new AppError('Attach the payment receipt for this refund first.',422,'REFUND_EVIDENCE_REQUIRED');
       const fenced=await EvidenceDocument.updateOne({_id:evidence._id,__v:evidence.__v||0,ownerUserId:access.actor._id,country:order.country,contextType:'return',contextPublicId:returnRequest.publicId,refundPublicId:refund.publicId,documentType:'refund_disbursement',status:'ready'},{$inc:{refundEvidenceReadRevision:1}},{session});
-      if(fenced.modifiedCount!==1)throw new AppError('Refund disbursement evidence changed. Reload before completing it.',409,'REFUND_EVIDENCE_CHANGED');
+      if(fenced.modifiedCount!==1)throw new AppError('The payment receipt changed. Reload the page before finishing.',409,'REFUND_EVIDENCE_CHANGED');
     }
     let cancellationEntries=null;
     if(refund.settlementMode==='cancellation_remainder'){
@@ -1057,7 +1057,7 @@ export async function payoutOwnerContext(request,{preferredStorePublicId='',stri
 }
 function payoutPayableCode(ownerType){return ownerType==='store'?'seller_payable':ownerType==='delivery'?'delivery_payable':'promoter_payable';}
 function payoutLedgerOwnerType(account){return account?.ownerType==='seller'?'store':account?.ownerType==='delivery'?'delivery':'promoter';}
-async function postPayoutHold(payout,account,ownerType,ownerPublicId,session=null){const payable=await ensureLedgerAccount({code:payoutPayableCode(ownerType),type:'liability',ownerType,ownerPublicId,country:account.country,currency:payout.currency},session),clearing=await ensureLedgerAccount({code:'payout_clearing',type:'liability',ownerType:'platform',ownerPublicId:'classic-mart',country:account.country,currency:payout.currency},session);await postLedgerTransaction({idempotencyKey:`payout-hold:${payout.publicId}`,referenceType:'payout',referencePublicId:payout.publicId,currency:payout.currency,country:account.country,description:`Payout reserved for ${payout.publicId}`,entries:[{account:payable,debitMinor:payout.amountMinor,creditMinor:0,memo:'Move payable into payout clearing'},{account:clearing,debitMinor:0,creditMinor:payout.amountMinor,memo:'Pending external disbursement'}]},session);}
+async function postPayoutHold(payout,account,ownerType,ownerPublicId,session=null){const payable=await ensureLedgerAccount({code:payoutPayableCode(ownerType),type:'liability',ownerType,ownerPublicId,country:account.country,currency:payout.currency},session),clearing=await ensureLedgerAccount({code:'payout_clearing',type:'liability',ownerType:'platform',ownerPublicId:'classic-mart',country:account.country,currency:payout.currency},session);await postLedgerTransaction({idempotencyKey:`payout-hold:${payout.publicId}`,referenceType:'payout',referencePublicId:payout.publicId,currency:payout.currency,country:account.country,description:`Payout reserved for ${payout.publicId}`,entries:[{account:payable,debitMinor:payout.amountMinor,creditMinor:0,memo:'Move payable into payout clearing'},{account:clearing,debitMinor:0,creditMinor:payout.amountMinor,memo:'Waiting to be paid'}]},session);}
 export async function releasePayoutHold(payout,account,reason='Payout rejected',session=null){const ownerType=payoutLedgerOwnerType(account),owner=ownerType==='store'?await Store.findOne(payout.ownerStoreId?{_id:payout.ownerStoreId}:{ownerUserId:payout.ownerUserId}).session(session).lean():null,ownerPublicId=ownerType==='store'?(payout.ownerStorePublicId||owner?.publicId):String(payout.ownerUserId),payable=await ensureLedgerAccount({code:payoutPayableCode(ownerType),type:'liability',ownerType,ownerPublicId,country:account.country,currency:payout.currency},session),clearing=await ensureLedgerAccount({code:'payout_clearing',type:'liability',ownerType:'platform',ownerPublicId:'classic-mart',country:account.country,currency:payout.currency},session);await postLedgerTransaction({idempotencyKey:`payout-release:${payout.publicId}`,referenceType:'payout',referencePublicId:payout.publicId,currency:payout.currency,country:account.country,description:`Release payout reservation ${payout.publicId}`,entries:[{account:clearing,debitMinor:payout.amountMinor,creditMinor:0,memo:reason},{account:payable,debitMinor:0,creditMinor:payout.amountMinor,memo:'Restore available payable'}]},session);}
 function payoutVersion(document, expectedVersion) {
   if (expectedVersion === undefined || expectedVersion === '') return;
@@ -1066,7 +1066,7 @@ function payoutVersion(document, expectedVersion) {
 }
 function payoutReference(value) {
   const reference=typeof value==='string'?value.trim():'';
-  if(reference.length<4||reference.length>180||/[\u0000-\u001f\u007f]/.test(reference))throw new AppError('Enter a supported external disbursement reference.',422,'PAYOUT_REFERENCE_REQUIRED');
+  if(reference.length<4||reference.length>180||/[\u0000-\u001f\u007f]/.test(reference))throw new AppError('Enter a valid payment reference.',422,'PAYOUT_REFERENCE_REQUIRED');
   return reference;
 }
 function payoutReason(value,min=3,max=400) {
@@ -1128,7 +1128,7 @@ export async function reviewPayoutAccount(request,accountPublicId,{decision='ver
     if(!account)throw new AppError('Pending payout destination not found.',404,'PAYOUT_ACCOUNT_NOT_FOUND');
     payoutVersion(account,version);
     const {actor}=await guardedPayoutAccount(request,account,{session});
-    if(String(account.ownerUserId)===String(actor._id))throw new AppError('A different finance operator must review your payout destination.',403,'FOUR_EYES_REQUIRED');
+    if(String(account.ownerUserId)===String(actor._id))throw new AppError('A different Finance person must review your payout destination.',403,'FOUR_EYES_REQUIRED');
     if(decision==='verify') {
       let destination;try{destination=JSON.parse(decryptSensitive(account.destinationEncrypted));}catch{throw new AppError('Payout destination is invalid.',422,'PAYOUT_DESTINATION_INVALID');}
       if(!destination||typeof destination!=='object'||typeof destination.beneficiary_name!=='string'||destination.beneficiary_name.trim().length<2||!(account.method==='bank'?destination.account_bank&&destination.account_number:destination.network&&destination.phone))throw new AppError('Payout destination details are incomplete.',422,'PAYOUT_DESTINATION_INVALID');
@@ -1169,7 +1169,7 @@ export async function submitPayout(request,payoutPublicId,{version}={}) {
     const payout=await Payout.findOne({publicId:payoutPublicId,status:'approved'}).session(session);
     if(!payout)throw new AppError('This payout has already been claimed or is not approved. Reconcile its recorded attempt.',409,'PAYOUT_SUBMISSION_CLAIMED');
     payoutVersion(payout,version);const {account,access}=await guardedPayout(request,payout,session);independentPayoutActor(payout,access.actor);
-    if(String(payout.approvedByUserId)===String(access.actor._id))throw new AppError('A different finance operator must submit an approved payout.',403,'FOUR_EYES_REQUIRED');
+    if(String(payout.approvedByUserId)===String(access.actor._id))throw new AppError('A different Finance person must submit an approved payout.',403,'FOUR_EYES_REQUIRED');
     if(account.status!=='verified')throw new AppError('Verified payout destination required.',409,'PAYOUT_ACCOUNT_REQUIRED');
     if(payout.submissionAttemptId||payout.submissionStartedAt||payout.providerReference)throw new AppError('A recorded external attempt cannot be replaced.',409,'PAYOUT_SUBMISSION_CLAIMED');
     const encrypted=await PayoutAccount.findById(account._id).select('+destinationEncrypted').session(session);
@@ -1219,7 +1219,7 @@ export async function reconcilePayout(request,payoutPublicId,{reference,success=
     const payout=await Payout.findOne({publicId:payoutPublicId,status:{$in:['submitted','unknown']}}).session(session);
     if(!payout)throw new AppError('Submitted payout not found.',404,'PAYOUT_NOT_FOUND');
     payoutVersion(payout,version);payoutAttempt(payout,submissionAttemptId);const {account,access}=await guardedPayout(request,payout,session);independentPayoutActor(payout,access.actor);
-    if(String(payout.submittedByUserId)===String(access.actor._id))throw new AppError('A different finance operator must reconcile the payout.',403,'FOUR_EYES_REQUIRED');
+    if(String(payout.submittedByUserId)===String(access.actor._id))throw new AppError('A different Finance person must reconcile the payout.',403,'FOUR_EYES_REQUIRED');
     if(payout.providerReference&&payout.providerReference!==ref)throw new AppError('Use the frozen external transfer reference.',409,'PAYOUT_REFERENCE_FROZEN');
     await assertUnusedPayoutReference(payout,ref,session);
     const ownerType=payoutLedgerOwnerType(account),ownerPublicId=ownerType==='store'?payout.ownerStorePublicId:String(payout.ownerUserId),clearing=await ensureLedgerAccount({code:'payout_clearing',type:'liability',ownerType:'platform',ownerPublicId:'classic-mart',country:account.country,currency:payout.currency},session);
@@ -1252,15 +1252,17 @@ export async function revealPayoutDestination(request,payoutPublicId) {
   });
 }
 
+const payoutAccountAlert=(account,session)=>queueFinanceAlert({country:account.country,kind:'priority',href:'/finance/payouts?tab=destinations&destination='+encodeURIComponent(account.publicId)},session);
+
 export async function savePayoutAccount(request,{method,label,destination}){
   const owner=await payoutOwnerContext(request);
   const document=market=>({publicId:publicId('poa'),ownerUserId:owner.ownerUserId,ownerStoreId:owner.ownerStoreId||undefined,ownerStorePublicId:owner.ownerStorePublicId||'',ownerType:owner.ownerType==='store'?'seller':owner.ownerType,country:market.country,currency:market.currency,method,label,destinationEncrypted:encryptSensitive(JSON.stringify(destination)),status:'pending'});
-  if(owner.ownerType==='delivery'){return payoutTransaction(async session=>{await requirePayoutMfa(request,session);const {deliveryAccess}=await import('./delivery-workspace-access.js');const {actor,market}=await deliveryAccess(request,{session,write:true,approved:true});if(String(actor._id)!==String(owner.ownerUserId)||market.code!==owner.country||market.currency!==owner.currency)throw new AppError('Your delivery market changed. Refresh and retry.',409,'PAYOUT_OWNER_CHANGED');const [account]=await PayoutAccount.create([document({country:market.code,currency:market.currency})],{session});return publicPayoutAccount(account);});}
+  if(owner.ownerType==='delivery'){return payoutTransaction(async session=>{await requirePayoutMfa(request,session);const {deliveryAccess}=await import('./delivery-workspace-access.js');const {actor,market}=await deliveryAccess(request,{session,write:true,approved:true});if(String(actor._id)!==String(owner.ownerUserId)||market.code!==owner.country||market.currency!==owner.currency)throw new AppError('Your delivery market changed. Refresh and retry.',409,'PAYOUT_OWNER_CHANGED');const [account]=await PayoutAccount.create([document({country:market.code,currency:market.currency})],{session});await payoutAccountAlert(account,session);return publicPayoutAccount(account);});}
   if(owner.ownerType==='store'){return payoutTransaction(async session=>{
     await requirePayoutMfa(request,session);
     const {actor,store}=await sellerOperationsAccess(request,'finance',{session,write:true,storePublicId:owner.ownerPublicId});
     if(String(store.ownerUserId)!==String(owner.ownerUserId)||store.country!==owner.country||store.currency!==owner.currency)throw new AppError('Your store payout authority changed. Refresh and retry.',409,'PAYOUT_OWNER_CHANGED');
-    const [account]=await PayoutAccount.create([document(owner)],{session});
+    const [account]=await PayoutAccount.create([document(owner)],{session});await payoutAccountAlert(account,session);
     await writeAudit(request,'seller.payout_destination_created',{actor,targetType:'payout_account',targetPublicId:account.publicId,country:owner.country,session});
     return publicPayoutAccount(account);
   });}
@@ -1270,7 +1272,7 @@ export async function savePayoutAccount(request,{method,label,destination}){
     const actor=await promoterPayoutActor(request,session),market=await pinnedPromoterMarket(actor,{session,write:true});
     if(market.country!==owner.country||market.currency!==owner.currency)throw new AppError('Your programme market changed. Refresh and retry.',409,'PAYOUT_OWNER_CHANGED');
     await User.updateOne({_id:actor._id,status:'active',role:'promoter','security.tokenVersion':actor.security.tokenVersion},{$inc:{__v:1}},{session});
-    [account]=await PayoutAccount.create([document(market)],{session});
+    [account]=await PayoutAccount.create([document(market)],{session});await payoutAccountAlert(account,session);
   });}finally{await session.endSession();}
   return publicPayoutAccount(account);
 }

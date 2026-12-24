@@ -9,6 +9,7 @@ const sidebarMarket = liveAdmin.context?.countries?.find(row => row.code === sid
     <% let previousGroup = ''; for (const item of liveAdmin.navigation || []) { if (item.group && item.group !== previousGroup) { previousGroup = item.group; %><span class="nav-section-label"><%= item.group %></span><% } %>
       <a class="side-link <%= initialPage === item.id ? 'active' : '' %>" href="<%= item.href + (sidebarScope ? '?country=' + encodeURIComponent(sidebarScope) : '') %>" data-page-target="<%= item.id %>"><svg><use href="#<%= item.icon %>"></use></svg><span><%= item.label %></span></a>
     <% } %>
+    <%- include('owner-workspaces') %>
   </nav>
   <section class="sidebar-club-card">
     <span class="sidebar-crown"><svg><use href="#i-shield"></use></svg></span>

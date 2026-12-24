@@ -1,4 +1,5 @@
 import { AppError } from '../core/errors.js';
+import { SellerVerification } from '../models/index.js';
 import { getOrCreateStore, sellerStoreAccesses, storeCapabilities } from '../services/store.js';
 import { overlappedRead } from '../core/overlapped-read.js';
 import { currentCustomerAccess } from '../services/customer-access.js';
@@ -18,6 +19,10 @@ export async function loadSellerStore(request, response, next) {
     response.locals.storeMembership = access.membership;
     response.locals.availableStores = access.availableStores;
     if (request.session) request.session.activeStorePublicId = access.store.publicId;
+    // The verification notice tells the seller whether they or Classic Mart act next.
+    if (request.method === 'GET' && access.store.status === 'pending_verification') {
+      response.locals.storeVerification = await SellerVerification.findOne({ storeId: access.store._id }).select('status reviewReason').lean();
+    }
     return next();
   } catch (error) {
     return next(error);

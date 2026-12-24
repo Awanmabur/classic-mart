@@ -5,10 +5,10 @@ const relationshipDraft = relationshipFlow.draft || {};
 const relationshipKind = relationshipFlow.relationshipKind;
 %>
 <% if (relationshipKind === 'referrals') { %>
-  <section class="panel form-panel" id="referral-invite" aria-label="Referral invitation"><div class="role-panel-head"><div><h2>Your referral invitation</h2><p>Invite people in your market. Rewards qualify through their first paid purchase.</p></div></div>
+  <section class="panel form-panel" id="referral-invite" aria-label="Referral invitation"><div class="role-panel-head"><div><h2>Your referral invitation</h2><p>Invite people in your market. You earn when they make their first paid order.</p></div></div>
     <% if (relationshipFlow.invite) { %><div class="role-form-grid"><label>Reusable referral code<input value="<%= relationshipFlow.invite.code %>" readonly></label><label>Signup link<input value="<%= relationshipFlow.invite.signupHref %>" readonly></label></div><a class="outline-button" href="<%= relationshipFlow.invite.signupHref %>">Open Referral Signup</a>
     <% } else if (relationshipFlow.editable) { %><form method="post" action="/promoter/referrals/generate"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="primary-button" type="submit">Generate Referral Code</button></form>
-    <% } else { %><p>Complete promoter verification to generate your referral invitation.</p><% } %><p class="form-intro">A signup records a pending referral. Qualification awards loyalty points under the marketplace policy.</p>
+    <% } else { %><p>Complete promoter verification to generate your referral invitation.</p><% } %><p class="form-intro">A signup records a pending referral. You earn loyalty points under the marketplace policy.</p>
   </section>
   <% if (relationshipSelected) { %><section class="panel form-panel" aria-label="Selected referral"><div class="role-panel-head"><div><h2>Referral <%= relationshipSelected.publicId %></h2><p><%= relationshipSelected.status.replaceAll('_', ' ') %></p></div></div><p>Recorded reward: <strong><%= relationshipSelected.referrerRewardPoints %> loyalty points</strong></p><% if (relationshipSelected.qualifiedOrderPublicId) { %><p>Qualification reference: <%= relationshipSelected.qualifiedOrderPublicId %></p><% } %></section><% } %>
 <% } else if (relationshipKind === 'brands' && relationshipSelected) { %>

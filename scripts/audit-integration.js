@@ -770,6 +770,10 @@ assert.ok(String(evaluation.model||'').length > 0, 'Stage 10: every evaluation r
 const localAiModel = await models.AiModelRegistry.findOne({ provider: 'local', purpose: 'embedding' });
 assert.ok(localAiModel, 'Stage 10: provider-neutral model registry must include the local embedding fallback');
 const aiReviewer = await makeUser('super_admin', 'stage10-ai-reviewer');
+// A lone Super Admin may approve this change. With a second one present, the requester may not.
+await models.PlatformGrant.create({ publicId: publicId('grt'), userId: aiReviewer._id, role: 'super_admin', operationalCountries: '*',
+  startsAt: new Date(Date.now()-60000), expiresAt: new Date(Date.now()+86400000),
+  reason: 'Independent reviewed integration audit second administrator.', approvalPublicId: publicId('apr'), approvedByUserId: admin._id });
 const aiModelApproval = await stage9.createApproval({ user: admin, type: 'ai_model_registry', country: '', targetType: 'ai_model', targetPublicId: localAiModel.publicId, payload: { enabled: true, priority: Number(localAiModel.priority||0)+1, maxInputChars: localAiModel.maxInputChars, inputCostMicrosPerMillion: 0, outputCostMicrosPerMillion: 0, embeddingCostMicrosPerMillion: 0 }, reason: 'Stage 10 four-eyes model-registry audit' });
 await assert.rejects(stage9.applyApproval(aiModelApproval, admin), error => error?.code === 'FOUR_EYES_REQUIRED', 'Stage 10: AI model registry requester must not self-approve');
 await stage9.applyApproval(aiModelApproval, aiReviewer);

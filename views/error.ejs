@@ -4,7 +4,11 @@
 <%- include('partials/brand-icons') %>
   <meta charset="utf-8"/>
   <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
-  <title><%= status %> — Classic Mart</title>
+  <%
+const heading = { 400: 'That did not work', 401: 'Please sign in', 403: 'You cannot open this', 404: 'Page not found', 409: 'Something changed', 413: 'That file is too big', 422: 'Please check this', 429: 'Please wait a moment' }[status] || (status >= 500 ? 'Something went wrong' : 'That did not work');
+const back = typeof backHref === 'string' && status !== 401 ? backHref : null;
+%>
+  <title><%= heading %> | Classic Mart</title>
   <link href="/styles.css" rel="stylesheet"/>
   <link href="/storefront-pages.css" rel="stylesheet"/>
   <link href="/server-ui.css" rel="stylesheet"/>
@@ -13,14 +17,13 @@
 <body class="storefront-page auth-standalone-page">
   <main class="server-error-page">
     <article class="auth-card auth-form-card server-error-card">
-      <span class="auth-kicker">Request <%= requestId %></span>
-      <h1><%= status %></h1>
-      <h2><%= code.replaceAll('_', ' ') %></h2>
-      <p><%= message %></p>
+      <h1><%= heading %></h1>
+      <p><%= status === 404 && code === 'NOT_FOUND' ? 'This page does not exist or has moved.' : message %></p>
       <div class="server-error-actions">
-        <a class="auth-submit" href="/">Marketplace</a>
-        <% if (status === 401) { %><a class="auth-social-button" href="/login">Sign in</a><% } else { %><a class="auth-social-button" href="/">Return home</a><% } %>
+        <% if (status === 401) { %><a class="auth-submit" href="/login">Sign in</a><% } else if (back) { %><a class="auth-submit" href="<%= back %>" data-form-refused="<%= back %>">Go back and fix it</a><% } else if (typeof user !== 'undefined' && user) { %><a class="auth-submit" href="/dashboard">My dashboard</a><% } %>
+        <a class="auth-social-button" href="/">Go to the shop</a>
       </div>
+      <p class="server-error-reference"><small>Error <%= status %> · <%= code %> · Reference <%= requestId %></small></p>
     </article>
   </main>
 <script src="/image-fallback.js"></script></body>

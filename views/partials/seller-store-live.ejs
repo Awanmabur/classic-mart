@@ -20,7 +20,7 @@
     <div class="role-settings-content">
       <form id="sellerIdentity" class="panel form-panel role-settings-panel <%= activeSection === 'identity' ? 'active' : '' %>" data-seller-settings-panel="identity" method="post" action="/seller/store/identity">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= sellerStore.__v %>">
-        <div class="section-heading"><div><h2>Store identity</h2><p class="form-intro">Keep the information shown across Classic Mart accurate and consistent.</p></div><% if (sellerStore.status === 'verified') { %><span class="verified-label"><svg><use href="#i-check"></use></svg>Verified</span><% } %></div>
+        <div class="section-heading"><div><h2>Store identity</h2><p class="form-intro">This is what people see about you on Classic Mart.</p></div><% if (sellerStore.status === 'verified') { %><span class="verified-label"><svg><use href="#i-check"></use></svg>Verified</span><% } %></div>
         <fieldset <%= locked ? 'disabled' : '' %> class="seller-settings-fields"><div class="role-form-grid">
           <label>Store name<input name="name" value="<%= draft.name ?? sellerStore.name %>" required minlength="2" maxlength="140" autocomplete="organization"></label>
           <label>Contact email<input name="supportEmail" type="email" value="<%= draft.supportEmail ?? ops.supportEmail ?? '' %>" maxlength="254" autocomplete="email"></label>

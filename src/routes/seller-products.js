@@ -142,7 +142,7 @@ router.post('/seller/products/:publicId/images/:mediaId', ...seller, mutationLim
 }, 'Product image updated.'));
 for (const action of ['submit', 'publish', 'archive', 'reopen']) router.post('/seller/products/:publicId/' + action, ...seller, mutationLimit,
   sellerAction(request => transitionSellerProduct(request, action === 'reopen' ? 'draft' : action),
-    ({ submit: 'Product submitted for independent review.', publish: 'Product published. Use the share card to post it on WhatsApp, TikTok or Facebook.', archive: 'Product archived.', reopen: 'Product returned to draft. Submit it for review after editing.' })[action]));
+    ({ submit: 'Product sent for review.', publish: 'Product published. Use the share card to post it on WhatsApp, TikTok or Facebook.', archive: 'Product archived.', reopen: 'Product returned to draft. Submit it for review after editing.' })[action]));
 
 async function reviewPage(request, response, error = '') {
   const flow = await loadModerationCataloguePage(request, 'moderator-products', { forPageResponse: ['GET', 'HEAD'].includes(request.method) });

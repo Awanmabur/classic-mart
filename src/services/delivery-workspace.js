@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
+import { minorAmount } from '../core/plain-amounts.js';
 import { publicId } from '../core/ids.js';
 import { decryptSensitive, decryptPrivateBuffer } from '../core/sensitive.js';
 import { DeliveryException, DeliveryOffer, DeliveryProfile, EvidenceDocument, LedgerAccount, Order, Payout, PayoutAccount, PickupPoint, Shipment, ShippingZone, User, Warehouse } from '../models/index.js';
@@ -95,7 +97,9 @@ export async function saveDeliveryProfile(request) {
     if (!profile) [profile] = await DeliveryProfile.create([{ publicId: publicId('dlp'), userId: access.actor._id, country: access.market.code, transport }], { session });
     profile.transport = transport; profile.vehicleLabel = vehicleLabel; profile.serviceAreas = [...new Set(serviceAreas)]; profile.available = false; profile.codEnabled = false; profile.verificationStatus = 'draft'; profile.approvedAt = null; profile.reviewedAt = null; profile.reviewedByUserId = null;
     if (action === 'submit') { requireProfileEvidence(profile, await verificationEvidence(profile, session)); profile.verificationStatus = 'submitted'; profile.submittedAt = new Date(); profile.submittedByUserId = access.actor._id; profile.reviewReason = ''; }
-    await profile.save({ session }); await audit(request, access, 'delivery.profile_' + (action === 'submit' ? 'submitted' : 'saved'), profile, session); return profileView(profile);
+    await profile.save({ session }); await audit(request, access, 'delivery.profile_' + (action === 'submit' ? 'submitted' : 'saved'), profile, session);
+    if (action === 'submit') await queueOwnerAlert({ country: profile.country, title: 'A delivery rider is waiting for approval', body: 'Check the rider’s documents before they can take jobs.', href: '/warehouse/carriers' }, session);
+    return profileView(profile);
   });
 }
 
@@ -129,7 +133,7 @@ export async function uploadDeliveryEvidence(request, { profile = false, cod = f
       await audit(request, access, 'delivery.evidence_uploaded', current, session, { evidencePublicId: document.publicId, documentType }); return document;
     });
   } catch (error) { await deleteMediaObject(prepared.storageKey).catch(() => {}); throw error; }
-  if (cod) { const fresh = await Shipment.findById(source._id); await recordCodHandover({ shipment: fresh, request, version: fresh.__v || 0, actorUserId: initial.actor._id, declaredAmountMinor: integer(request.body.declaredAmountMinor), evidenceDocumentId: evidence._id }); }
+  if (cod) { const fresh = await Shipment.findById(source._id); await recordCodHandover({ shipment: fresh, request, version: fresh.__v || 0, actorUserId: initial.actor._id, declaredAmountMinor: request.body.cashAmount === undefined ? integer(request.body.declaredAmountMinor) : minorAmount(request.body.cashAmount, fresh.cod.currency), evidenceDocumentId: evidence._id }); }
   return { publicId: evidence.publicId };
 }
 
@@ -199,11 +203,12 @@ export async function loadWarehouseDeliveryPage(request, mode = 'deliveries') {
 
 export async function reviewDeliveryProfile(request) {
   const decision = text(request.body.decision, 20), reason = text(request.body.reason, 500);
-  if (!['approve', 'reject', 'suspend'].includes(decision)) fail('Choose approve, reject or suspend.'); if (decision !== 'approve' && reason.length < 3) fail('Add a review reason.');
+  if (!['approve', 'reject', 'suspend', 'cash'].includes(decision)) fail('Choose approve, reject, suspend or change cash collection.'); if (decision !== 'approve' && reason.length < 3) fail('Add a review reason.');
   return transaction(async session => { const access = await assertWarehouseAccess(request, { mutation: true, session }); const warehouses = await Warehouse.find(access.scope).select('country __v storeId').session(session).lean(); const countries = [...new Set(warehouses.map(row => row.country))];
     const profile = await DeliveryProfile.findOne({ publicId: id(request.params.publicId), country: { $in: countries } }).session(session); if (!profile) throw new AppError('Carrier not found in your warehouse market.', 404, 'DELIVERY_NOT_FOUND'); deliveryVersion(request.body.version, profile);
     if (same(profile.userId, access.actor._id) || same(profile.submittedByUserId, access.actor._id)) throw new AppError('A different Warehouse operator must review carrier verification.', 403, 'FOUR_EYES_REQUIRED');
-    if (decision !== 'suspend' && profile.verificationStatus !== 'submitted') throw new AppError('Only submitted verification can be reviewed.', 409, 'DELIVERY_REVIEW_STATE');
+    if (decision === 'cash' && profile.verificationStatus !== 'approved') throw new AppError('Approve this rider before changing cash collection.', 409, 'DELIVERY_REVIEW_STATE');
+    if (['approve', 'reject'].includes(decision) && profile.verificationStatus !== 'submitted') throw new AppError('Only submitted verification can be reviewed.', 409, 'DELIVERY_REVIEW_STATE');
     const carrier = await User.findOne({ _id: profile.userId, role: 'delivery', status: 'active', country: profile.country, platformAccessManagedAt: null }).session(session).lean();
     const market = access.countries.find(row => row.code === profile.country);
     if (!carrier || !market || carrier.currency !== market.currency) throw new AppError('Carrier account or market is unavailable.', 409, 'DELIVERY_ACTOR_INVALID');
@@ -222,6 +227,10 @@ export async function reviewDeliveryProfile(request) {
     const fencedCarrier = await User.updateOne({ _id: carrier._id, __v: carrier.__v || 0, role: 'delivery', status: 'active',
       country: profile.country, currency: carrier.currency, 'security.tokenVersion': carrier.security?.tokenVersion }, { $inc: { __v: 1 } }, { session });
     if (fencedCarrier.modifiedCount !== 1) throw new AppError('The carrier account changed. Reload before reviewing.', 409, 'DELIVERY_ACTOR_INVALID');
+    if (decision === 'cash') {
+      profile.codEnabled = String(request.body.codEnabled) === 'true'; profile.reviewReason = reason; profile.reviewedAt = new Date(); profile.reviewedByUserId = access.actor._id;
+      await profile.save({ session }); await audit(request, access, 'warehouse.carrier_cash_' + (profile.codEnabled ? 'allowed' : 'stopped'), profile, session); return profileView(profile);
+    }
     profile.verificationStatus = decision === 'approve' ? 'approved' : decision === 'suspend' ? 'suspended' : 'rejected'; profile.available = false; profile.codEnabled = decision === 'approve' && String(request.body.codEnabled) === 'true'; profile.reviewReason = reason; profile.reviewedAt = new Date(); profile.reviewedByUserId = access.actor._id; profile.approvedAt = decision === 'approve' ? new Date() : null; await profile.save({ session }); await audit(request, access, 'warehouse.carrier_' + profile.verificationStatus, profile, session); return profileView(profile);
   });
 }
@@ -229,7 +238,7 @@ export async function reviewDeliveryProfile(request) {
 export async function createDeliveryOffer(request) {
   const access = await assertWarehouseAccess(request); const shipment = await Shipment.findOne({ publicId: id(request.params.publicId) }); if (!shipment) throw new AppError('Shipment not found.', 404, 'SHIPMENT_NOT_FOUND'); await shipmentSource(shipment, { warehouseAccess: access });
   const carrier = await DeliveryProfile.findOne({ publicId: id(request.body.carrierPublicId), country: shipment.country, available: true, verificationStatus: 'approved' }); if (!carrier) throw new AppError('Approved available carrier not found.', 404, 'DELIVERY_NOT_FOUND');
-  return offerShipment({ shipment, request, version: request.body.version, deliveryUserId: carrier.userId, earningMinor: integer(request.body.earningMinor), currency: text(request.body.currency, 3), actorUserId: access.actor._id });
+  return offerShipment({ shipment, request, version: request.body.version, deliveryUserId: carrier.userId, earningMinor: request.body.earningAmount === undefined ? integer(request.body.earningMinor) : minorAmount(request.body.earningAmount, shipment.cod.currency), currency: text(request.body.currency, 3), actorUserId: access.actor._id });
 }
 
 /** Recovery uses current paid/authorized stock; it cannot ship an unpaid cart. */

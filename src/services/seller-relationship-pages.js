@@ -139,7 +139,7 @@ async function returnsPage(request, store, country) {
     rows: [{ label: 'Awaiting seller response', value: totals.pending }, { label: 'Overdue', value: totals.overdue }] };
   flow.insights = [{ text: `${totals.overdue} return response${totals.overdue === 1 ? '' : 's'} overdue.`, href: '/seller/returns?status=pending', label: 'Review pending cases' }];
   flow.workflow = [{ title: 'Respond to a case', text: 'Open a case, acknowledge it, contest it with an explanation, or escalate it to marketplace support.', href: '/seller/returns?status=pending', label: 'View pending returns' },
-    { title: 'Attach evidence', text: 'Upload a private image from the selected case. Marketplace support decides refunds and exchanges.', href: '/seller/returns', label: 'Review return cases' }];
+    { title: 'Add a photo or file', text: 'Upload a private image from the selected case. Marketplace support decides refunds and exchanges.', href: '/seller/returns', label: 'Review return cases' }];
   return flow;
 }
 
@@ -190,7 +190,7 @@ async function customersPage(request, store, country) {
   flow.rows = flow.records.map(row => ({ id: row.publicId, cells: [row.name, String(row.orderCount), money(row.orderValueMinor, store, request), localDate(row.lastOrderAt, country.timeZone), row.orderCount > 1 ? 'Repeat customer' : 'First order'], href: pathWith('/seller/customers', { customer: row.publicId }) }));
   flow.health = { value: totals.customers ? Math.round(100 * totals.repeat / totals.customers) : null, label: totals.customers ? 'Repeat purchase rate' : 'No customers yet', rows: [{ label: 'First purchase', value: totals.customers - totals.repeat }, { label: 'Repeat purchase', value: totals.repeat }] };
   flow.insights = [{ text: `${totals.repeat} customers have ordered more than once.`, href: '/seller/customers?status=repeat', label: 'View repeat customers' }];
-  flow.workflow = [{ title: 'Review customer orders', text: 'Select a customer to review purchases and contact details recorded on this store’s orders.', href: '/seller/customers', label: 'View customers' },
+  flow.workflow = [{ title: 'Review customer orders', text: 'Open a customer to see what they bought from you.', href: '/seller/customers', label: 'View customers' },
     { title: 'Send order support', text: 'Send an order-related message from the selected customer. Email delivery is queued and registered buyers receive an account notification.', href: '/seller/messages', label: 'Open customer conversations' }];
   return flow;
 }

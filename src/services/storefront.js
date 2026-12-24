@@ -23,7 +23,7 @@ import {
 const MAX_PRODUCTS = 300;
 // Catalogue cards/previews do not need private moderation history, internal
 // variant costs or category form definitions. Keep wire reads explicit.
-const PRODUCT_FIELDS = 'publicId storeId ownerUserId categoryId brandId title slug description countries tags attributes videoUrl doorTrial status qualityScore publishedAt moderation.riskLevel moderation.secondReviewRequired moderation.firstApprovalByUserId moderation.reviewedByUserId';
+const PRODUCT_FIELDS = 'publicId storeId ownerUserId categoryId brandId title slug description countries tags attributes videoUrl doorTrial status qualityScore publishedAt moderation.riskLevel moderation.secondReviewRequired moderation.firstApprovalByUserId moderation.reviewedByUserId moderation.soleAdministratorReview';
 const VARIANT_FIELDS = 'publicId productId storeId sku barcode title options priceMinor compareAtMinor currency active weightGrams';
 const MEDIA_FIELDS = 'publicId productId source originalName altText position createdAt status';
 const CATEGORY_FIELDS = 'publicId name slug description active restricted countries';
@@ -50,7 +50,7 @@ export function hasPublicProductApproval(product, category, store) {
   const first = review.firstApprovalByUserId;
   const final = review.reviewedByUserId;
   return review.secondReviewRequired === false && Boolean(first && final)
-    && key(first) !== key(final)
+    && (key(first) !== key(final) || review.soleAdministratorReview === true)
     && ![product.ownerUserId, store?.ownerUserId].filter(Boolean).some((owner) => key(owner) === key(first) || key(owner) === key(final));
 }
 
@@ -78,7 +78,7 @@ export function publicEligibilityStages(country) {
         { $eq: ['$moderation.secondReviewRequired', false] },
         { $ne: [{ $ifNull: ['$moderation.firstApprovalByUserId', null] }, null] },
         { $ne: [{ $ifNull: ['$moderation.reviewedByUserId', null] }, null] },
-        { $ne: ['$moderation.firstApprovalByUserId', '$moderation.reviewedByUserId'] },
+        { $or: [{ $ne: ['$moderation.firstApprovalByUserId', '$moderation.reviewedByUserId'] }, { $eq: ['$moderation.soleAdministratorReview', true] }] },
         { $ne: ['$moderation.firstApprovalByUserId', '$ownerUserId'] },
         { $ne: ['$moderation.reviewedByUserId', '$ownerUserId'] },
         { $ne: ['$moderation.firstApprovalByUserId', '$_publicStore.ownerUserId'] },

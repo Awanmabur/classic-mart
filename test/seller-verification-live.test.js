@@ -211,13 +211,13 @@ test('seller evidence, independent country-scoped review, rejection, appeal and 
       await applicant.browserPage.locator('[name="legalName"]').fill('Browser Verified Seller');
       await applicant.browserPage.locator('[name="declaration"]').check();
       await applicant.browserPage.getByRole('button', { name: 'Submit for Review', exact: true }).click();
-      await applicant.browserPage.getByText('Verification submitted for independent review.', { exact: true }).waitFor();
+      await applicant.browserPage.getByText('Verification sent for review.', { exact: true }).waitFor();
       const browserStore = await Store.findOne({ ownerUserId: other.user._id });
       const browserCase = await SellerVerification.findOne({ storeId: browserStore._id });
       assert.equal(browserCase.status, 'submitted');
       const browserReview = await browserSession(reviewer, '/moderation/verifications');
       await browserReview.browserPage.goto(origin + '/moderation/verifications/' + browserCase.publicId);
-      await browserReview.browserPage.getByRole('button', { name: 'Claim Case', exact: true }).click();
+      await browserReview.browserPage.getByRole('button', { name: 'Work on This', exact: true }).click();
       await browserReview.browserPage.getByRole('button', { name: 'Approve Verification', exact: true }).waitFor();
       await browserReview.browserPage.locator('[name="reason"]').fill('Identity evidence confirmed through review.');
       await browserReview.browserPage.getByRole('button', { name: 'Approve Verification', exact: true }).click();

@@ -90,7 +90,7 @@ test('Finance payments and refunds enforce scoped evidence, reservations and ind
       await assert.rejects(createRefund(context(first),{orderId:partial.order.publicId,reason:body.reason,idempotencyKey:body.idempotencyKey}),error=>error.code==='REFUND_IDEMPOTENCY_CONFLICT');
     });
     await t.test('manual completion uses a different current operator and posts one exact reversal atomically',async()=>{
-      const page=await first.client.get('/finance/refunds?record='+recorded.publicId).expect(200);assert.match(page.text,/different finance operator/);
+      const page=await first.client.get('/finance/refunds?record='+recorded.publicId).expect(200);assert.match(page.text,/different Finance person/);
       await assert.rejects(completeManualRefund(context(first),recorded.publicId,{reference:'merchant-proof-1'}),error=>error.code==='FOUR_EYES_REQUIRED');
       const view=await second.client.get('/finance/refunds?record='+recorded.publicId).expect(200),token=csrf(view.text);assert.match(view.text,/Confirm refund completion/);
       await second.client.post('/finance/refunds/'+recorded.publicId+'/complete').type('form').send({_csrf:token,version:9,reference:'merchant-proof-1'}).expect(409);

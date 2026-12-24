@@ -20,6 +20,7 @@ const recoveredIncludes = new Map([
   ['views/group-buy.ejs', ["include('partials/flash-assets', { pageScripts: ['group-buy'] })"]],
   ['views/pay-in-parts.ejs', ["include('partials/flash-assets', { pageScripts: ['pay-in-parts'] })"]],
   ['views/approved-dashboard.ejs', [
+    "include('partials/owner-workspaces')",
     "include('partials/super-admin-main')",
     "include('partials/business-main')",
     "include('partials/delivery-live')",
@@ -31,10 +32,10 @@ const recoveredIncludes = new Map([
     "include('customer-return-details',{returnRequest:row,proposalReturnTo:'/account/returns'})",
   ]],
   ['views/partials/business-main.ejs', [
-    "include('business-procurement-forms',{flow,money,link,statusTone})",
-    "include('business-quote-forms',{flow,money,link,statusTone})",
-    "include('business-invoice-forms',{flow,money,link,statusTone})",
-    "include('business-settings-forms',{flow,money,link,statusTone})",
+    "include('business-procurement-forms',{flow,money,link,statusTone,stateName})",
+    "include('business-quote-forms',{flow,money,link,statusTone,stateName})",
+    "include('business-invoice-forms',{flow,money,link,statusTone,stateName})",
+    "include('business-settings-forms',{flow,money,link,statusTone,stateName})",
   ]],
   ['views/partials/customer-case-history.ejs', [
     "include('customer-history-navigation',{historyPage:pageData.pagination?.refunds,historyLabel:'refunds'})",
@@ -60,8 +61,8 @@ const recoveredIncludes = new Map([
   ['views/partials/finance-standard-live.ejs', ["include('specialist-order-case-forms')"]],
   ['views/partials/moderation-standard-live.ejs', ["include('specialist-order-case-forms')"]],
   ['views/partials/seller-affiliate-forms.ejs', [
-    "include('seller-affiliate-editor-fields', { draft: {} })",
-    "include('seller-affiliate-editor-fields', { draft: campaign })",
+    "include('seller-affiliate-editor-fields', { draft: {}, products: flow.products })",
+    "include('seller-affiliate-editor-fields', { draft: campaign, products: flow.products })",
   ]],
   ['views/partials/seller-growth-forms.ejs', ["include('seller-subscription-billing')"]],
   ['views/partials/seller-standard-live.ejs', [
@@ -71,7 +72,12 @@ const recoveredIncludes = new Map([
     "include('seller-policy-case-forms')",
     "include('seller-business-forms')",
   ]],
-  ['views/partials/super-admin-main.ejs', ["include('super-admin-forms')"]],
+  ['views/partials/super-admin-main.ejs', [
+    "include('super-admin-forms')",
+    "include('super-admin-work',{displayDashboardCell})",
+    "include('super-admin-list',{displayDashboardCell,shownColumns,listTitle,showRecords,sentence,statusTone,href})",
+  ]],
+  ['views/partials/country-admin-sidebar.ejs', ["include('owner-workspaces')"]],
   ['views/partials/warehouse-live.ejs', ["include('warehouse-measured-report', { measured: flow.measured })"]],
 ].map(([file, expressions]) => [path.normalize(file), new Set(expressions)]));
 // These static partials render escaped MFA fields or fixed SVG paths. Keep
@@ -87,7 +93,7 @@ for (const [file, expressions] of [
   ]],
   ...['country-admin-main', 'finance-standard-live', 'moderation-standard-live',
     'promoter-standard-live', 'seller-orders-live', 'seller-standard-live',
-    'super-admin-main', 'support-standard-live'].map(name => [`views/partials/${name}.ejs`, ["include('record-eye-icon')"]]),
+    'super-admin-list', 'support-standard-live'].map(name => [`views/partials/${name}.ejs`, ["include('record-eye-icon')"]]),
   ...['customer-live-pages', 'seller-products-live'].map(name => [`views/partials/${name}.ejs`, [
     "include('record-eye-icon')", "include('record-edit-icon')", "include('record-delete-icon')",
   ]]),

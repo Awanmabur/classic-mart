@@ -541,7 +541,7 @@ test('seller growth pages persist authenticated store promotions, coupons and su
       const codes = await SellerPromotion.find({ groupBuyPublicId: group.publicId }).lean();
       assert.equal(codes.length, 2, 'one code for each member');
       assert.ok(codes.every(code => /^GB[A-Z0-9]{10}$/.test(code.code) && code.maxRedemptions === 1 && code.fixedDiscountMinor === 1000 && code.endsAt - group.completedAt === 48 * 3_600_000));
-      assert.ok(group.members.every(member => member.codeEncrypted && !member.codeEncrypted.includes('GB')), 'codes are stored encrypted');
+      assert.ok(group.members.every(member => member.codeEncrypted.startsWith('v1:') && codes.every(code => !member.codeEncrypted.includes(code.code))), 'codes are stored encrypted');
       assert.equal((await GroupDeal.findById(saved._id).lean()).groupsCompleted, 1);
       const couponsPage = await sellerPromotionsPage(scoped(owner, store), true);
       assert.ok(!couponsPage.promotions.some(row => row.code?.startsWith('GB')), 'member codes are not listed with the seller coupons');

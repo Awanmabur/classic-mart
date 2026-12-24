@@ -144,7 +144,7 @@ const operationalSearchLabel = superAdminLive ? 'Search platform accounts...' : 
         <% if (superAdminLive || businessLive || deliveryLive || deliveryOperationsLive || moderationLive || supportLive || financeLive || promoterLive || warehouseLive || sellerLive || accountWorkspaceLive) { let previousGroup = ''; for (const item of operationalNavigation) { %>
         <% if ((superAdminLive || businessLive || deliveryLive || deliveryOperationsLive || realSeller || promoterShell || financeShell || supportShell || moderationShell || adminShell) && item.group && item.group !== previousGroup) { previousGroup = item.group; %><span class="nav-section-label"><%= item.group %></span><% } %>
         <% if (item.ready) { %><a class="side-link <%= initialPage === item.id ? 'active' : '' %>" href="<%= item.href %>" data-page-target="<%= item.id %>"><svg><use href="#<%= item.icon %>"></use></svg><span><%= item.label %></span></a><% } else { %><button class="side-link" type="button" disabled title="Not available yet"><svg><use href="#<%= item.icon %>"></use></svg><span><%= item.label %></span></button><% } %>
-        <% } } else { %>
+        <% } %><%- include('partials/owner-workspaces') %><% } else { %>
         <a class="side-link active" href="/dashboard" data-page-target="dashboard"><svg><use href="#i-grid"></use></svg><span>Dashboard</span></a>
         <a class="side-link" href="/orders" data-page-target="orders"><svg><use href="#i-clipboard"></use></svg><span>My Orders</span></a>
         <a class="side-link" href="/wishlist" data-page-target="wishlist"><svg><use href="#i-heart"></use></svg><span>Wishlist</span><b><%= liveCustomer ? liveHeader.wishlistCount : 5 %></b></a>
@@ -186,6 +186,7 @@ const operationalSearchLabel = superAdminLive ? 'Search platform accounts...' : 
   </div>
 
 
+  <% if (!liveCustomer) { %>
   <aside class="ai-drawer" id="classicAiDrawer" aria-hidden="true" aria-labelledby="classicAiTitle">
     <div class="ai-drawer-backdrop" data-ai-close></div>
     <section class="ai-drawer-panel" role="dialog" aria-modal="true">
@@ -206,6 +207,7 @@ const operationalSearchLabel = superAdminLive ? 'Search platform accounts...' : 
       <footer class="ai-drawer-foot"><span><svg><use href="#i-shield"></use></svg> Demo assistant · no external requests</span><kbd>Esc</kbd> closes</footer>
     </section>
   </aside>
+  <% } %>
 
   <div class="profile-menu" id="profileMenu">
     <button data-page-target="<%= adminLive ? 'admin-settings' : realSeller && sellerSettings ? 'seller-store' : 'profile' %>"><svg><use href="#i-user"></use></svg>Profile</button>

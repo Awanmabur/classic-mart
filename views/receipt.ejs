@@ -30,7 +30,7 @@
       <div class="receipt-total-row"><span>Tax</span><span><%= formatMoney(order.totals.taxMinor, order.totals.currency) %></span></div>
       <div class="receipt-total-row"><strong>Total</strong><strong><%= formatMoney(order.totals.totalMinor, order.totals.currency) %></strong></div>
     </div>
-    <p class="receipt-meta">This receipt reflects the immutable purchase snapshot recorded by Classic Mart. Payment status remains authoritative on the server.</p>
+    <p class="receipt-meta">This receipt shows your purchase as it was when you ordered.</p>
     <div class="receipt-actions"><button type="button" onclick="window.print()">Print receipt</button><a class="primary" href="/track-order?order=<%= encodeURIComponent(order.id) %>">Track order</a><% if(order.isGuest){ %><a href="/signup?next=<%= encodeURIComponent('/track-order?order='+order.id) %>">Create account</a><% } %></div>
   </section>
 </main>

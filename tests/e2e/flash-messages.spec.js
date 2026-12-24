@@ -271,10 +271,10 @@ test('hover pauses the current reading time and resumes expiry after leaving', a
   await expect(flash).toBeHidden();
 });
 
-test('error-page Marketplace button text is centered inside its button', async ({ page }) => {
+test('error-page shop button text is centered inside its button', async ({ page }) => {
   const response = await page.goto('/flash-check-page-does-not-exist');
   expect(response.status()).toBe(404);
-  const action = page.getByRole('link', { name: 'Marketplace', exact: true });
+  const action = page.getByRole('link', { name: 'Go to the shop', exact: true });
   await expect(action).toBeVisible();
   const alignment = await action.evaluate(element => {
     const box = element.getBoundingClientRect();

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Product, ProductVariant, ProductMedia, Store, StoreMember, Category, Brand, CountrySetting, Warehouse, StockItem, InventoryLot, InventoryMovement, Notification, User } from '../models/index.js';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId, slugify } from '../core/ids.js';
 import { hasPermission } from '../core/roles.js';
 import { env } from '../config/env.js';
@@ -22,6 +23,7 @@ import { sellerOperationsAccess } from './seller-operations-access.js';
 import { assertSellerCapacity } from './seller-entitlements.js';
 import { shareCardFor, shareCardQr } from './share-cards.js';
 import { recordVariantPrices } from './price-history.js';
+import { requestWith } from '../core/request-view.js';
 
 export const SELLER_PRODUCT_LIMITS = Object.freeze({ variants: 50, media: 10, minimumMedia: 3, quality: 45, warehouses: 200 });
 const revision = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -535,7 +537,7 @@ export async function transitionSellerProduct(request, action) {
     } else if (action === 'publish') {
       if (product.status !== 'approved') throw new AppError('Only an independently approved product can be published.', 409, 'PRODUCT_NOT_APPROVED');
       const category = await assertSellerProductComplete(product, store, session, { mediaStatus: ['approved'] });
-      if (!hasPublicProductApproval(product, category, store)) throw new AppError('This product requires approval from two independent reviewers.', 409, 'SECOND_REVIEW_REQUIRED');
+      if (!hasPublicProductApproval(product, category, store)) throw new AppError('Two different people must approve this product.', 409, 'SECOND_REVIEW_REQUIRED');
       product.status = 'published'; product.publishedAt = new Date(); product.archivedAt = undefined;
     } else if (action === 'archive') {
       if (!stockStates.has(product.status)) throw new AppError('The product cannot be archived in its current state.', 409, 'PRODUCT_LOCKED');
@@ -551,6 +553,8 @@ export async function transitionSellerProduct(request, action) {
     await saveProduct(request, product, store, session, `catalogue.product_${product.status}`);
     if (action === 'submit' && product.moderation.riskLevel === 'high') await queueModerationAlert({ country: store.country, kind: 'priority', href: '/moderation/products?record=' + product.publicId + '&country=' + store.country }, session);
     if (action === 'submit' && product.moderation.riskLevel === 'high') await queueCountryAdminAlert({country:store.country,kind:'priority',sourceType:'product',sourcePublicId:product.publicId},session);
+    else if (action === 'submit') await queueOwnerAlert({ country: store.country, title: 'A product is waiting for review', body: `${store.name} sent “${product.title}” for review.`.slice(0, 1500),
+      href: '/admin/products/' + product.publicId }, session);
     await notifyOwner(store, product, session);
     return product;
   });
@@ -576,7 +580,7 @@ export async function readableSellerProductImage(value, imageId) {
     if (!user || !await User.exists({ _id: user._id, status: 'active', 'security.tokenVersion': user.security?.tokenVersion ?? -1 })) throw new AppError('Image not found.', 404, 'MEDIA_NOT_FOUND');
     if (env.security.privilegedMfaRequired && !user.security?.mfaEnabled) throw new AppError('Authenticator enrollment is required to preview unpublished product images.', 403, 'MFA_ENROLLMENT_REQUIRED');
     if (hasPermission(user, 'catalogue:moderate')) {
-      const scoped = { ...request, query: { country: store.country } };
+      const scoped = requestWith(request, { query: { country: store.country } });
       const context = await moderationAccess(scoped, { workspace: false, country: store.country });
       if (!['ready', 'approved'].includes(media.status)) throw new AppError('Image not found.', 404, 'MEDIA_NOT_FOUND');
       await assertModerationReadAccess(scoped, context, { workspace: false });

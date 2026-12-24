@@ -391,18 +391,18 @@ test('seller orders complete payment-gated, isolated and atomic warehouse fulfil
         await page.setViewportSize({ width, height: 950 });
         const opened = await page.goto(origin + '/seller/orders');
         assert.equal(opened.status(), 200);
-        const row = page.locator('tr').filter({ hasText: browserSeller.publicId });
+        const row = page.locator('tr').filter({ hasText: browserSeller.publicId.slice(-8).toUpperCase() });
         assert.equal(await row.count(), 1);
         await Promise.all([page.waitForURL(`**/seller/orders/${browserSeller.publicId}`), row.getByRole('link', { name: /^View Order / }).click()]);
         assert.equal(new URL(page.url()).hash, '');
         const preview = page.locator('.record-modal');
         assert.ok(await preview.isVisible());
-        assert.ok(await preview.getByRole('heading', { level: 1, name: 'Order ' + browserSeller.publicId, exact: true }).isVisible());
+        assert.ok(await preview.getByRole('heading', { level: 1, name: new RegExp('Order .*' + browserSeller.publicId.slice(-8), 'i') }).isVisible());
         // The table opens the authorized record in a preview. Continue to its
         // full page before exercising native fulfilment forms and page layout.
         await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
           preview.getByRole('link', { name: 'Open full page', exact: true }).click()]);
-        assert.ok(await page.getByRole('heading', { level: 1, name: 'Order ' + browserSeller.publicId, exact: true }).isVisible());
+        assert.ok(await page.getByRole('heading', { level: 1, name: new RegExp('Order .*' + browserSeller.publicId.slice(-8), 'i') }).isVisible());
         if (width === 390) {
           // Another real operator action invalidates this rendered form. The
           // browser must show a useful error without repeating the mutation.
