@@ -1,9 +1,8 @@
-import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { AppError } from '../core/errors.js';
 import { logger } from '../config/logger.js';
 import { visualSearchProducts } from './visual-search.js';
-import { sellerProductOptions } from './seller-products.js';
+import { productSku, sellerProductOptions } from './seller-products.js';
 import { getCountry } from './country.js';
 import { configuredModel, describeListing, providerConfigured } from './ai-provider.js';
 
@@ -79,9 +78,8 @@ function sharedWords(titles) {
   return (tokenized[0] || []).filter(word => word.length > 2 && !STOP_WORDS.has(word) && !COLOR_WORDS.test(word) && counts.get(word) >= 2);
 }
 
-export function suggestTitle({ aiTerms = '', nearestTitle = '', titles = [], color = '', categoryName = '' }) {
-  const fromAi = String(aiTerms || '').split(/[,\n]/)[0].split(/\s+/).filter(Boolean).slice(0, 8).join(' ');
-  if (fromAi.length >= 3) return titleCase(fromAi).slice(0, 180);
+/** A name copied from look-alike listings. Used only when no vision model is set up. */
+export function suggestTitle({ nearestTitle = '', titles = [], color = '', categoryName = '' }) {
   if (nearestTitle) {
     const base = COLOR_WORDS.test(nearestTitle) && color ? nearestTitle.replace(COLOR_WORDS, color.toLowerCase()) : nearestTitle;
     const shared = sharedWords([nearestTitle, ...titles]);
@@ -89,56 +87,103 @@ export function suggestTitle({ aiTerms = '', nearestTitle = '', titles = [], col
     const words = shared.length >= 2 ? `${shared.join(' ')}${color ? ` ${color.toLowerCase()}` : ''}` : base;
     return titleCase(words).slice(0, 180);
   }
-  // Without a match or a vision model there is no honest name to suggest.
+  // Without a match there is no honest name to suggest.
   return categoryName ? titleCase(`${color ? `${color} ` : ''}${categoryName.toLowerCase()}`).slice(0, 180) : '';
 }
 
-function skuFor(categoryName) {
-  const prefix = String(categoryName || 'ITEM').normalize('NFKD').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'ITM';
-  return `${prefix}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-}
-
 const cleanText = (value, max) => String(value || '').replace(/[^\S\n]+/g, ' ').trim().slice(0, max);
+const asPhoto = async buffer => `data:image/jpeg;base64,${(await sharp(buffer).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 82 }).toBuffer()).toString('base64')}`;
 
-/** What the vision model says about the photo. Empty when none is set up or it fails, so the seller can carry on. */
-async function readWithVision({ buffer, market, categories, describe }) {
-  const nothing = { title: '', terms: '', description: '', category: '', tags: [], color: '' };
+/** What the vision model read from the photos: `off` when none is set up, `failed`, `empty` (no item seen) or `read`. */
+async function readWithVision({ buffers, market, categories, describe }) {
   try {
-    // Only spend time preparing the photo when a vision model is really set up.
-    if (describe === describeListing && !providerConfigured(await configuredModel('vision', { country: market.code, role: 'seller' }))) return nothing;
-    const photo = await sharp(buffer).rotate().resize(768, 768, { fit: 'inside' }).jpeg({ quality: 80 }).toBuffer();
-    const described = await describe({ dataUrl: `data:image/jpeg;base64,${photo.toString('base64')}`, categories: categories.map(category => category.name), country: market.code, role: 'seller' });
-    const listing = described?.listing;
-    if (!listing) return { ...nothing, terms: described?.text || '' };
-    if (!listing.itemVisible) return nothing;
-    const title = titleCase(cleanText(listing.title, 180));
-    return { title: title.length >= 3 ? title : '', terms: '', description: cleanText(listing.description, 5000), category: cleanText(listing.category, 180),
-      tags: (Array.isArray(listing.tags) ? listing.tags : []).map(tag => cleanText(tag, 40).replace(/,/g, ' ')).slice(0, 8), color: titleCase(cleanText(listing.color, 30)) };
+    // Only spend time preparing the photos when a vision model is really set up.
+    if (describe === describeListing && !providerConfigured(await configuredModel('vision', { country: market.code, role: 'seller' }))) return { state: 'off' };
+    const dataUrls = await Promise.all(buffers.slice(0, 4).map(asPhoto));
+    const { listing } = await describe({ dataUrls, categories, country: market.code, role: 'seller' }) || {};
+    const title = titleCase(cleanText(listing?.title, 180));
+    if (!listing?.itemVisible || title.length < 3) return { state: 'empty' };
+    return { state: 'read', title, description: cleanText(listing.description, 5000), category: cleanText(listing.category, 180), brand: cleanText(listing.brand, 120),
+      tags: (Array.isArray(listing.tags) ? listing.tags : []).map(tag => cleanText(tag, 40).replace(/,/g, ' ').toLowerCase()).filter(Boolean).slice(0, 8),
+      color: titleCase(cleanText(listing.color, 30)), details: Array.isArray(listing.details) ? listing.details : [] };
   } catch (error) {
-    if (!['AI_PROVIDER_UNAVAILABLE', 'AI_VISION_UNAVAILABLE'].includes(error?.code)) logger.warn({ err: error }, 'Snap to sell could not describe the photo');
-    return nothing;
+    if (['AI_PROVIDER_UNAVAILABLE', 'AI_VISION_UNAVAILABLE'].includes(error?.code)) return { state: 'off' };
+    logger.warn({ err: error, code: error?.code, providerStatus: error?.details?.providerStatus, providerMessage: error?.details?.providerMessage }, 'Snap to sell could not describe the photo');
+    return { state: 'failed' };
   }
 }
 
-/**
- * Snap to sell: from one photo, suggest a listing the seller then checks and saves.
- * Matches the photo against this market's catalogue, which also gives the price range.
- * A configured vision model writes the name, description, category and tags, so items
- * nobody sells here yet are filled in too.
- */
-export async function snapToSellSuggestion(request, buffer, { describe = describeListing } = {}) {
-  const options = await sellerProductOptions(request);
-  const market = request.country?.code === options.store.country ? request.country : await getCountry(options.store.country);
-  return suggestListing({ buffer, market, categories: options.categories, currency: options.currency, describe });
+/** The details the model read, kept only when the category really accepts that value. */
+export function attributesFromDetails(category, details) {
+  const wanted = new Map();
+  for (const field of category?.attributes || []) for (const name of [field.label, field.key]) wanted.set(String(name).toLowerCase(), field);
+  const result = {};
+  for (const detail of details || []) {
+    const field = wanted.get(String(detail?.name || '').trim().toLowerCase()), raw = cleanText(detail?.value, 500);
+    if (!field || !raw) continue;
+    let value = raw;
+    if (field.type === 'select') value = (field.options || []).find(option => option.toLowerCase() === raw.toLowerCase());
+    else if (field.type === 'boolean') value = /^(true|yes)$/i.test(raw) ? 'true' : /^(false|no)$/i.test(raw) ? 'false' : '';
+    else if (field.type === 'number') value = /^-?\d{1,12}(?:\.\d{1,6})?/.exec(raw.replace(/,/g, ''))?.[0];
+    if (value) result[field.key] = value;
+  }
+  return result;
 }
 
-/** The listing suggestion itself, for a market and the categories this seller may use. */
-export async function suggestListing({ buffer, market, categories, currency, describe = describeListing }) {
-  const measuredColor = await dominantColor(buffer);
-  const allowed = new Map(categories.map(category => [category.name.toLowerCase(), category]));
-  const matches = (await visualSearchProducts(market, buffer, { limit: 12 }))
-    .filter(product => Number.isFinite(product.visualMatchScore) && product.currency === currency);
+/** Prices of listings that name the same thing in the same category. A look-alike picture alone is not enough. */
+function comparablePrices(matches, { title, categoryName }) {
+  const words = text => new Set((String(text || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(word => word.length > 2 && !STOP_WORDS.has(word) && !COLOR_WORDS.test(word)));
+  const wanted = words(title);
+  return matches.filter(product => String(product.categoryName || '').toLowerCase() === categoryName.toLowerCase()
+    && [...words(product.name)].filter(word => wanted.has(word)).length >= 2);
+}
 
+function priceRange(products) {
+  const prices = products.map(product => Number(product.price)).filter(price => Number.isFinite(price) && price > 0);
+  return { price: friendlyPrice(median(prices)), range: prices.length ? { low: friendlyPrice(Math.min(...prices)), high: friendlyPrice(Math.max(...prices)) } : null };
+}
+
+/**
+ * Snap to sell: from photos of one item, suggest a listing the seller then checks and saves.
+ * The vision model writes the name, description, category, tags and details from the photos. Only
+ * when no model is set up is the listing copied from look-alike products, and the answer says so.
+ */
+export async function snapToSellSuggestion(request, buffers, { describe = describeListing } = {}) {
+  const options = await sellerProductOptions(request);
+  const market = request.country?.code === options.store.country ? request.country : await getCountry(options.store.country);
+  return suggestListing({ buffers, market, categories: options.categories, brands: options.brands, currency: options.currency, describe });
+}
+
+/**
+ * The listing suggestion itself, for a market and the categories this seller may use.
+ * `source` says where it came from: 'ai', 'catalogue' (copied from similar items) or 'none'.
+ * `reason` is 'ai_failed' or 'no_item' when the model wrote nothing.
+ */
+export async function suggestListing({ buffers, market, categories, brands = [], currency, describe = describeListing }) {
+  const color = await dominantColor(buffers[0]);
+  const blank = { found: false, source: 'none', reason: '', confidence: 'none', title: '', categoryPublicId: '', categoryName: '', brandPublicId: '', brandName: '', attributes: {},
+    price: null, priceRange: null, currency, description: '', tags: '', variantTitle: '', sku: productSku(''), color: '', similar: [] };
+  const lookAlikes = () => visualSearchProducts(market, buffers[0], { limit: 12 })
+    .then(products => products.filter(product => Number.isFinite(product.visualMatchScore) && product.currency === currency));
+  // Look-alikes only add a price range to what the model wrote, so a failure there never costs the seller their listing.
+  const [ai, similar] = await Promise.all([readWithVision({ buffers, market, categories, describe }), lookAlikes().then(products => ({ products }), error => ({ error, products: [] }))]);
+  if (ai.state === 'failed') return { ...blank, reason: 'ai_failed' };
+  if (ai.state === 'empty') return { ...blank, reason: 'no_item' };
+  if (ai.state === 'read') {
+    const category = categories.find(item => item.name.toLowerCase() === ai.category.toLowerCase()) || null;
+    const brand = ai.brand && brands.find(item => item.name.toLowerCase() === ai.brand.toLowerCase()) || null;
+    return { ...blank, found: true, source: 'ai', confidence: category ? 'high' : 'low', title: ai.title, description: ai.description, color: ai.color || color, variantTitle: ai.color || 'Standard',
+      categoryPublicId: category?.publicId || '', categoryName: category?.name || '', brandPublicId: brand?.publicId || '', brandName: ai.brand,
+      attributes: attributesFromDetails(category, ai.details), tags: [...new Set(ai.tags)].join(', '), sku: productSku(ai.title),
+      priceRange: category ? priceRange(comparablePrices(similar.products, { title: ai.title, categoryName: category.name })).range : null };
+  }
+  if (similar.error) throw similar.error;
+  return copiedFromSimilar({ blank, color, matches: similar.products, categories });
+}
+
+/** Without a vision model: the listing that look-alike products suggest, for the seller to correct. */
+function copiedFromSimilar({ blank, color, matches, categories }) {
+  const allowed = new Map(categories.map(category => [category.name.toLowerCase(), category]));
   // The category most of the closest products share, weighted by how close they are.
   // Only products about as close as the best one vote, so many weak look-alikes
   // cannot outvote one clear match.
@@ -153,42 +198,20 @@ export async function suggestListing({ buffer, market, categories, currency, des
     vote.weight += product.visualMatchScore;
     votes.set(category.publicId, vote);
   }
-  const ai = await readWithVision({ buffer, market, categories, describe });
-  // A model that saw the item beats look-alike pictures; the pictures decide when it has no answer.
-  const chosen = allowed.get(ai.category.toLowerCase()) || [...votes.values()].sort((a, b) => b.weight - a.weight)[0]?.category || null;
-  const peers = chosen ? matches.filter(product => String(product.categoryName || '').toLowerCase() === chosen.name.toLowerCase()) : [];
-  const prices = peers.map(product => Number(product.price)).filter(price => Number.isFinite(price) && price > 0);
-  const best = peers[0] || null;
-
-  const color = ai.color || measuredColor;
-  const categoryName = chosen?.name || '';
-  const title = ai.title || suggestTitle({ aiTerms: ai.terms, nearestTitle: best?.name || '', titles: peers.slice(1, 5).map(product => product.name), color, categoryName });
-  const price = friendlyPrice(median(prices));
-  const low = prices.length ? friendlyPrice(Math.min(...prices)) : null, high = prices.length ? friendlyPrice(Math.max(...prices)) : null;
-  const description = ai.description.length >= 20 ? ai.description : !title ? '' : [
+  const chosen = [...votes.values()].sort((a, b) => b.weight - a.weight)[0]?.category;
+  if (!chosen) return blank;
+  const peers = matches.filter(product => String(product.categoryName || '').toLowerCase() === chosen.name.toLowerCase());
+  const best = peers[0];
+  const title = suggestTitle({ nearestTitle: best?.name || '', titles: peers.slice(1, 5).map(product => product.name), color, categoryName: chosen.name });
+  const { price, range } = priceRange(peers);
+  const description = [
     `${title}${color && !title.toLowerCase().includes(color.toLowerCase()) ? ` in ${color.toLowerCase()}` : ''}.`,
-    categoryName ? `Part of our ${categoryName.toLowerCase()} range, ready to order today.` : 'Ready to order today.',
+    `Part of our ${chosen.name.toLowerCase()} range, ready to order today.`,
     '',
     `What you get: 1 x ${title}.`,
-    'Condition: brand new.',
   ].join('\n').slice(0, 5000);
-  const tags = [...new Set([...ai.tags, categoryName, color, ...sharedWords([title, ...peers.map(product => product.name)]).slice(0, 4)].map(tag => String(tag || '').toLowerCase()).filter(Boolean))].slice(0, 8);
-  const confidence = !chosen ? 'none' : ai.title ? 'high' : (best?.visualMatchScore || 0) >= 0.8 ? 'high' : 'low';
-
-  return {
-    found: Boolean(chosen),
-    confidence,
-    title,
-    categoryPublicId: chosen?.publicId || '',
-    categoryName,
-    price,
-    priceRange: low && high ? { low, high } : null,
-    currency,
-    description,
-    tags: tags.join(', '),
-    variantTitle: color || 'Standard',
-    sku: skuFor(categoryName),
-    color,
-    similar: peers.slice(0, 3).map(product => ({ id: product.id, name: product.name, price: product.price, image: product.image })),
-  };
+  const tags = [...new Set([chosen.name, color, ...sharedWords([title, ...peers.map(product => product.name)]).slice(0, 4)].map(tag => String(tag || '').toLowerCase()).filter(Boolean))].slice(0, 8);
+  return { ...blank, found: true, source: 'catalogue', confidence: (best?.visualMatchScore || 0) >= 0.8 ? 'high' : 'low', title, description, color, variantTitle: color || 'Standard',
+    categoryPublicId: chosen.publicId, categoryName: chosen.name, price, priceRange: range, tags: tags.join(', '), sku: productSku(chosen.name),
+    similar: peers.slice(0, 3).map(product => ({ id: product.id, name: product.name, price: product.price, image: product.image })) };
 }

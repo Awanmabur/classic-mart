@@ -10,11 +10,11 @@ const program = `
   AiModelRegistry.findOne = () => ({ sort: () => ({ lean: async () => null }) });
   const { describeListing, generateJson } = await import('./src/services/ai-provider.js');
   const out = {};
-  try { out.listing = (await describeListing({ dataUrl: 'data:image/jpeg;base64,AA==', categories: ['Bags', 'Shoes', 'Bags'], country: 'UG', role: 'seller' })).listing; } catch (error) { out.code = error.code; }
+  try { out.listing = (await describeListing({ dataUrl: 'data:image/jpeg;base64,AA==', categories: [{ name: 'Bags', attributes: [{ key: 'material', label: 'Material', type: 'select', options: ['Leather', 'Canvas'] }] }, 'Shoes', 'Bags'], country: 'UG', role: 'seller' })).listing; } catch (error) { out.code = error.code; }
   try { await generateJson({ instructions: 'x', input: 'y', schemaHint: '{}' }); } catch (error) { out.chat = error.code; }
   console.log('RESULT' + JSON.stringify(out));
 `;
-async function run(model, provider = 'openai') {
+async function run(model, provider = 'openai', failures = []) {
   const requests = [];
   const server = http.createServer((request, response) => {
     let body = '';
@@ -22,6 +22,8 @@ async function run(model, provider = 'openai') {
     request.on('end', () => {
       requests.push({ url: request.url, body: JSON.parse(body) });
       response.setHeader('content-type', 'application/json');
+      const failure = failures[requests.length - 1];
+      if (failure) { response.statusCode = failure; response.end(JSON.stringify({ error: { message: 'no' } })); return; }
       response.end(JSON.stringify({ output: [{ type: 'reasoning' }, { content: [{ type: 'output_text', text: JSON.stringify({ itemVisible: true, title: 'Canvas tote bag', description: 'A canvas tote bag with two handles.', category: 'Bags', tags: ['tote'], color: 'Beige' }) }] }] }));
     });
   });
@@ -51,4 +53,24 @@ test('older models keep their temperature and a missing provider stays unavailab
   const off = await run('gpt-6-luna', 'disabled');
   assert.equal(off.result.code, 'AI_PROVIDER_UNAVAILABLE');
   assert.equal(off.requests.length, 0);
+});
+
+test('the prompt lists the details each category asks for', async () => {
+  const { requests } = await run('gpt-6-luna');
+  assert.match(requests[0].body.instructions, /Bags: Material \(one of: Leather, Canvas\)/);
+});
+
+test('a failed photo reading is tried once more, and in plain form when the request itself was refused', async () => {
+  const busy = await run('gpt-6-luna', 'openai', [503]);
+  assert.equal(busy.result.listing.title, 'Canvas tote bag');
+  assert.deepEqual(busy.requests[1].body, busy.requests[0].body);
+  const refused = await run('gpt-6-luna', 'openai', [400]);
+  assert.equal(refused.result.listing.title, 'Canvas tote bag');
+  const { body } = refused.requests[1];
+  assert.equal(body.text, undefined);
+  assert.equal(body.reasoning, undefined);
+  assert.match(body.input[0].content[0].text, /Categories: Bags \| Shoes/);
+  const wrongKey = await run('gpt-6-luna', 'openai', [401]);
+  assert.equal(wrongKey.result.code, 'AI_PROVIDER_ERROR');
+  assert.equal(wrongKey.requests.length, 2, 'a wrong key is not tried again; the second request is the chat check');
 });

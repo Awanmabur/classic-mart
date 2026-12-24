@@ -24,7 +24,6 @@ test('snap to sell names colours, rounds prices and only suggests honest titles'
   assert.equal(friendlyPrice(0), null);
   assert.equal(suggestTitle({ nearestTitle: 'Men cotton shirt white', color: 'Blue' }), 'Men cotton shirt blue');
   assert.equal(suggestTitle({ nearestTitle: 'Men cotton shirt white', titles: ['Men linen shirt black'], color: 'Blue' }), 'Men shirt blue');
-  assert.equal(suggestTitle({ aiTerms: 'leather office shoes, black, formal', nearestTitle: 'Other' }), 'Leather office shoes');
   assert.equal(suggestTitle({ color: 'Red' }), '', 'no match and no vision model: no made-up name');
   assert.equal(suggestTitle({ color: 'Red', categoryName: 'Bags' }), 'Red bags');
 });
@@ -64,8 +63,9 @@ test('snap to sell recognises a photo from this market and fills a listing to ch
     const allowed = Object.values(categories).map(category => ({ publicId: category.publicId, name: category.name }));
     const noVision = async () => { throw Object.assign(new Error('off'), { code: 'AI_PROVIDER_UNAVAILABLE' }); };
 
-    const suggestion = await suggestListing({ buffer: await photo('wireless-headphones.svg', { background: '#f4f4f5', size: 640 }), market, categories: allowed, currency: 'UGX', describe: noVision });
+    const suggestion = await suggestListing({ buffers: [await photo('wireless-headphones.svg', { background: '#f4f4f5', size: 640 })], market, categories: allowed, currency: 'UGX', describe: noVision });
     assert.equal(suggestion.found, true);
+    assert.equal(suggestion.source, 'catalogue', 'without a model the answer says it was copied');
     assert.equal(suggestion.confidence, 'high');
     assert.equal(suggestion.categoryPublicId, categories.Audio.publicId);
     assert.equal(suggestion.categoryName, 'Audio');
@@ -79,30 +79,52 @@ test('snap to sell recognises a photo from this market and fills a listing to ch
     assert.ok(suggestion.tags.split(', ').includes('audio'));
 
     // A seller only gets categories they are allowed to use.
-    const limited = await suggestListing({ buffer: await photo('wireless-headphones.svg'), market, categories: allowed.filter(category => category.name !== 'Audio'), currency: 'UGX', describe: noVision });
+    const limited = await suggestListing({ buffers: [await photo('wireless-headphones.svg')], market, categories: allowed.filter(category => category.name !== 'Audio'), currency: 'UGX', describe: noVision });
     assert.notEqual(limited.categoryPublicId, categories.Audio.publicId);
 
-    // A configured vision model only improves the name.
-    const named = await suggestListing({ buffer: await photo('smart-watch.svg'), market, categories: allowed, currency: 'UGX', describe: async () => ({ text: 'fitness smart watch, black strap' }) });
-    assert.equal(named.title, 'Fitness smart watch');
-    assert.equal(named.categoryName, 'Watches');
-
-    // The model fills in the whole listing, even for an item nobody sells here yet.
-    const listing = { itemVisible: true, title: 'woven sisal basket', description: 'A round woven basket with a lid and two handles.', category: 'Bags', tags: ['basket', 'sisal'], color: 'brown' };
+    // The model writes the whole listing. Nothing is taken from the look-alike watch that is already on sale.
+    const listing = { itemVisible: true, title: 'woven sisal basket', description: 'A round woven basket with a lid and two handles.', category: 'Bags', brand: 'kazi crafts', tags: ['basket', 'sisal'], color: 'brown',
+      details: [{ name: 'Material', value: 'sisal' }, { name: 'Has lid', value: 'Yes' }, { name: 'Pockets', value: 'about 2' }, { name: 'Size', value: 'Enormous' }, { name: 'Made up', value: 'x' }] };
+    const detailed = allowed.map(category => category.name !== 'Bags' ? category : { ...category, attributes: [
+      { key: 'material', label: 'Material', type: 'select', options: ['Leather', 'Sisal'] }, { key: 'lid', label: 'Has lid', type: 'boolean' },
+      { key: 'size', label: 'Size', type: 'select', options: ['Small', 'Large'] }, { key: 'pockets', label: 'Pockets', type: 'number' }] });
     let offered;
-    const written = await suggestListing({ buffer: await photo('table-lamp.svg'), market, categories: allowed, currency: 'KES', describe: async input => { offered = input.categories; return { listing }; } });
-    assert.deepEqual(offered, allowed.map(category => category.name));
+    const watch = await photo('smart-watch.svg');
+    const written = await suggestListing({ buffers: [watch, watch], market, categories: detailed, brands: [{ publicId: 'brd_kazi', name: 'Kazi Crafts' }], currency: 'UGX', describe: async input => { offered = input; return { listing }; } });
+    assert.equal(offered.dataUrls.length, 2, 'every photo is read');
+    assert.deepEqual(offered.categories, detailed, 'the model sees the categories and the details they ask for');
+    assert.equal(written.source, 'ai');
     assert.equal(written.title, 'Woven sisal basket');
     assert.equal(written.description, listing.description);
     assert.equal(written.categoryPublicId, categories.Bags.publicId);
-    assert.equal(written.confidence, 'high');
-    assert.equal(written.price, null, 'a price is never made up');
-    assert.match(written.tags, /^basket, sisal, bags, brown/);
-    const empty = await suggestListing({ buffer: await photo('table-lamp.svg'), market, categories: allowed, currency: 'KES', describe: async () => ({ listing: { ...listing, itemVisible: false } }) });
-    assert.equal(empty.title, '', 'no item in the photo: nothing is invented');
+    assert.equal(written.brandPublicId, 'brd_kazi');
+    assert.deepEqual(written.attributes, { material: 'Sisal', lid: 'true' }, 'only values the category accepts');
+    assert.equal(written.tags, 'basket, sisal');
+    assert.equal(written.price, null, 'the seller sets the price');
+    assert.equal(written.priceRange, null, 'a look-alike picture of another item says nothing about the price');
+    assert.deepEqual(written.similar, []);
+
+    // Listings that name the same thing in the same category give a price range to compare with.
+    const same = await suggestListing({ buffers: [await photo('wireless-headphones.svg')], market, categories: allowed, currency: 'UGX', describe: async () => ({ listing: { ...listing, title: 'black wireless headphones', category: 'Audio' } }) });
+    assert.deepEqual(same.priceRange, { low: 92_000, high: 120_000 });
+    assert.equal(same.price, null);
+
+    // A category the seller cannot use is left for them to choose, not guessed from look-alikes.
+    const unsorted = await suggestListing({ buffers: [watch], market, categories: allowed, currency: 'UGX', describe: async () => ({ listing: { ...listing, category: '' } }) });
+    assert.equal(unsorted.source, 'ai');
+    assert.equal(unsorted.categoryPublicId, '');
+
+    // When the model fails or sees no item, the seller is told, and look-alikes never fill the gap.
+    const failed = await suggestListing({ buffers: [watch], market, categories: allowed, currency: 'UGX', describe: async () => { throw Object.assign(new Error('AI provider timed out.'), { code: 'AI_PROVIDER_TIMEOUT' }); } });
+    const empty = await suggestListing({ buffers: [watch], market, categories: allowed, currency: 'UGX', describe: async () => ({ listing: { ...listing, itemVisible: false } }) });
+    for (const [result, reason] of [[failed, 'ai_failed'], [empty, 'no_item']]) {
+      assert.equal(result.source, 'none');
+      assert.equal(result.reason, reason);
+      assert.deepEqual([result.title, result.description, result.categoryPublicId, result.tags, result.price, result.similar.length], ['', '', '', '', null, 0]);
+    }
 
     // Another market's prices are never used.
-    const elsewhere = await suggestListing({ buffer: await photo('city-backpack.svg'), market, categories: allowed, currency: 'KES', describe: noVision });
+    const elsewhere = await suggestListing({ buffers: [await photo('city-backpack.svg')], market, categories: allowed, currency: 'KES', describe: noVision });
     assert.equal(elsewhere.found, false);
     assert.equal(elsewhere.title, '');
     assert.equal(elsewhere.description, '');
