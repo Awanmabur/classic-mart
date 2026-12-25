@@ -6,6 +6,7 @@ const sidebarMarket = liveAdmin.context?.countries?.find(row => row.code === sid
 %>
 <aside class="sidebar" id="sidebar">
   <nav class="side-navigation">
+    <a class="side-link back-to-shop-link" href="/"><svg aria-hidden="true"><use href="#i-home"></use></svg><span>Back to shop</span></a>
     <% let previousGroup = ''; for (const item of liveAdmin.navigation || []) { if (item.group && item.group !== previousGroup) { previousGroup = item.group; %><span class="nav-section-label"><%= item.group %></span><% } %>
       <a class="side-link <%= initialPage === item.id ? 'active' : '' %>" href="<%= item.href + (sidebarScope ? '?country=' + encodeURIComponent(sidebarScope) : '') %>" data-page-target="<%= item.id %>"><svg><use href="#<%= item.icon %>"></use></svg><span><%= item.label %></span></a>
     <% } %>

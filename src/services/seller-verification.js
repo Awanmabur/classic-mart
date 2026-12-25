@@ -199,7 +199,7 @@ export async function reviewSellerVerification(request, action) {
         if (input.decision === 'approve' && (!types.has('identity') || (record.sellerType === 'business' && !types.has('registration')))) throw new AppError('Current required documents are missing.', 409, 'DOCUMENT_REQUIRED');
         record.status = input.decision === 'approve' ? 'approved' : 'rejected'; record.reviewedAt = now;
         record.reviewedByUserId = request.user._id; record.reviewReason = input.reason; record.assignedUserId = null; record.assignedAt = null;
-        store.status = input.decision === 'approve' ? 'verified' : 'pending_verification'; store.verifiedAt = input.decision === 'approve' ? now : undefined;
+        store.status = input.decision === 'approve' ? 'verified' : 'pending_verification'; store.verifiedAt = input.decision === 'approve' ? now : undefined; store.autoApproved = undefined;
         await store.save({ session });
         await VerificationDocument.updateMany({ verificationId: record._id, publicId: { $in: currentIds }, status: { $in: statuses } }, { $set: { status: input.decision === 'approve' ? 'approved' : 'rejected', reviewedAt: now, reviewedByUserId: request.user._id } }, { session });
         await ModerationQaReview.create([{ publicId: publicId('mqa'), targetType: 'seller_verification', targetObjectId: record._id, targetPublicId: record.publicId, country: store.country,

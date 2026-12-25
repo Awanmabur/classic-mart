@@ -37,7 +37,7 @@
           <label>Pickup city<input name="pickupCity" value="<%= draft.pickupCity ?? ops.pickupCity ?? '' %>" maxlength="120" autocomplete="address-level2"></label>
           <label>Fulfilment mode<select name="fulfillmentMode" required><% for (const [value,label] of [['merchant','Seller fulfilled'],['warehouse','Warehouse fulfilled'],['hybrid','Hybrid']]) { %><option value="<%= value %>" <%= value === (draft.fulfillmentMode ?? ops.fulfillmentMode ?? 'merchant') ? 'selected' : '' %>><%= label %></option><% } %></select></label>
           <label>Verification status<input readonly value="<%= liveSeller.verification?.status || 'Not submitted' %>"></label>
-        </div><p class="form-intro">Changing fulfilment preferences does not dispatch orders or approve store verification. <a href="/seller/verification">Review store verification</a></p><button class="primary-button" type="submit">Save Changes</button></fieldset>
+        </div><p class="form-intro">Changing fulfilment preferences does not dispatch orders.<% if (!sellerStore.autoApproved) { %> <a href="/seller/verification">Review store verification</a><% } %></p><button class="primary-button" type="submit">Save Changes</button></fieldset>
       </form>
       <form id="sellerCommunication" class="panel form-panel role-settings-panel <%= activeSection === 'communication' ? 'active' : '' %>" data-seller-settings-panel="communication" method="post" action="/seller/store/identity">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= sellerStore.__v %>"><input type="hidden" name="name" value="<%= draft.name ?? sellerStore.name %>"><input type="hidden" name="description" value="<%= draft.description ?? sellerStore.description %>">

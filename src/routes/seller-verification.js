@@ -30,6 +30,10 @@ const uploadLimit = rateLimit({ scope: 'seller-verification:1', windowMs: 15 * 6
 const mutationLimit = rateLimit({ scope: 'seller-verification:2', windowMs: 15 * 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
 
 async function sellerPage(request, response, error = '') {
+  if (!error && request.store.autoApproved) {
+    setFlash(request, 'success', 'Your store is open. You do not need to send documents.');
+    return response.redirect('/seller/store');
+  }
   const record = await sellerVerificationRecord(request);
   const flow = await verificationDetail(record, { revealIdentifiers: true });
   const draft = {};

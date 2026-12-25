@@ -1,6 +1,7 @@
 import { publicId, slugify } from '../core/ids.js';
 import { AppError } from '../core/errors.js';
 import { Store, StoreMember, User, PlatformGrant, CountrySetting } from '../models/index.js';
+import { env } from '../config/env.js';
 import { overlappedRead } from '../core/overlapped-read.js';
 
 const capabilityMap = Object.freeze({
@@ -101,7 +102,8 @@ export async function getOrCreateStore(user, { preferredStorePublicId = '', stri
     let store;
     for (let attempt = 0; attempt < 5 && !store; attempt += 1) {
       try {
-        store = await Store.create({ publicId: publicId('str'), ownerUserId: user._id, name: baseName, slug, description: user.roleProfile?.bio || '', country: user.country, currency: user.currency });
+        store = await Store.create({ publicId: publicId('str'), ownerUserId: user._id, name: baseName, slug, description: user.roleProfile?.bio || '', country: user.country, currency: user.currency,
+          ...(env.approvals.manual ? {} : { status: 'verified', verifiedAt: new Date(), autoApproved: true }) });
       } catch (error) {
         if (error.code !== 11000) throw error;
         // A simultaneous first request may already have created this owner's store.

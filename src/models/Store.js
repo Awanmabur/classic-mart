@@ -58,6 +58,8 @@ const storeSchema = new Schema(
       index: true,
     },
     verifiedAt: Date,
+    // Opened without a staff check of the seller's documents.
+    autoApproved: { type: Boolean },
     suspendedAt: Date,
     suspensionReason: { type: String, maxlength: 1000, default: '' },
     suspendedByUserId: { type: Schema.Types.ObjectId, ref: 'User' },

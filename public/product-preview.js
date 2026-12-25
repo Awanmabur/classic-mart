@@ -40,7 +40,7 @@
       id: String(product.id || ''),
       name: String(product.name || 'Product'),
       subtitle: String(product.subtitle || ''),
-      description: String(product.description || 'Product information is provided by the verified seller.'),
+      description: String(product.description || 'Product information is provided by the seller.'),
       category: String(product.category || ''),
       brand: String(product.brand || 'Classic Mart'),
       sku: String(product.sku || 'Not provided'),
@@ -84,9 +84,10 @@
       seller: {
         name: String(seller.name || 'Classic Mart Seller'),
         slug: String(seller.slug || ''),
-        country: String(seller.country || 'Verified marketplace seller'),
-        description: String(seller.description || 'Verified Classic Mart marketplace seller.'),
+        country: String(seller.country || 'Marketplace seller'),
+        description: String(seller.description || 'Classic Mart marketplace seller.'),
         verified: seller.verified !== false,
+        documentsChecked: seller.documentsChecked === true,
         verifiedAt: seller.verifiedAt || '',
         trust: seller.trust && typeof seller.trust === 'object' ? seller.trust : null,
       },
@@ -379,7 +380,7 @@
           </div>
 
           <div class="product-modal-copy">
-            <div class="preview-badges"><span class="product-badge ${badgeClass(product)}">${escapeHtml(product.badge)}</span><span class="verified-badge"><img src="/assets/icons/circle-check.svg" alt=""> Verified listing</span></div>
+            <div class="preview-badges"><span class="product-badge ${badgeClass(product)}">${escapeHtml(product.badge)}</span>${product.seller?.documentsChecked ? '<span class="verified-badge"><img src="/assets/icons/circle-check.svg" alt=""> Verified seller</span>' : ''}</div>
             <h2 id="productModalTitle">${escapeHtml(product.name)}</h2>
             <div class="preview-title-meta"><a href="/products?brand=${encodeURIComponent(product.brandSlug || product.brand)}">${escapeHtml(product.brand)}</a><span>${product.reviews ? `${Number(product.rating || 0).toFixed(1)} ★ · ${reviewCount(product.reviews)} reviews` : 'New · no verified reviews yet'}</span><span>${reviewCount(product.sold || 0)} sold</span></div>
             <div class="preview-price-row" aria-live="polite"><strong id="previewUnitPrice">${money(product.price, product.currency)}</strong><del id="previewOldPrice" ${product.oldPrice > product.price ? '' : 'hidden'}>${product.oldPrice > product.price ? money(product.oldPrice, product.currency) : ''}</del><span id="previewDiscount" ${discount ? '' : 'hidden'}>${discount ? `Save ${discount}%` : ''}</span></div>
@@ -436,7 +437,7 @@
               <dl class="preview-buying-grid">
                 <div><dt>Product ID</dt><dd>${escapeHtml(product.id)}</dd></div>
                 <div><dt>Product media</dt><dd>${escapeHtml(mediaSummary)}</dd></div>
-                <div><dt>Seller verification</dt><dd>${escapeHtml(sellerVerifiedLabel)}</dd></div>${product.seller?.trust ? `<div><dt>Seller trust</dt><dd>${product.seller.trust.score === null || product.seller.trust.score === undefined ? 'New seller' : `${escapeHtml(product.seller.trust.score)} of 100 · ${escapeHtml(product.seller.trust.label || '')}`}</dd></div>` : ''}
+                ${product.seller?.documentsChecked ? `<div><dt>Seller verification</dt><dd>${escapeHtml(sellerVerifiedLabel)}</dd></div>` : ''}${product.seller?.trust ? `<div><dt>Seller trust</dt><dd>${product.seller.trust.score === null || product.seller.trust.score === undefined ? 'New seller' : `${escapeHtml(product.seller.trust.score)} of 100 · ${escapeHtml(product.seller.trust.label || '')}`}</dd></div>` : ''}
                 ${Number(product.qualityScore) > 0 ? `<div><dt>Listing completeness</dt><dd>${Math.round(Number(product.qualityScore))}%</dd></div>` : ''}
                 ${product.policyVersion ? `<div><dt>Marketplace policy</dt><dd>${escapeHtml(product.policyVersion)}</dd></div>` : ''}
               </dl>
@@ -486,7 +487,7 @@
             </div>
             <div class="review-form-grid"><label>Review title<input name="title" type="text" required maxlength="160" placeholder="Summarise your experience"></label></div>
             <label>Your review<textarea name="review" rows="4" required placeholder="What did you like? How was the quality, value and delivery?"></textarea></label>
-            <label class="review-media-field">Add photos or a short video <small>Up to 4 photos and 1 video of up to 60 seconds. Shown after the review is checked.</small><input name="media" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/quicktime,video/webm"></label>
+            <label class="review-media-field">Add photos or a short video <small>Up to 4 photos and 1 video of up to 60 seconds. Shown with your review.</small><input name="media" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/quicktime,video/webm"></label>
             <div class="review-form-actions"><button class="button button-primary" type="submit">Submit review</button></div>
           </form>
         </section>
@@ -704,13 +705,13 @@
       showToast(payload.error?.message || 'Review could not be submitted.');
       return;
     }
-    // Photos and a short video go with the review, checked before publishing.
+    // Photos and a short video go with the review.
     const files = form.querySelector('input[name="media"]')?.files;
     if (files?.length && payload.review?.publicId && window.ClassicMartCommunity) {
       showToast('Adding your photos and video…');
       await window.ClassicMartCommunity.uploadReviewFiles(payload.review.publicId, files, state.csrfToken);
     }
-    showToast('Review submitted for moderation.');
+    showToast(payload.review?.status === 'published' ? 'Thank you. Your review is live.' : 'Thank you. Your review will show after a quick check.');
     await openProduct(product.id);
   }
 

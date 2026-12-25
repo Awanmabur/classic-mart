@@ -56,7 +56,7 @@ for (const mode of ['carriers', 'deliveries']) {
 function action(path, fn, mode, message, { multipart = false, warehouse = false } = {}) {
   router.post(path, ...gates, warehouse ? verifyWarehouse : verifyCarrier, multipart ? uploadLimit : mutationLimit, ...(multipart ? [upload] : []), asyncHandler(async (request, response) => {
     try {
-      const result = await fn(request); if (json(request)) return response.json({ ok: true, record: result?.publicId ? { publicId: result.publicId } : result }); setFlash(request, 'success', typeof message === 'function' ? message(request) : message);
+      const result = await fn(request); if (json(request)) return response.json({ ok: true, record: result?.publicId ? { publicId: result.publicId } : result }); setFlash(request, 'success', typeof message === 'function' ? message(request, result) : message);
       let target = warehouse ? '/warehouse/' + mode : deliveryPath(mode);
       if (mode === 'jobs' && request.params.publicId) target += '?record=' + encodeURIComponent(request.params.publicId);
       return response.redirect(303, target);
@@ -66,7 +66,7 @@ function action(path, fn, mode, message, { multipart = false, warehouse = false 
     }
   }));
 }
-action('/delivery/profile', saveDeliveryProfile, 'profile', request => request.body?.action === 'submit' ? 'Sent for checking. We will tell you when you can start taking jobs.' : 'Delivery profile saved.');
+action('/delivery/profile', saveDeliveryProfile, 'profile', (request, result) => result?.verificationStatus === 'approved' ? 'You can take jobs now. Go available on your delivery page to receive offers.' : request.body?.action === 'submit' ? 'Sent for checking. We will tell you when you can start taking jobs.' : 'Delivery profile saved.');
 action('/delivery/profile/evidence', request => uploadDeliveryEvidence(request, { profile: true }), 'profile', 'Private verification image saved.', { multipart: true });
 action('/delivery/availability', setDeliveryAvailability, 'overview', 'Availability updated.');
 for (const decision of ['accept', 'decline']) action('/delivery/offers/:publicId/' + decision, request => respondDeliveryOffer(request, decision), 'offers', decision === 'accept' ? 'Delivery assigned to you.' : 'Offer declined.');

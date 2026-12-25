@@ -7,6 +7,8 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 
 process.env.NODE_ENV = 'test'; process.env.SIMPLE_LOGIN = 'false'; process.env.PRIVILEGED_MFA_REQUIRED = 'true'; process.env.MAIL_MODE = 'log'; process.env.SMS_MODE = 'log'; process.env.REDIS_URL = '';
+// This file covers the staff review steps, which MANUAL_APPROVALS turns on.
+process.env.MANUAL_APPROVALS = 'true';
 const uri = process.env.CLASSIC_MART_LIVE_TEST_MONGO_URI;
 const csrf = html => html.match(/(?:name="_csrf"[^>]*value|name="csrf-token" content)="([^"]+)"/)[1];
 

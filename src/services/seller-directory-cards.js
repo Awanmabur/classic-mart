@@ -50,6 +50,7 @@ export function assembleSellerDirectoryCards({
       country: store.country,
       currency: store.currency,
       verified: true,
+      documentsChecked: !store.autoApproved,
       image: productImages[0] || '/assets/product-placeholder.svg',
       productImages,
       productCount: Number(store.productCount || 0),

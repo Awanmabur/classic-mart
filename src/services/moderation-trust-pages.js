@@ -10,6 +10,7 @@ import { cursorScope, cursorSort, decodeCursor, pageResult } from './pagination.
 import { queueModerationAlert } from './moderation-notifications.js';
 import { queueCountryAdminAlert } from './country-admin-notifications.js';
 import { sellerOperationsAccess } from './seller-operations-access.js';
+import { env } from '../config/env.js';
 import { clearStorefrontCache } from './storefront.js';
 import { csvCell } from '../core/csv.js';
 import { requestWith } from '../core/request-view.js';
@@ -206,7 +207,7 @@ function assignedToActor(doc, actor, required = false) {
 
 export async function createOwnedVerifiedReview(request, body) {
   const input = z.object({ productId: idValue, orderId: idValue.optional(), orderLineId: idValue.optional(), rating: z.coerce.number().int().min(1).max(5), title: z.string().trim().max(140).default(''), body: z.string().trim().min(10).max(2500) }).parse(body);
-  try { return await transaction(async session => {
+  try { const created = await transaction(async session => {
     const actor = await authorizeCustomerCaseActor(request, session);
     const where = { userId: actor._id, fulfillmentState: 'delivered', 'items.productPublicId': input.productId, ...(input.orderLineId ? { 'items.linePublicId': input.orderLineId } : {}), ...(input.orderId ? { publicId: input.orderId } : {}) };
     const order = await Order.findOne(where).sort({ createdAt: -1, _id: -1 }).session(session);
@@ -222,11 +223,16 @@ export async function createOwnedVerifiedReview(request, body) {
     if (orderFence.modifiedCount !== 1) throw conflict();
     const [review] = await Review.create([{ publicId: publicId('rev'), userId: actor._id, orderId: order._id, orderPublicId: order.publicId, orderLinePublicId: item.linePublicId, productId: product._id, productPublicId: product.publicId, country: order.country, rating: input.rating, title: input.title, body: input.body, verifiedPurchase: true, status: 'pending' }], { session });
     const recent = await Review.countDocuments({ userId: actor._id, createdAt: mongoose.trusted({ $gte: new Date(Date.now() - 86400_000) }) }).session(session);
+    // Many reviews in one day look like spam, so those still wait for staff.
+    if (!env.approvals.manual && recent <= 5) { review.status = 'published'; review.publishedAt = now(); await review.save({ session }); }
     if (recent > 5) await RiskSignal.create([{ publicId: publicId('rsk'), country: actor.country, subjectType: 'user', subjectPublicId: actor.publicId, reporterUserId: actor._id, type: 'review_velocity', severity: 'medium', score: 55, evidence: [review.publicId], createdBy: 'system' }], { session });
-    await queueTrustModerationAlert({ country: order.country, href: '/moderation/reviews?record=' + review.publicId }, session);
+    if (review.status === 'pending') await queueTrustModerationAlert({ country: order.country, href: '/moderation/reviews?record=' + review.publicId }, session);
     await writeAudit(request, 'review.created', { session, actor, targetType: 'review', targetPublicId: review.publicId, country: order.country, metadata: { orderPublicId: order.publicId, orderLinePublicId: item.linePublicId } });
     return review;
-  }); } catch (error) { if (error.code === 11000) throw new AppError('You already reviewed this product from this order.', 409, 'REVIEW_EXISTS'); throw error; }
+  });
+    if (created.status === 'published') await clearStorefrontCache();
+    return created;
+  } catch (error) { if (error.code === 11000) throw new AppError('You already reviewed this product from this order.', 409, 'REVIEW_EXISTS'); throw error; }
 }
 
 export async function disputeOwnedReview(request, reviewId, reasonOrInput, { sellerWorkspace = false } = {}) {

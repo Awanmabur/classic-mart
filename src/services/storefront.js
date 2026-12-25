@@ -28,7 +28,7 @@ const VARIANT_FIELDS = 'publicId productId storeId sku barcode title options pri
 const MEDIA_FIELDS = 'publicId productId source originalName altText position createdAt status';
 const CATEGORY_FIELDS = 'publicId name slug description active restricted countries';
 const BRAND_FIELDS = 'publicId name slug status';
-const STORE_FIELDS = 'publicId ownerUserId slug name description country currency status verifiedAt trust.score trust.level trust.computedAt';
+const STORE_FIELDS = 'publicId ownerUserId slug name description country currency status verifiedAt autoApproved trust.score trust.level trust.computedAt';
 const sellerDirectoryCache = createBoundedPublicDirectoryCache({ ttlMs: 10_000, maxEntries: 48 });
 const currencyFractionDigits = new Map();
 const storefrontCache = createStorefrontCache({
@@ -270,6 +270,7 @@ export function assembleStorefront({
         country: store.country,
         currency: store.currency,
         verified: store.status === 'verified',
+        documentsChecked: store.status === 'verified' && !store.autoApproved,
         verifiedAt: store.verifiedAt || '',
         trust: compactTrust(store.trust),
       },
@@ -771,7 +772,7 @@ export async function publishedSeller(slug, country, { after = '', limit = 50 } 
   const productPage=pageResult(rows,{field:'publishedAt',direction:-1,type:'date',limit:pageSize,total});
   const hydrated=await hydrateProducts(productPage.items,country);
   const seller=hydrated.sellers.find(item=>item.slug===store.slug)||{id:store.publicId,slug:store.slug,name:store.name,description:store.description,country:store.country,currency:store.currency,verified:true,image:'/assets/product-placeholder.svg',productImages:[],productCount:total,categories:[],rating:0,reviews:0,sold:0};
-  return {...seller,trust:publicTrust(store.trust,store.verifiedAt),productCount:total,products:hydrated.products,productPage:productPage.page};
+  return {...seller,documentsChecked:!store.autoApproved,trust:publicTrust(store.trust,store.verifiedAt),productCount:total,products:hydrated.products,productPage:productPage.page};
 }
 
 export async function publicIdsForMongoIds(productIds) {

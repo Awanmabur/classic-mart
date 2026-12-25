@@ -6,6 +6,7 @@ import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { AiJob, AttributionTouch, Brand, Campaign, CampaignApplication, Category, CountrySetting, Device, Product, ProductVariant, PromoterLink, PromoterVerification, Store, StoreMember, User } from '../models/index.js';
 import { promoterAccess } from './promoter-workspace-access.js';
+import { campaignIsApproved } from './campaign-approval.js';
 import { hasPublicProductApproval } from './storefront.js';
 import { cursorScope, cursorSort, decodeCursor, pageResult, encodeCursor } from './pagination.js';
 import { marketplacePromoterCampaignPublicId } from './seller-growth.js';
@@ -106,7 +107,7 @@ async function campaignAccess(request, campaignPublicId, input, session, { appro
   } else if (!await Store.exists({ _id: campaign.storeId, ownerUserId: campaign.ownerUserId, status: 'verified', country: access.country, currency: access.market.currency }).session(session)) {
     throw new AppError('The campaign merchant is unavailable.', 409, 'CAMPAIGN_PRODUCT_SCOPE');
   }
-  if (campaign.scope !== 'marketplace' && (!campaign.reviewedByUserId || !campaign.reviewedAt || [campaign.ownerUserId, campaign.createdByUserId, campaign.submittedByUserId].some(value => value && key(value) === key(campaign.reviewedByUserId)))) throw new AppError('An independently reviewed Seller campaign is required.', 409, 'CAMPAIGN_REVIEW_REQUIRED');
+  if (campaign.scope !== 'marketplace' && !campaignIsApproved(campaign)) throw new AppError('This campaign is not approved.', 409, 'CAMPAIGN_REVIEW_REQUIRED');
   await assertNotSelf(campaign, access, session);
   const products = await approvedProducts(campaign, access, session);
   if (campaign.scope !== 'marketplace' && (!products.length || products.length !== new Set(campaign.productPublicIds).size)) throw new AppError('The campaign products are unavailable.', 409, 'CAMPAIGN_PRODUCT_SCOPE');
@@ -176,8 +177,7 @@ export async function assertPromoterLinkDestination(request, link, campaign, { s
   const verification = actor && await PromoterVerification.findOne({ userId: actor._id, country: campaign.country, status: 'verified' }).session(session).lean();
   const application = actor && await CampaignApplication.findOne({ campaignId: campaign._id, promoterUserId: actor._id, country: campaign.country, status: 'approved' }).session(session).lean();
   if (!actor || !verification || !application) throw new AppError('This promoter programme access is unavailable.', 410, 'PROMOTER_PROGRAMME_UNAVAILABLE');
-  if (campaign.scope !== 'marketplace' && (!campaign.reviewedByUserId || !campaign.reviewedAt || !application.reviewedByUserId || !application.reviewedAt
-    || [campaign.ownerUserId, campaign.createdByUserId, campaign.submittedByUserId].some(value => value && key(value) === key(campaign.reviewedByUserId)))) throw new AppError('Independent campaign and Seller application approval are required.', 410, 'CAMPAIGN_REVIEW_REQUIRED');
+  if (campaign.scope !== 'marketplace' && (!campaignIsApproved(campaign) || !application.reviewedByUserId || !application.reviewedAt)) throw new AppError('Independent campaign and Seller application approval are required.', 410, 'CAMPAIGN_REVIEW_REQUIRED');
   if (campaign.scope === 'marketplace' && (!campaign.systemManaged || campaign.publicId !== marketplacePromoterCampaignPublicId(campaign.country) || Number(setting.growth?.promoterCommissionBps || 0) <= 0 || Number(campaign.commissionBps) !== Number(setting.growth.promoterCommissionBps))) throw new AppError('Marketplace promoter policy changed.', 410, 'CAMPAIGN_POLICY_CHANGED');
   if (campaign.scope !== 'marketplace' && !await Store.exists({ _id: campaign.storeId, ownerUserId: campaign.ownerUserId, status: 'verified', country: campaign.country, currency: setting.currency }).session(session)) throw new AppError('The campaign merchant is unavailable.', 410, 'CAMPAIGN_PRODUCT_SCOPE');
   const access = { actor, verification, application, campaign, country: campaign.country, market: { country: campaign.country, currency: setting.currency, timeZone: setting.timeZone }, products: [] };
@@ -285,9 +285,12 @@ export async function secureSubmitPromoterVerification(request, input) {
     row.status = 'submitted'; row.disclosureAcceptedAt = new Date(); row.submittedAt = new Date(); row.reason = '';
     row.assignedUserId = null; row.assignedAt = null; row.reviewedAt = null; row.reviewedByUserId = null;
     row.appeal = { message: '' };
+    // A promoter that staff turned down goes back to staff.
+    const instant = !env.approvals.manual && !row.reviewHistory.some(entry => entry.action === 'reject');
+    if (instant) { row.status = 'verified'; row.reviewedAt = row.submittedAt; }
     row.markModified('status'); await row.save({ session });
     await writeAudit(request, 'promoter.verification_submitted', { session, actor: access.actor, targetType: 'promoter_verification', targetPublicId: row.publicId, country: access.country, metadata: { disclosureAccepted: true } });
-    await queueOwnerAlert({ country: access.country, title: 'A promoter is waiting for approval', body: 'Review their channels and audience, then approve or reject.', href: '/admin/promoter-approvals/' + row.publicId }, session);
+    if (!instant) await queueOwnerAlert({ country: access.country, title: 'A promoter is waiting for approval', body: 'Review their channels and audience, then approve or reject.', href: '/admin/promoter-approvals/' + row.publicId }, session);
     return row;
   });
 }

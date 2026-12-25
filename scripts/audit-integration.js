@@ -29,6 +29,8 @@ Object.assign(process.env, {
   MAIL_MODE: 'log',
   SMS_MODE: 'log',
   MALWARE_SCAN_MODE: 'off',
+  // The audit walks through the staff review steps; instant approval has its own live test.
+  MANUAL_APPROVALS: 'true',
   ADMIN_EMAIL: 'admin@audit.classicmart.local',
   ADMIN_PHONE: '+256798000000',
   ADMIN_NAME: 'Audit Administrator',

@@ -225,6 +225,10 @@ export const env = Object.freeze({
   trustedProxyCidrs,
   geolocationTrustedProxyCidrs,
   metricsToken: process.env.METRICS_TOKEN || '',
+  approvals: Object.freeze({
+    // Off: stores, listings, promoters, campaigns, riders and reviews go live at once.
+    manual: boolean(process.env.MANUAL_APPROVALS, false),
+  }),
   auth: Object.freeze({
     simpleLogin: simpleLoginMode,
     publicRegistrationTypes: Object.freeze(publicRegistrationTypes),
