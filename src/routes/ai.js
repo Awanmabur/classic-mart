@@ -12,7 +12,7 @@ import {
   applyCartDraft, askClassic, hybridSearch, latestReviewSummary, recommendationsFor, similarProducts,
   submitAiFeedback,
 } from '../services/ai.js';
-import { describeImage } from '../services/ai-provider.js';
+import { describeImage, supportedAudioType, transcriptionConfigured } from '../services/ai-provider.js';
 import { visualSearchProducts } from '../services/visual-search.js';
 import { scanUpload } from '../services/malware.js';
 import { assertOptionalProcessing } from '../services/optional-processing.js';
@@ -20,7 +20,7 @@ import { randomToken } from '../core/crypto.js';
 import { platformGuide, guideIntent } from '../services/platform-guide.js';
 import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
-import { ASSISTANT_LANGUAGES, handleCommand, parseAssistantInput, phrasesFor, productDraft } from '../services/voice-assistant.js';
+import { ASSISTANT_LANGUAGES, handleCommand, hearShopper, parseAssistantInput, phrasesFor, productDraft } from '../services/voice-assistant.js';
 
 const router=Router();
 const aiLimit=rateLimit({ scope: 'ai:1',windowMs:60_000,limit:20,standardHeaders:'draft-8',legacyHeaders:false});
@@ -57,7 +57,7 @@ router.get('/api/v1/assistant/session',noStore,assistantLimit,async(req,res,next
     const table=await phrasesFor(language);
     res.json({csrfToken:req.session.csrfToken,country:{code:req.country.code,name:req.country.name,currency:req.country.currency,locale:req.country.locale||'en'},
       languages:Object.entries(ASSISTANT_LANGUAGES).map(([code,row])=>({code,name:row.name,speech:row.speech})),
-      language:table.language,phrases:table.phrases,signedIn:Boolean(req.user),seller:isSeller(req.user),firstName:String(req.user?.name||'').split(/\s+/)[0].slice(0,40),
+      language:table.language,phrases:table.phrases,signedIn:Boolean(req.user),seller:isSeller(req.user),canHear:transcriptionConfigured(),firstName:String(req.user?.name||'').split(/\s+/)[0].slice(0,40),
       aiConfigured:Boolean(env.ai.provider!=='disabled'&&env.ai.chatModel&&env.ai.apiKey)});
   }catch(error){next(error);}
 });
@@ -66,7 +66,30 @@ router.post('/api/v1/assistant/command',noStore,assistantLimit,async(req,res,nex
     if(req.user)await assertOptionalProcessing(req.user._id);
     const input=parseAssistantInput(req.body);
     input.context={...input.context,signedIn:Boolean(req.user),seller:isSeller(req.user)};
-    res.json(await handleCommand(req,input));
+    if(!req.accepts('json')||!String(req.get('accept')||'').includes('application/x-ndjson'))return res.json(await handleCommand(req,input));
+    // One JSON object a line, sent as the answer is written. no-transform keeps compression and proxies from holding it back.
+    const left=new AbortController();
+    res.on('close',()=>{if(!res.writableEnded)left.abort();});
+    const line=value=>{if(!res.writableEnded&&!res.destroyed)res.write(`${JSON.stringify(value)}\n`);};
+    const open=()=>{if(!res.headersSent)res.status(200).set({'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'}).flushHeaders();};
+    try{
+      const reply=await handleCommand(req,input,{signal:left.signal,onEvent:event=>{open();line(event);}});
+      open();line({type:'done',reply});res.end();
+    }catch(error){
+      if(left.signal.aborted)return undefined;
+      if(!res.headersSent)throw error;
+      line({type:'error',error:{message:error.expose===true?error.message:'Classic could not do that.',code:error.code||''}});res.end();
+    }
+  }catch(error){next(error);}
+});
+// For browsers that cannot hear speech themselves: a short recording becomes text. It is not kept.
+const listenUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:1,fields:2,fieldArrayIndexLimit:4},fileFilter(_req,file,cb){cb(supportedAudioType(file.mimetype)?null:new AppError('That recording cannot be read.',422,'AI_AUDIO_INVALID'),true);}}).single('audio');
+router.post('/api/v1/assistant/listen',noStore,assistantLimit,listenUpload,async(req,res,next)=>{
+  try{
+    verifyDeferredCsrf(req);
+    if(req.user)await assertOptionalProcessing(req.user._id);
+    if(!req.file?.buffer?.length)throw new AppError('Nothing was recorded.',422,'AI_AUDIO_INVALID');
+    res.json({text:await hearShopper(req,req.file)});
   }catch(error){next(error);}
 });
 router.post('/api/v1/assistant/product-draft',noStore,assistantLimit,requireAuth,async(req,res,next)=>{

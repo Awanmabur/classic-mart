@@ -2,17 +2,19 @@ import { z } from 'zod';
 import crypto from 'node:crypto';
 import { AppError } from '../core/errors.js';
 import { searchStorefront } from './storefront.js';
-import { generateJson, configuredModel, providerConfigured, detectPromptInjection } from './ai-provider.js';
+import { generateJson, configuredModel, providerConfigured, detectPromptInjection, transcribeAudio } from './ai-provider.js';
 import { assertAiQuota, recordAiUsage } from './ai.js';
+import { runShopAgent } from './shop-agent.js';
 import { normalizeText, parseBudget, translateQuery } from './query-words.js';
 
 export { normalizeText, parseBudget, translateQuery };
 
 // Classic Assistant: the voice concierge that greets visitors and does what
-// they ask. Common commands are understood here without a model, in several
-// languages, so the assistant stays fast and works when no AI provider is
-// configured. Anything else goes to the configured model, which may only
-// choose from the fixed intents below. Every link is decided by this file.
+// they ask. Short commands ("open my cart", "the second one") are understood
+// here without a model, in several languages, so they are instant. Everything
+// else is a conversation with the configured model (shop-agent.js), which looks
+// things up with tools and may only choose the fixed intents below. Without an
+// AI provider the commands here still work. Every link is decided by this file.
 
 export const ASSISTANT_LANGUAGES = Object.freeze({
   en: { name: 'English', speech: 'en-US' },
@@ -28,7 +30,7 @@ export const INTENTS = Object.freeze([
   'greet', 'help', 'search', 'cheaper', 'more', 'open_result', 'add_to_cart', 'buy_now', 'open_cart', 'checkout',
   'track_order', 'orders', 'sell', 'list_product', 'wishlist', 'compare', 'support', 'home', 'back', 'read_page',
   'fill_form', 'set_language', 'yes', 'no', 'stop', 'scroll_down', 'scroll_up', 'share_cart', 'price_alert',
-  'stock_alert', 'bigger_text', 'high_contrast', 'data_saver', 'normal_view', 'seller_summary', 'seller_tips', 'invite_friend', 'buy_again', 'unknown',
+  'stock_alert', 'bigger_text', 'high_contrast', 'data_saver', 'normal_view', 'seller_summary', 'seller_tips', 'invite_friend', 'buy_again', 'answer', 'remove_from_cart', 'set_quantity', 'clear_cart', 'unknown',
 ]);
 
 // Phrases the browser speaks or shows. {name}-style slots are filled in by the
@@ -101,6 +103,15 @@ const PHRASES = {
     skipped: 'Skipped.',
     listening: 'Listening…',
     thinking: 'One moment…',
+    searching: 'Looking for {query}…',
+    ai_busy: 'I could not think that through just now. Please ask me again in a moment. I can still search, open your cart and take you to checkout.',
+    check_answer: 'That does not look right.',
+    removed: '{name} is out of your cart.',
+    quantity_set: '{name}: {quantity} in your cart now.',
+    cart_cleared: 'Your cart is empty now.',
+    suggest_gift: 'Help me find a gift',
+    suggest_phone: 'Show me phones',
+    suggest_delivery: 'What does delivery cost?',
     tap_to_talk: 'Tap to talk',
     type_here: 'Or type here, in any language',
     tap_continue: 'Tap anywhere to continue with Classic',
@@ -173,6 +184,15 @@ const PHRASES = {
     skipped: 'Nimeruka.',
     listening: 'Ninasikiliza…',
     thinking: 'Subiri kidogo…',
+    searching: 'Ninatafuta {query}…',
+    ai_busy: 'Sijaweza kufikiria hilo kwa sasa. Tafadhali niulize tena baada ya muda mfupi. Bado naweza kutafuta, kufungua kikapu na kukupeleka kulipa.',
+    check_answer: 'Hiyo haionekani kuwa sahihi.',
+    removed: '{name} imeondolewa kwenye kikapu chako.',
+    quantity_set: '{name}: sasa ziko {quantity} kwenye kikapu chako.',
+    cart_cleared: 'Kikapu chako sasa ni tupu.',
+    suggest_gift: 'Nisaidie kupata zawadi',
+    suggest_phone: 'Nionyeshe simu',
+    suggest_delivery: 'Usafirishaji ni bei gani?',
     tap_to_talk: 'Gusa uongee',
     type_here: 'Au andika hapa, kwa lugha yoyote',
     tap_continue: 'Gusa popote kuendelea na Classic',
@@ -245,6 +265,15 @@ const PHRASES = {
     skipped: 'Ignoré.',
     listening: 'J’écoute…',
     thinking: 'Un instant…',
+    searching: 'Je cherche {query}…',
+    ai_busy: 'Je n’ai pas pu réfléchir à cela pour l’instant. Redemandez-moi dans un moment. Je peux toujours chercher, ouvrir votre panier et vous mener au paiement.',
+    check_answer: 'Cela ne semble pas correct.',
+    removed: '{name} n’est plus dans votre panier.',
+    quantity_set: '{name} : {quantity} dans votre panier.',
+    cart_cleared: 'Votre panier est vide.',
+    suggest_gift: 'Aide-moi à trouver un cadeau',
+    suggest_phone: 'Montre-moi des téléphones',
+    suggest_delivery: 'Combien coûte la livraison ?',
     tap_to_talk: 'Touchez pour parler',
     type_here: 'Ou écrivez ici, dans n’importe quelle langue',
     tap_continue: 'Touchez n’importe où pour continuer avec Classic',
@@ -317,6 +346,15 @@ const PHRASES = {
     skipped: 'تم التخطي.',
     listening: 'أستمع…',
     thinking: 'لحظة…',
+    searching: 'أبحث عن {query}…',
+    ai_busy: 'لم أتمكن من التفكير في ذلك الآن. اسألني مرة أخرى بعد قليل. ما زلت أستطيع البحث وفتح سلتك ونقلك إلى الدفع.',
+    check_answer: 'لا يبدو ذلك صحيحًا.',
+    removed: 'أزلت {name} من سلتك.',
+    quantity_set: '{name}: الكمية الآن {quantity} في سلتك.',
+    cart_cleared: 'سلتك فارغة الآن.',
+    suggest_gift: 'ساعدني في إيجاد هدية',
+    suggest_phone: 'أرني الهواتف',
+    suggest_delivery: 'كم تكلفة التوصيل؟',
     tap_to_talk: 'المس للتحدث',
     type_here: 'أو اكتب هنا بأي لغة',
     tap_continue: 'المس أي مكان للمتابعة مع كلاسيك',
@@ -463,22 +501,30 @@ export function detectLanguage(text, fallback = 'en') {
 }
 
 const translationCache = new Map();
+const translationTasks = new Map();
 const TRANSLATION_TTL_MS = 12 * 60 * 60_000;
+const TRANSLATION_WAIT_MS = 2_000;
 
 // The phrase table in the visitor's language. Four languages are written by
-// hand; others are translated once by the configured model and cached.
+// hand; others are translated once by the configured model and cached. Nobody
+// waits long for that: until it is ready these fixed phrases are in English,
+// while the conversation itself is already in the visitor's language.
 export async function phrasesFor(language, { translate = translatePhrases } = {}) {
   const code = String(language || 'en').toLowerCase().slice(0, 8);
   if (HANDWRITTEN.has(code)) return { language: code, phrases: PHRASES[code], translated: false };
   const cached = translationCache.get(code);
   if (cached && cached.expiresAt > Date.now()) return { language: code, phrases: cached.phrases, translated: true };
-  try {
-    const phrases = checkedPhrases(await translate(code));
-    translationCache.set(code, { phrases, expiresAt: Date.now() + TRANSLATION_TTL_MS });
-    return { language: code, phrases, translated: true };
-  } catch {
-    return { language: 'en', phrases: PHRASES.en, translated: false };
+  if (!translationTasks.has(code)) {
+    translationTasks.set(code, Promise.resolve().then(() => translate(code)).then(value => {
+      const phrases = checkedPhrases(value);
+      translationCache.set(code, { phrases, expiresAt: Date.now() + TRANSLATION_TTL_MS });
+      return phrases;
+    }).catch(() => null).finally(() => translationTasks.delete(code)));
   }
+  let timer;
+  const phrases = await Promise.race([translationTasks.get(code), new Promise(resolve => { timer = setTimeout(resolve, TRANSLATION_WAIT_MS, null); })]);
+  clearTimeout(timer);
+  return phrases ? { language: code, phrases, translated: true } : { language: 'en', phrases: PHRASES.en, translated: false };
 }
 
 async function translatePhrases(code) {
@@ -490,7 +536,8 @@ async function translatePhrases(code) {
     instructions: `Translate every value of this JSON object from English into ${name} (language code ${code}). Keep each key unchanged. Keep {placeholders} exactly as written. Use warm, simple, everyday words a first-time online shopper understands. Keep brand names Classic Mart and Classic unchanged.`,
     input: JSON.stringify(PHRASES.en),
     schemaHint: 'an object with exactly the same keys, each value a string',
-    maxOutputChars: 20000,
+    maxOutputChars: 40000,
+    effort: 'low',
   });
   return generated.value || {};
 }
@@ -511,48 +558,11 @@ export function fill(template, values = {}) {
   return String(template || '').replace(/\{([a-z]+)\}/g, (_, key) => String(values[key] ?? ''));
 }
 
-const aiCommandSchema = z.object({
-  intent: z.enum(INTENTS),
-  language: z.string().trim().max(8).optional().default('en'),
-  query: z.string().trim().max(120).optional().default(''),
-  maxPrice: z.number().positive().nullable().optional().default(null),
-  index: z.number().int().min(-1).max(48).nullable().optional().default(null),
-  quantity: z.number().int().min(1).max(99).optional().default(1),
-  say: z.string().trim().max(600).optional().default(''),
-});
-
-async function understandWithModel(request, text, language, context) {
-  const model = await configuredModel('chat', { country: request.country.code, role: request.user?.role || 'customer' });
-  if (!providerConfigured(model)) return null;
-  const sessionKeyHash = crypto.createHash('sha256').update(String(request.session?.cartKey || request.sessionID || request.ip || 'anonymous')).digest('hex');
-  await assertAiQuota({ user: request.user, sessionKeyHash, country: request.country.code });
-  const started = Date.now();
-  try {
-    const generated = await generateJson({
-      model,
-      instructions: `You are the intent parser for Classic Mart, an online marketplace in ${request.country.name || request.country.code}. A shopper spoke or typed a command, possibly in Luganda, Kiswahili, Kinyarwanda, French, Arabic, English or a mix. Choose exactly one intent from: ${INTENTS.join(', ')}. For search or cheaper, put the product words in English in "query" and any budget as a number in "maxPrice". For open_result, add_to_cart or buy_now, "index" is the 1-based position of the result the shopper means, -1 for the last, or null for the product on screen. "language" is the ISO 639-1 code of the shopper's language. "say" is one short friendly sentence in that language confirming what you will do. Never invent prices, stock or products.`,
-      input: JSON.stringify({ command: text, hintLanguage: language, page: context.path || '/', hasResults: Boolean(context.results?.length), onProduct: Boolean(context.productId) }),
-      schemaHint: '{"intent":string,"language":string,"query":string,"maxPrice":number|null,"index":number|null,"quantity":number,"say":string}',
-      maxOutputChars: 2000,
-    });
-    const value = aiCommandSchema.parse(generated.value);
-    await recordAiUsage({ feature: 'voice_assistant', country: request.country.code, actorUserId: request.user?._id, sessionKeyHash, provider: generated.provider,
-      model: generated.model, promptKey: 'voice_assistant.intent.v1', promptVersion: 1, inputChars: text.length, outputChars: JSON.stringify(value).length,
-      inputTokens: generated.inputTokens, outputTokens: generated.outputTokens, estimatedCostMicros: generated.estimatedCostMicros,
-      latencyMs: generated.latencyMs, outcome: 'success', toolNames: ['intent'] }).catch(() => {});
-    return value;
-  } catch (error) {
-    await recordAiUsage({ feature: 'voice_assistant', country: request.country.code, actorUserId: request.user?._id, sessionKeyHash,
-      provider: model.provider, model: model.model, promptKey: 'voice_assistant.intent.v1', promptVersion: 1, inputChars: text.length,
-      latencyMs: Date.now() - started, outcome: 'failed', toolNames: ['intent'], errorCode: error.code || 'AI_FAILED' }).catch(() => {});
-    return null;
-  }
-}
-
 function productCard(product, country) {
   return {
     id: product.id, name: product.name, price: product.price, currency: product.currency, stock: product.stock,
     image: product.image || '', variantId: product.variantId || '', seller: product.seller?.name || '',
+    options: (product.variants || []).filter(row => row.stock > 0).length,
     href: `/products/${encodeURIComponent(product.id)}?country=${encodeURIComponent(country.code)}`,
   };
 }
@@ -587,126 +597,188 @@ const commandSchema = z.object({
     resultCount: z.number().int().min(0).max(48).optional().default(0),
     signedIn: z.boolean().optional().default(false),
     seller: z.boolean().optional().default(false),
+    // The conversation so far, the numbered cards on screen and the cart, as the page or chat shows them.
+    history: z.array(z.object({ role: z.enum(['shopper', 'assistant']), text: z.string().trim().max(2000) })).max(40).optional().default([]),
+    results: z.array(z.object({ id: z.string().trim().max(80), name: z.string().trim().max(200), price: z.number().nonnegative().nullable().optional().default(null), options: z.number().int().min(0).optional().default(0) })).max(48).optional().default([]),
+    cart: z.array(z.object({ name: z.string().trim().max(200), quantity: z.number().int().min(0).max(999), productId: z.string().trim().max(80).optional().default(''), variantId: z.string().trim().max(80).optional().default('') })).max(50).optional().default([]),
+    // The form question on screen, when the shopper asks something else half way through a form.
+    asking: z.string().trim().max(200).optional().default(''),
+    // Checkout is waiting for a plain yes or no to the total it read out.
+    confirming: z.boolean().optional().default(false),
   }).optional().default({}),
 });
 
 export function parseAssistantInput(body) { return commandSchema.parse(body); }
 
+// Commands that mean one thing however they are said, when that is all that was said.
+const INSTANT = new Set(['stop', 'back', 'scroll_down', 'scroll_up', 'open_cart', 'checkout', 'home', 'wishlist', 'orders', 'track_order', 'sell', 'list_product', 'share_cart', 'set_language',
+  'read_page', 'fill_form', 'more', 'open_result', 'add_to_cart', 'buy_now', 'buy_again', 'price_alert', 'stock_alert', 'invite_friend', 'seller_summary', 'seller_tips',
+  'bigger_text', 'high_contrast', 'data_saver', 'normal_view']);
+const MORE_THAN_A_COMMAND = /[?؟]|\b(but|and|then|if|instead|because|don'?t|not|why|how (much|long|many|do|can|does)|which|should|lakini|kisha|kama|sio|kwa nini|gani|mais|puis|si|pas|pourquoi|quel(le)?s?|combien)\b|لكن|ثم|لماذا|كم/i;
+
+/** True when a short command can be carried out at once, without asking the model. */
+export function isInstantCommand(text, parsed, context = {}) {
+  if (context.confirming) return true;
+  if (parsed.intent === 'help') return /^\S+$|^what can you do/i.test(text.trim());
+  if (!INSTANT.has(parsed.intent) || parsed.confidence < 0.85) return false;
+  if (text.trim().split(/\s+/).length > 7 || MORE_THAN_A_COMMAND.test(text)) return false;
+  if (parsed.intent === 'more') return Boolean(context.lastQuery);
+  if (['open_result', 'add_to_cart', 'buy_now', 'price_alert', 'stock_alert'].includes(parsed.intent)) {
+    // "Add it" is clear with a product open or one card showing. Sizes and colours need a question first.
+    const index = parsed.index ?? null;
+    if (index === null) return Boolean(context.productId) && !['add_to_cart', 'buy_now'].includes(parsed.intent) || (!context.productId && context.resultCount === 1 && !(context.results?.[0]?.options > 1));
+    const card = context.results?.at(index === -1 ? -1 : index - 1);
+    return index <= (context.resultCount || 0) && (parsed.intent === 'open_result' || !(card?.options > 1));
+  }
+  return true;
+}
+
 // Turn one spoken or typed command into words to say and actions for the page.
-export async function handleCommand(request, input, { search = searchStorefront, understand = understandWithModel } = {}) {
-  const { text, context } = input;
+// `onEvent` hears the answer while it is being written (see runShopAgent).
+export async function handleCommand(request, input, { search = searchStorefront, agent = runShopAgent, onEvent = () => {}, signal = null } = {}) {
+  const { text } = input;
+  const context = { resultCount: 0, ...input.context };
   if (detectPromptInjection(text).flagged) throw new AppError('Classic cannot follow that request.', 422, 'AI_INPUT_BLOCKED');
   let language = ASSISTANT_LANGUAGES[input.language] ? input.language : detectLanguage(text);
   let parsed = parseCommand(text, { hasResults: context.resultCount > 0, onProduct: Boolean(context.productId) });
-  let modelSay = '', askedModel = false;
-  const latin = !/[\u0600-\u06FF]/.test(text);
-  if (parsed.confidence < 0.6 || (!HANDWRITTEN.has(language) && parsed.intent === 'search' && parsed.confidence < 0.8) || (!latin && parsed.intent === 'search')) {
-    askedModel = true;
-    const ai = await understand(request, text, language, context);
-    if (ai && ai.intent !== 'unknown') {
-      parsed = { ...ai, confidence: 0.8 };
-      if (ASSISTANT_LANGUAGES[ai.language]) language = ai.language;
-      modelSay = ai.say;
+  let modelSay = '';
+  if (!isInstantCommand(text, parsed, context)) {
+    // "Find black shoes under 50k" is searched while the model reads it, so the cards come first.
+    const plain = parsed.intent === 'search' && parsed.confidence >= 0.8 && parsed.query.split(' ').length <= 3 && !MORE_THAN_A_COMMAND.test(text);
+    try {
+      const answer = await agent(request, { text, language, context, seed: plain ? { query: translateQuery(parsed.query), maxPrice: parsed.maxPrice } : null },
+        { search, signal, onEvent: event => onEvent(event.products ? { ...event, products: event.products.map(product => productCard(product, request.country)) } : event) });
+      if (answer) {
+        if (ASSISTANT_LANGUAGES[answer.language]) language = answer.language;
+        if (!answer.feature) return agentReply(request, answer, language);
+        parsed = { intent: answer.feature.intent, index: null, productId: answer.feature.productId, name: answer.feature.name, confidence: 1 };
+        modelSay = answer.say;
+        if (answer.actions.length) {
+          // "Add it and take me to checkout": the cart changes come before the page does.
+          const next = await intentReply();
+          const first = await agentReply(request, answer, language);
+          return { ...next, say: modelSay || next.say, templates: { ...first.templates, ...next.templates }, actions: [...first.actions, ...next.actions], aiGenerated: true };
+        }
+      }
+    } catch (error) {
+      if (error.code === 'AI_INPUT_BLOCKED' || signal?.aborted) throw error;
+      // A plain command or search still works. For a real question, say so instead of guessing.
+      if (!plain && !(INSTANT.has(parsed.intent) && parsed.confidence >= 0.85)) {
+        const { phrases } = await phrasesFor(language);
+        return { intent: 'answer', language, say: phrases.ai_busy, products: [], actions: [], aiGenerated: false, aiFailed: true };
+      }
     }
   }
-  const { phrases } = await phrasesFor(language);
-  const say = (key, values) => fill(phrases[key] || PHRASES.en[key], values);
-  const reply = (key, values, extra = {}) => ({ intent: parsed.intent, language, say: modelSay && !extra.keepTemplate ? modelSay : say(key, values), actions: [], products: [], ...extra });
+  return intentReply();
 
-  if (NAVIGATION[parsed.intent]) {
-    const target = NAVIGATION[parsed.intent];
-    if (parsed.intent === 'sell' && context.seller) return reply('list_product', {}, { intent: 'list_product', actions: [{ type: 'navigate', href: '/seller/products/new', mode: 'list_product' }] });
-    return reply(target.phrase, {}, { actions: [{ type: 'navigate', href: target.href, ...(target.mode ? { mode: target.mode } : {}) }] });
-  }
-  switch (parsed.intent) {
-    case 'greet': return reply(context.resultCount || context.signedIn ? 'welcome_back' : 'welcome', {}, { keepTemplate: true });
-    case 'help': return reply('help', {}, { keepTemplate: true });
-    case 'stop': return reply('stop', {}, { actions: [{ type: 'stop' }] });
-    case 'yes': return reply('placing', {}, { actions: [{ type: 'confirm' }], keepTemplate: true });
-    case 'no': return reply('cancelled', {}, { actions: [{ type: 'decline' }], keepTemplate: true });
-    case 'back': return reply('back', {}, { actions: [{ type: 'back' }] });
-    case 'scroll_down': return { intent: parsed.intent, language, say: '', actions: [{ type: 'scroll', direction: 'down' }], products: [] };
-    case 'scroll_up': return { intent: parsed.intent, language, say: '', actions: [{ type: 'scroll', direction: 'up' }], products: [] };
-    case 'read_page': return { intent: parsed.intent, language, say: '', actions: [{ type: 'read_page' }], products: [] };
-    case 'fill_form': return { intent: parsed.intent, language, say: '', actions: [{ type: 'fill_form' }], products: [] };
-    case 'list_product': return reply('list_product', {}, { actions: [{ type: 'navigate', href: '/seller/products/new', mode: 'list_product' }] });
-    // The page fetches the coach from the seller's own store with their access checks.
-    case 'seller_summary':
-    case 'seller_tips':
-      if (!context.seller) return reply('seller_only', {}, { keepTemplate: true });
-      return { intent: parsed.intent, language, say: '', products: [], actions: [{ type: 'coach', focus: parsed.intent === 'seller_tips' ? 'tips' : 'summary' }],
-        templates: { coach_summary: phrases.coach_summary, coach_good: phrases.coach_good, coach_tips: phrases.coach_tips } };
-    // The page adds the shopper's own last order through their signed-in session.
-    case 'buy_again':
-      if (!context.signedIn) return reply('buy_again_guest', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/login?next=%2Forders' }] });
-      return { intent: parsed.intent, language, say: '', products: [], actions: [{ type: 'buy_again' }],
-        templates: { buy_again_done: phrases.buy_again_done, buy_again_none: phrases.buy_again_none } };
-    case 'invite_friend':
-      if (!context.signedIn) return reply('invite_guest', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/signup' }] });
-      return reply('invite', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/account/rewards' }] });
-    case 'bigger_text':
-    case 'high_contrast':
-    case 'data_saver':
-    case 'normal_view': {
-      const [setting, phrase] = EASE[parsed.intent];
-      return reply(phrase, {}, { actions: [{ type: 'ease', setting }], keepTemplate: true });
+  async function intentReply() {
+    const { phrases } = await phrasesFor(language);
+    // The product the model chose, by id, for the page to act on.
+    const chosen = parsed.productId ? { productId: parsed.productId, name: parsed.name } : {};
+    const say = (key, values) => fill(phrases[key] || PHRASES.en[key], values);
+    const reply = (key, values, extra = {}) => ({ intent: parsed.intent, language, say: modelSay && !extra.keepTemplate ? modelSay : say(key, values), actions: [], products: [], ...extra });
+
+    if (NAVIGATION[parsed.intent]) {
+      const target = NAVIGATION[parsed.intent];
+      if (parsed.intent === 'sell' && context.seller) return reply('list_product', {}, { intent: 'list_product', actions: [{ type: 'navigate', href: '/seller/products/new', mode: 'list_product' }] });
+      return reply(target.phrase, {}, { actions: [{ type: 'navigate', href: target.href, ...(target.mode ? { mode: target.mode } : {}) }] });
     }
-    case 'price_alert':
-    case 'stock_alert': {
-      if (parsed.index == null && !context.productId && !context.resultCount) return reply('which_product', {}, { keepTemplate: true });
-      return { intent: parsed.intent, language, say: '', products: [],
-        actions: [{ type: 'alert', kind: parsed.intent === 'stock_alert' ? 'restock' : 'price_drop', index: parsed.index ?? null }],
-        templates: { alert_price: phrases.alert_price, alert_stock: phrases.alert_stock, alert_email: phrases.alert_email, which_product: phrases.which_product } };
-    }
-    case 'set_language': {
-      const next = ASSISTANT_LANGUAGES[parsed.language] ? parsed.language : language;
-      const table = (await phrasesFor(next)).phrases;
-      return { intent: parsed.intent, language: next, say: fill(table.language, { language: ASSISTANT_LANGUAGES[next].name }), actions: [{ type: 'set_language', language: next }], products: [] };
-    }
-    case 'open_result':
-    case 'add_to_cart':
-    case 'buy_now': {
-      const index = parsed.index ?? null;
-      if (index === null && !context.productId && !context.resultCount) return reply('which_product', {}, { keepTemplate: true });
-      const type = { open_result: 'open_result', add_to_cart: 'add_to_cart', buy_now: 'buy_now' }[parsed.intent];
-      // The page knows its results; it fills in the product name it acted on.
-      return { intent: parsed.intent, language, say: '', actions: [{ type, index, quantity: parsed.quantity || 1 }], products: [],
-        templates: { opening: phrases.opening, added: phrases.added, added_generic: phrases.added_generic, buying: phrases.buying, which_product: phrases.which_product } };
-    }
-    case 'more':
-    case 'cheaper':
-    case 'search':
-    case 'unknown': {
-      let query = parsed.query || '';
-      let maxPrice = parsed.maxPrice ?? null;
-      if (parsed.intent === 'more' || (parsed.intent === 'cheaper' && !query)) query = context.lastQuery;
-      if (!query) return reply('not_understood', {}, { keepTemplate: true });
-      const spokenQuery = query;
-      query = translateQuery(query);
-      let catalogue = await search(request.country, { query });
-      if (!catalogue.products.length && !askedModel) {
-        // A word the glossary does not know: let the model translate it once.
-        const ai = await understand(request, text, language, context);
-        if (ai?.query && ai.query !== query) { query = ai.query; maxPrice = maxPrice ?? ai.maxPrice ?? null; catalogue = await search(request.country, { query }); }
+    switch (parsed.intent) {
+      case 'greet': return reply(context.resultCount || context.signedIn ? 'welcome_back' : 'welcome', {}, { keepTemplate: true });
+      case 'help': return reply('help', {}, { keepTemplate: true });
+      case 'stop': return reply('stop', {}, { actions: [{ type: 'stop' }] });
+      case 'yes': return reply('placing', {}, { actions: [{ type: 'confirm' }], keepTemplate: true });
+      case 'no': return reply('cancelled', {}, { actions: [{ type: 'decline' }], keepTemplate: true });
+      case 'back': return reply('back', {}, { actions: [{ type: 'back' }] });
+      case 'scroll_down': return { intent: parsed.intent, language, say: modelSay, actions: [{ type: 'scroll', direction: 'down' }], products: [] };
+      case 'scroll_up': return { intent: parsed.intent, language, say: modelSay, actions: [{ type: 'scroll', direction: 'up' }], products: [] };
+      case 'read_page': return { intent: parsed.intent, language, say: modelSay, actions: [{ type: 'read_page' }], products: [] };
+      case 'fill_form': return { intent: parsed.intent, language, say: modelSay, actions: [{ type: 'fill_form' }], products: [] };
+      case 'list_product': return reply('list_product', {}, { actions: [{ type: 'navigate', href: '/seller/products/new', mode: 'list_product' }] });
+      // The page fetches the coach from the seller's own store with their access checks.
+      case 'seller_summary':
+      case 'seller_tips':
+        if (!context.seller) return reply('seller_only', {}, { keepTemplate: true });
+        return { intent: parsed.intent, language, say: modelSay, products: [], actions: [{ type: 'coach', focus: parsed.intent === 'seller_tips' ? 'tips' : 'summary' }],
+          templates: { coach_summary: phrases.coach_summary, coach_good: phrases.coach_good, coach_tips: phrases.coach_tips } };
+      // The page adds the shopper's own last order through their signed-in session.
+      case 'buy_again':
+        if (!context.signedIn) return reply('buy_again_guest', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/login?next=%2Forders' }] });
+        return { intent: parsed.intent, language, say: modelSay, products: [], actions: [{ type: 'buy_again' }],
+          templates: { buy_again_done: phrases.buy_again_done, buy_again_none: phrases.buy_again_none } };
+      case 'invite_friend':
+        if (!context.signedIn) return reply('invite_guest', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/signup' }] });
+        return reply('invite', {}, { keepTemplate: true, actions: [{ type: 'navigate', href: '/account/rewards' }] });
+      case 'bigger_text':
+      case 'high_contrast':
+      case 'data_saver':
+      case 'normal_view': {
+        const [setting, phrase] = EASE[parsed.intent];
+        return reply(phrase, {}, { actions: [{ type: 'ease', setting }], keepTemplate: true });
       }
-      let products = catalogue.products.filter(product => product.currency === request.country.currency && Number.isFinite(product.price) && product.price > 0 && product.stock > 0);
-      if (parsed.intent === 'cheaper') {
-        const ceiling = maxPrice || context.lastMaxPrice || null;
-        products = products.sort((a, b) => a.price - b.price);
-        if (ceiling) products = products.filter(product => product.price < ceiling);
-        maxPrice = ceiling;
+      case 'price_alert':
+      case 'stock_alert': {
+        if (parsed.index == null && !parsed.productId && !context.productId && !context.resultCount) return reply('which_product', {}, { keepTemplate: true });
+        return { intent: parsed.intent, language, say: modelSay, products: [],
+          actions: [{ type: 'alert', kind: parsed.intent === 'stock_alert' ? 'restock' : 'price_drop', index: parsed.index ?? null, ...chosen }],
+          templates: { alert_price: phrases.alert_price, alert_stock: phrases.alert_stock, alert_email: phrases.alert_email, which_product: phrases.which_product } };
       }
-      if (maxPrice) products = products.filter(product => product.price <= maxPrice);
-      const offset = parsed.intent === 'more' ? context.resultCount : 0;
-      const cards = products.slice(offset, offset + 8).map(product => productCard(product, request.country));
-      const top = cards.slice(0, 3).map((product, position) => `${position + 1}. ${product.name}, ${formatMoney(product.price, request.country)}`).join('. ');
-      const key = !cards.length ? 'found_none' : parsed.intent === 'more' ? 'more' : parsed.intent === 'cheaper' ? 'cheaper' : 'found';
-      const message = key === 'found' || key === 'found_none' ? say(key, { count: cards.length, query: spokenQuery, top }) : `${say(key)} ${top}.`;
-      return { intent: parsed.intent === 'unknown' ? 'search' : parsed.intent, language, say: message, products: cards, query, maxPrice,
-        actions: [{ type: 'show_results', append: parsed.intent === 'more' }] };
+      case 'set_language': {
+        const next = ASSISTANT_LANGUAGES[parsed.language] ? parsed.language : language;
+        const table = (await phrasesFor(next)).phrases;
+        return { intent: parsed.intent, language: next, say: fill(table.language, { language: ASSISTANT_LANGUAGES[next].name }), actions: [{ type: 'set_language', language: next }], products: [] };
+      }
+      case 'open_result':
+      case 'add_to_cart':
+      case 'buy_now': {
+        const index = parsed.index ?? null;
+        if (index === null && !parsed.productId && !context.productId && !context.resultCount) return reply('which_product', {}, { keepTemplate: true });
+        const type = { open_result: 'open_result', add_to_cart: 'add_to_cart', buy_now: 'buy_now' }[parsed.intent];
+        // The page knows its results; it fills in the product name it acted on.
+        return { intent: parsed.intent, language, say: modelSay, actions: [{ type, index, quantity: parsed.quantity || 1, ...chosen }], products: [],
+          templates: { opening: phrases.opening, added: phrases.added, added_generic: phrases.added_generic, buying: phrases.buying, which_product: phrases.which_product } };
+      }
+      case 'more':
+      case 'cheaper':
+      case 'search':
+      case 'unknown': {
+        let query = parsed.query || '';
+        let maxPrice = parsed.maxPrice ?? null;
+        if (parsed.intent === 'more' || (parsed.intent === 'cheaper' && !query)) query = context.lastQuery;
+        if (!query) return reply('not_understood', {}, { keepTemplate: true });
+        const spokenQuery = query;
+        query = translateQuery(query);
+        const catalogue = await search(request.country, { query });
+        let products = catalogue.products.filter(product => product.currency === request.country.currency && Number.isFinite(product.price) && product.price > 0 && product.stock > 0);
+        if (parsed.intent === 'cheaper') {
+          const ceiling = maxPrice || context.lastMaxPrice || null;
+          products = products.sort((a, b) => a.price - b.price);
+          if (ceiling) products = products.filter(product => product.price < ceiling);
+          maxPrice = ceiling;
+        }
+        if (maxPrice) products = products.filter(product => product.price <= maxPrice);
+        const offset = parsed.intent === 'more' ? context.resultCount : 0;
+        const cards = products.slice(offset, offset + 8).map(product => productCard(product, request.country));
+        const top = cards.slice(0, 3).map((product, position) => `${position + 1}. ${product.name}, ${formatMoney(product.price, request.country)}`).join('. ');
+        const key = !cards.length ? 'found_none' : parsed.intent === 'more' ? 'more' : parsed.intent === 'cheaper' ? 'cheaper' : 'found';
+        const message = key === 'found' || key === 'found_none' ? say(key, { count: cards.length, query: spokenQuery, top }) : `${say(key)} ${top}.`;
+        return { intent: parsed.intent === 'unknown' ? 'search' : parsed.intent, language, say: message, products: cards, query, maxPrice,
+          actions: [{ type: 'show_results', append: parsed.intent === 'more' }] };
+      }
+      default: return reply('not_understood', {}, { keepTemplate: true });
     }
-    default: return reply('not_understood', {}, { keepTemplate: true });
   }
+}
+
+// The model's answer in the shape every page and chat already understands.
+async function agentReply(request, answer, language) {
+  const { phrases } = await phrasesFor(language);
+  const products = answer.products.map(product => productCard(product, request.country));
+  return {
+    intent: answer.actions[0]?.type || 'answer', language, say: answer.say, products, query: answer.query, maxPrice: answer.maxPrice,
+    actions: [...(products.length ? [{ type: 'show_results', append: false }] : []), ...answer.actions], suggestions: answer.suggestions, aiGenerated: true,
+    templates: Object.fromEntries(['added', 'added_generic', 'buying', 'removed', 'quantity_set', 'cart_cleared', 'which_product'].map(key => [key, phrases[key]])),
+  };
 }
 
 // Sellers describe a product in one sentence; the form gets a structured draft.
@@ -751,6 +823,7 @@ export async function productDraft(request, text) {
       input: JSON.stringify({ description: String(text).slice(0, 1000), currency: request.country.currency }),
       schemaHint: '{"title":string,"description":string,"price":number|null,"quantity":number|null,"tags":string[]}',
       maxOutputChars: 6000,
+      effort: 'low',
     });
     const draft = draftSchema.parse(generated.value);
     await recordAiUsage({ feature: 'voice_product_draft', country: request.country.code, actorUserId: request.user?._id, sessionKeyHash, provider: generated.provider,
@@ -761,4 +834,15 @@ export async function productDraft(request, text) {
   } catch {
     return { draft: fallback, aiGenerated: false };
   }
+}
+
+/** What a shopper said in a short recording, for browsers without their own speech recognition. */
+export async function hearShopper(request, { buffer, mimetype }) {
+  const sessionKeyHash = crypto.createHash('sha256').update(String(request.session?.cartKey || request.sessionID || request.ip || 'anonymous')).digest('hex');
+  const country = request.country.code;
+  await assertAiQuota({ user: request.user, sessionKeyHash, country });
+  const heard = await transcribeAudio({ buffer, contentType: mimetype, prompt: `A shopper in ${request.country.name || country} talking to an online shop in English, Kiswahili, Luganda, Kinyarwanda, French or Arabic.` });
+  await recordAiUsage({ feature: 'voice_listen', country, actorUserId: request.user?._id, sessionKeyHash, provider: heard.provider, model: heard.model, outputChars: heard.text.length,
+    estimatedCostMicros: heard.estimatedCostMicros, latencyMs: heard.latencyMs, outcome: 'success', toolNames: ['transcribe'] }).catch(() => {});
+  return heard.text.slice(0, 500);
 }

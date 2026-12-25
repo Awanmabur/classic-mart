@@ -37,6 +37,10 @@ Classic shopping assistant | Msaidizi wa ununuzi Classic | Classic omuyambi mu k
 Close assistant | Funga msaidizi | Ggalawo omuyambi | Fermer l'assistant | إغلاق المساعد
 Or type here, in any language | Au andika hapa, kwa lugha yoyote | Oba wandiika wano, mu lulimi lwonna | Ou écrivez ici, dans n'importe quelle langue | أو اكتب هنا بأي لغة
 Speak to Classic | Ongea na Classic | Yogera ne Classic | Parler à Classic | تحدّث إلى Classic
+Turn sound off | Zima sauti | Ggyako eddoboozi | Couper le son | إيقاف الصوت
+Turn sound on | Washa sauti | Teekako eddoboozi | Activer le son | تشغيل الصوت
+Quick replies | Majibu ya haraka | Eby'okuddamu ebyangu | Réponses rapides | ردود سريعة
+Choose | Chagua | Londa | Choisir | اختر
 Send message | Tuma ujumbe | Weereza obubaka | Envoyer le message | إرسال الرسالة
 Help from Classic | Msaada kutoka kwa Classic | Obuyambi okuva ewa Classic | Aide de Classic | مساعدة من Classic
 Easy view: language, bigger text, contrast, read aloud and data saver | Mwonekano rahisi: lugha, maandishi makubwa, utofautishaji, kusoma kwa sauti na kuokoa data | Endabika ennyangu: olulimi, ebigambo ebinene, langi ezeeyoleka, okusomera waggulu n'okukekkereza data | Affichage facile : langue, texte plus grand, contraste, lecture à voix haute et économie de données | عرض سهل: اللغة ونص أكبر وتباين وقراءة بصوت عالٍ وتوفير البيانات
