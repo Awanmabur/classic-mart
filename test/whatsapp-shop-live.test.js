@@ -14,6 +14,8 @@ const graph = http.createServer((req, res) => {
   req.on('data', chunk => { raw += chunk; });
   req.on('end', () => {
     res.setHeader('content-type', 'application/json');
+    // Blue ticks and "typing…" are not messages to the shopper.
+    if (raw.includes('"typing_indicator"')) return res.end(JSON.stringify({ success: true }));
     sent.push({ path: req.url, authorization: req.headers.authorization, body: raw ? JSON.parse(raw) : {} });
     if (graphMode === 'refuse') { res.statusCode = 400; return res.end(JSON.stringify({ error: { code: 131026, message: 'Message undeliverable' } })); }
     return res.end(JSON.stringify({ messaging_product: 'whatsapp', messages: [{ id: `wamid.${crypto.randomBytes(6).toString('hex')}` }] }));
@@ -151,6 +153,9 @@ test('shop on WhatsApp: chat in any site language, pay by link, and order update
     await post(typed(shopper, 'my cart'));
     assert.match(last().interactive.body.text, /1\. Pishori Rice 5kg × 1: (?:UGX|USh)\s?32,000\n2\. Leather Sandals \(Size 42\) × 1: (?:UGX|USh)\s?47,000\nTotal (?:UGX|USh)\s?79,000/);
     await post(typed(shopper, '1'));
+    // This market has no delivery area yet, so the chat offers the website.
+    assert.deepEqual(last().interactive.action.buttons.map(button => button.reply.id), ['co:site', 'cart']);
+    await post(tapped(shopper, 'co:site'));
     reply = last();
     assert.equal(reply.type, 'text');
     const link = reply.text.body.match(/\/cart\/shared\/([A-Za-z0-9_-]+)/);
@@ -171,7 +176,7 @@ test('shop on WhatsApp: chat in any site language, pay by link, and order update
     assert.match(last().interactive.body.text, /nitazungumza nawe kwa Kiswahili/);
     assert.deepEqual(last().interactive.action.buttons.map(button => button.reply.title), ['Tafuta bidhaa', 'Kikapu changu', 'Oda zangu']);
     await post(webhook(shopper, { type: 'audio', audio: { id: 'media-1', mime_type: 'audio/ogg' } }));
-    assert.match(last().text.body, /ujumbe wa maandishi tu/);
+    assert.match(last().text.body, /Sikuweza kusoma ujumbe huo/);
     await post(typed(shopper, 'mchele'));
     assert.ok(['list', 'button'].includes(last().interactive?.type) || /Sikupata/.test(last().text?.body || ''), 'answers stay in Kiswahili');
 

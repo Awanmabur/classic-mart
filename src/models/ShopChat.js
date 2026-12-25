@@ -33,6 +33,15 @@ const schema = new Schema({
   lastMaxPrice: { type: Number, min: 0, default: null },
   results: { type: [resultSchema], default: [], validate: { validator: rows => rows.length <= 10, message: 'At most 10 results are kept.' } },
   cart: { type: [lineSchema], default: [], validate: { validator: rows => rows.length <= 20, message: 'A chat cart holds at most 20 lines.' } },
+  // How many results of the last search were shown, so "more" carries on.
+  resultsShown: { type: Number, min: 0, default: 0 },
+  // The last few lines said, so the assistant can follow the conversation.
+  history: { type: [new Schema({ role: { type: String, enum: ['shopper', 'assistant'], required: true }, text: { type: String, required: true, maxlength: 500 } }, { _id: false })], default: [],
+    validate: { validator: rows => rows.length <= 10, message: 'At most 10 lines are kept.' } },
+  // Encrypted: the order being finished in the chat, and the name, address
+  // and email of the last one so the shopper need not type them again.
+  checkout: { type: String, maxlength: 20_000, default: '' },
+  saved: { type: String, maxlength: 4000, default: '' },
   messageCount: { type: Number, min: 0, default: 0 },
   windowStartedAt: { type: Date, default: null },
   windowCount: { type: Number, min: 0, default: 0 },

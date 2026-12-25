@@ -60,7 +60,7 @@ async function fenceCheckoutSource(Model, row, session, predicate = {}, code = '
   if (result.modifiedCount !== 1) throw new AppError('A checkout source changed. Review checkout again.', 409, code);
 }
 
-function currencyFactor(currency) {
+export function currencyFactor(currency) {
   return ['UGX', 'RWF'].includes(currency) ? 1 : 100;
 }
 
