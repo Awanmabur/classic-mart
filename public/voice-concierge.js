@@ -149,6 +149,7 @@
       chip.textContent = row;
       return chip;
     }));
+    log.scrollTop = log.scrollHeight; // The rows below the talk change its height.
   }
   function suggest(rows = []) { suggestions = rows.slice(0, 3); remember({ suggestions }); renderSuggestions(); }
   renderLanguages();
@@ -248,6 +249,8 @@
       card.append(number, image, name, price, add);
       return card;
     }));
+    resultsBox.scrollLeft = 0;
+    log.scrollTop = log.scrollHeight;
   }
   renderResults();
   for (const row of turns) bubble(row.text, row.role === 'shopper' ? 'user' : 'classic', { keep: false });
@@ -1060,6 +1063,7 @@
   function openPanel() {
     welcome.hidden = true;
     panel.hidden = false;
+    log.scrollTop = log.scrollHeight;
     launcher.setAttribute('aria-expanded', 'true');
     prefs.welcomed = true; write(localStorage, PREFS_KEY, prefs);
   }
