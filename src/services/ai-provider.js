@@ -135,3 +135,30 @@ export async function describeListing({dataUrl='',dataUrls=[],categories=[],coun
     return ask([400,404,415,422].includes(status)?plain:full,Math.max(10_000,left));
   }
 }
+
+// Voice notes and recordings ------------------------------------------------
+const AUDIO_EXTENSIONS=Object.freeze({'audio/ogg':'ogg','audio/opus':'ogg','audio/mpeg':'mp3','audio/mp3':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/m4a':'m4a','audio/wav':'wav','audio/x-wav':'wav','audio/webm':'webm','video/webm':'webm','audio/flac':'flac'});
+export const MAX_AUDIO_BYTES=16*1024*1024;
+/** The bare type of a recording this file can turn into text, or '' ("audio/ogg; codecs=opus" is "audio/ogg"). */
+export function supportedAudioType(contentType){const type=String(contentType||'').split(';')[0].trim().toLowerCase();return AUDIO_EXTENSIONS[type]?type:'';}
+export function transcriptionConfigured(){return Boolean(env.ai.apiKey&&env.ai.transcribeModel&&!['disabled','local'].includes(env.ai.provider));}
+/** Turn a short recording into text, in the language it was spoken. The caller checks quota and records usage. */
+export async function transcribeAudio({buffer,contentType='',prompt='',timeoutMs=20_000}){
+  if(!transcriptionConfigured())throw new AppError('Voice notes need an AI provider.',503,'AI_PROVIDER_UNAVAILABLE');
+  const type=supportedAudioType(contentType);
+  if(!type||!Buffer.isBuffer(buffer)||!buffer.length)throw new AppError('That recording cannot be read.',422,'AI_AUDIO_INVALID');
+  if(buffer.length>MAX_AUDIO_BYTES)throw new AppError('That recording is too long.',413,'AI_AUDIO_TOO_LARGE');
+  const form=new FormData();
+  form.append('model',env.ai.transcribeModel);
+  form.append('file',new Blob([buffer],{type}),`recording.${AUDIO_EXTENSIONS[type]}`);
+  if(prompt)form.append('prompt',String(prompt).slice(0,500));
+  const started=Date.now();const {controller,done}=abortAfter(Math.max(1000,timeoutMs));
+  try{
+    const response=await fetch(`${normalizeBase(env.ai.baseUrl)}/v1/audio/transcriptions`,{method:'POST',headers:{authorization:`Bearer ${env.ai.apiKey}`},body:form,signal:controller.signal});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new AppError(`AI provider request failed (${response.status}).`,502,'AI_PROVIDER_ERROR',{providerStatus:response.status,providerMessage:String(data?.error?.message||'').slice(0,300)});
+    // About $0.006 a minute. Speech is at least 2 KB a second, so this errs on the high side.
+    const estimatedCostMicros=Math.ceil(buffer.length/2000)*100;
+    return {text:String(data?.text||'').replace(/\s+/g,' ').trim().slice(0,2000),provider:env.ai.provider,model:env.ai.transcribeModel,inputBytes:buffer.length,estimatedCostMicros,latencyMs:Date.now()-started};
+  }catch(error){if(error?.name==='AbortError')throw new AppError('AI provider timed out.',504,'AI_PROVIDER_TIMEOUT');throw error;}finally{done();}
+}
