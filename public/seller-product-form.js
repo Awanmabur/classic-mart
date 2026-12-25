@@ -196,7 +196,7 @@
         if (item.type === 'number') control.step = 'any';
         control.value = values[name] || '';
         if (item.required) control.dataset.required = item.label;
-        return element('label', {}, item.required ? `${item.label} (needed for review)` : item.label, control);
+        return element('label', {}, item.required ? `${item.label} (needed to publish)` : item.label, control);
       }));
       attributeBox.hidden = !fields.length;
     }
@@ -242,7 +242,7 @@
     }
     warehouse?.addEventListener('change', drawPlace);
 
-    // ---- What a review still needs ----
+    // ---- What publishing still needs ----
     const checklist = $('[data-create-checklist]'), reviewButton = $('[data-save-review]');
     checklist.hidden = false;
     reviewButton.hidden = false;
@@ -272,7 +272,7 @@
     form.addEventListener('input', drawChecklist);
     form.addEventListener('change', drawChecklist);
 
-    // ---- Saving: the draft, then each photo, then the review ----
+    // ---- Saving: the draft, then each photo, then publishing ----
     const saveButton = $('[data-save-draft]'), saveStatus = $('[data-save-status]');
     let saved = null, forReview = false, saving = false;
     async function save() {
@@ -305,7 +305,7 @@
           }
         }
         if (forReview) {
-          say('Sending it for review…');
+          say('Publishing it…');
           await send(`${saved.href}/submit`, new URLSearchParams({ _csrf: token, version: String(saved.version) }), token);
         }
         location.assign(saved.href);
@@ -329,7 +329,7 @@
     reviewButton.addEventListener('click', () => {
       const missing = needs().filter(([done]) => !done);
       if (missing.length) {
-        report(saveStatus, `Before review, add: ${missing.map(([, text]) => text.toLowerCase()).join(', ')}. You can still save a draft.`, 'error');
+        report(saveStatus, `Before you publish, add: ${missing.map(([, text]) => text.toLowerCase()).join(', ')}. You can still save a draft.`, 'error');
         missing[0][2]?.focus();
         return;
       }

@@ -494,9 +494,10 @@ async function promoterPublicRows(country, { verificationPublicId = '', includeP
     rows.push({
       id: verification.publicId,
       userPublicId: user.publicId,
+      documentsChecked: Boolean(verification.reviewedByUserId),
       userMongoId: key,
       name: publicPromoterName(user),
-      description: user.roleProfile?.bio || user.roleProfile?.focus || 'Verified Classic Mart marketplace promoter.',
+      description: user.roleProfile?.bio || user.roleProfile?.focus || 'Classic Mart marketplace promoter.',
       focus: user.roleProfile?.focus || '',
       location: user.roleProfile?.location || '',
       country: user.country,

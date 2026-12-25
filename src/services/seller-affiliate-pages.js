@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
+import { env } from '../config/env.js';
+import { campaignIsApproved, startCampaignWithoutReview } from './campaign-approval.js';
 import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { Campaign, CampaignApplication, Product, StoreMember, User, PromoterVerification, PromoterLink } from '../models/index.js';
@@ -53,7 +55,7 @@ export async function editSellerAffiliateCampaign(request, id, raw) {
     if (!['draft', 'rejected'].includes(row.status)) throw new AppError('Only an unpublished draft or rejected campaign may be edited.', 409, 'CAMPAIGN_STATE');
     await assertSellerCapacity(context.store, 'campaigns', { session, excludeId: row._id });
     await validateProducts(context.store, products, session);
-    Object.assign(row, input, { productPublicIds: products, facts, allowedChannels: channels, startsAt, endsAt, status: 'draft', reviewedAt: undefined, reviewedByUserId: undefined, reviewReason: '', submittedAt: undefined, submittedByUserId: undefined, pausedBySeller: false });
+    Object.assign(row, input, { productPublicIds: products, facts, allowedChannels: channels, startsAt, endsAt, status: 'draft', reviewedAt: undefined, reviewedByUserId: undefined, reviewReason: '', autoApproved: undefined, submittedAt: undefined, submittedByUserId: undefined, pausedBySeller: false });
     await row.save({ session }); await audit(request, 'seller.affiliate_campaign_edited', context, row, session); return dto(row);
   });
 }
@@ -68,9 +70,12 @@ export async function transitionSellerAffiliateCampaign(request, id, raw) {
       if (!['draft', 'rejected'].includes(row.status) || !row.facts.length || !row.disclosureText || row.endsAt && row.endsAt <= new Date()) throw new AppError('Add factual claims, products and disclosure to an eligible draft before submitting.', 409, 'CAMPAIGN_STATE');
       await assertSellerCapacity(context.store, 'campaigns', { session, excludeId: row._id });
       await validateProducts(context.store, row.productPublicIds, session);
-      row.status = 'submitted'; row.submittedAt = new Date(); row.submittedByUserId = context.actor._id; row.reviewReason = ''; row.reviewedByUserId = undefined; row.reviewedAt = undefined;
+      const rejected = row.status === 'rejected';
+      row.status = 'submitted'; row.submittedAt = new Date(); row.submittedByUserId = context.actor._id; row.reviewReason = ''; row.reviewedByUserId = undefined; row.reviewedAt = undefined; row.autoApproved = undefined;
+      // A campaign that staff turned down goes back to staff.
+      if (!env.approvals.manual && !rejected) startCampaignWithoutReview(row);
     } else if (input.action === 'resume') {
-      if (row.status !== 'paused' || !row.pausedBySeller || !row.reviewedByUserId || !row.reviewedAt || row.endsAt && row.endsAt <= new Date()) throw new AppError('Only a Seller-paused, independently approved campaign can resume without a new review.', 409, 'CAMPAIGN_STATE');
+      if (row.status !== 'paused' || !row.pausedBySeller || !campaignIsApproved(row) || row.endsAt && row.endsAt <= new Date()) throw new AppError('Only an approved campaign that you paused can resume.', 409, 'CAMPAIGN_STATE');
       await assertSellerCapacity(context.store, 'campaigns', { session, excludeId: row._id });
       await validateProducts(context.store, row.productPublicIds, session);
       row.status = 'active'; row.pausedBySeller = false;
@@ -81,8 +86,9 @@ export async function transitionSellerAffiliateCampaign(request, id, raw) {
       if (input.action === 'end') await PromoterLink.updateMany({ campaignId: row._id, active: true }, { $set: { active: false }, $inc: { __v: 1 } }, { session });
     }
     await row.save({ session });
-    if (input.action === 'submit') await queueCountryAdminAlert({ country: row.country, kind: 'priority', sourceType: 'campaign', sourcePublicId: row.publicId }, session);
-    if (input.action === 'submit') await queueOwnerAlert({ country: row.country, title: 'A seller campaign is waiting for approval', body: 'Approve the campaign before promoters can join it.', href: '/admin/campaigns?tab=affiliate&id=' + row.publicId }, session);
+    const waiting = row.status === 'submitted';
+    if (waiting) await queueCountryAdminAlert({ country: row.country, kind: 'priority', sourceType: 'campaign', sourcePublicId: row.publicId }, session);
+    if (waiting) await queueOwnerAlert({ country: row.country, title: 'A seller campaign is waiting for approval', body: 'Approve the campaign before promoters can join it.', href: '/admin/campaigns?tab=affiliate&id=' + row.publicId }, session);
     await audit(request, `seller.affiliate_campaign_${input.action}`, context, row, session); return dto(row);
   });
   clearSponsoredOfferCache(request.store.country); return result;
@@ -95,8 +101,7 @@ export async function decideSellerAffiliateApplication(request, id, raw) {
     const campaign = application && await Campaign.findOne({ _id: application.campaignId, publicId: application.campaignPublicId, storeId: context.store._id, ownerUserId: context.store.ownerUserId, country: context.store.country, scope: 'seller', systemManaged: false }).session(session);
     if (!campaign) throw new AppError('Application not found.', 404, 'CAMPAIGN_APPLICATION_NOT_FOUND');
     sellerVersion(application, input.version);
-    if (input.decision === 'approve' && (context.store.status !== 'verified' || campaign.status !== 'active' || !campaign.reviewedByUserId || !campaign.reviewedAt || campaign.startsAt && campaign.startsAt > new Date() || campaign.endsAt && campaign.endsAt <= new Date()
-      || [campaign.ownerUserId, campaign.createdByUserId, campaign.submittedByUserId].some(value => value && sameSellerId(value, campaign.reviewedByUserId)))
+    if (input.decision === 'approve' && (context.store.status !== 'verified' || campaign.status !== 'active' || !campaignIsApproved(campaign) || campaign.startsAt && campaign.startsAt > new Date() || campaign.endsAt && campaign.endsAt <= new Date())
       || (input.decision === 'revoke' ? application.status !== 'approved' : application.status !== 'pending')) throw new AppError('This application decision is unavailable.', 409, 'CAMPAIGN_APPLICATION_STATE');
     const promoter = await User.findOne({ _id: application.promoterUserId, role: 'promoter', status: 'active', country: context.store.country, emailVerifiedAt: { $type: 'date' }, onboardingCompletedAt: { $type: 'date' }, platformAccessManagedAt: null }).session(session);
     const verification = promoter && await PromoterVerification.findOne({ userId: promoter._id, country: context.store.country, status: 'verified' }).session(session);
@@ -128,5 +133,5 @@ export async function sellerAffiliatePage(request) {
   ]);
   const nameOf = (rows, id, fallback) => rows.find(row => String(row._id) === String(id))?.name || fallback;
   return { kind: 'affiliate', baseHref: '/seller/affiliate', products, campaigns: campaigns.items.map(dto), applications: applicationPage.items.map(row => ({ publicId: row.publicId, campaignPublicId: row.campaignPublicId, promoterName: nameOf(promoterRows, row.promoterUserId, 'Promoter'), campaignName: nameOf(campaignRows, row.campaignId, 'Campaign'), note: row.note, status: row.status, reason: row.reason, version: row.__v || 0 })), applicationsPage: applicationPage.page, page: campaigns.page,
-    columns: ['Campaign', 'Commission', 'Status'], rows: campaigns.items.map(row => ({ id: row.publicId, cells: [row.name, `${row.commissionBps / 100}%`, row.status], href: `#campaign-${row.publicId}` })), metrics: [{ label: 'Campaigns', value: total }, { label: 'Applications', value: applicationTotal }, { label: 'Store', value: context.store.name }, { label: 'Country', value: context.store.country }], insights: ['Classic Mart checks each campaign before promoters can apply.', 'Only checked promoters can get links.'], health: { label: 'Campaign controls', rows: [{ label: 'Publication', value: 'Independent review' }] }, workflow: [{ title: 'Draft', text: 'Choose the products and what promoters may say.' }, { title: 'Review', text: 'Send it for approval.' }, { title: 'Promote', text: 'Approve promoters. Then they can share your products.' }] };
+    columns: ['Campaign', 'Commission', 'Status'], rows: campaigns.items.map(row => ({ id: row.publicId, cells: [row.name, `${row.commissionBps / 100}%`, row.status], href: `#campaign-${row.publicId}` })), metrics: [{ label: 'Campaigns', value: total }, { label: 'Applications', value: applicationTotal }, { label: 'Store', value: context.store.name }, { label: 'Country', value: context.store.country }], insights: [env.approvals.manual ? 'Classic Mart checks each campaign before promoters can apply.' : 'Promoters can apply as soon as you start a campaign.', 'You choose which promoters get links.'], health: { label: 'Campaign controls', rows: [{ label: 'Publication', value: env.approvals.manual ? 'Independent review' : 'Instant' }] }, workflow: [{ title: 'Draft', text: 'Choose the products and what promoters may say.' }, { title: 'Review', text: 'Send it for approval.' }, { title: 'Promote', text: 'Approve promoters. Then they can share your products.' }] };
 }

@@ -220,8 +220,8 @@ export async function sellerProductList(request, { after = '', status = '', q = 
   return { ...result, summary: Object.fromEntries(summaryRows.map(row => [row._id, row.count])) };
 }
 
-/** What a draft still needs before review, in the order the page shows it. assertSellerProductComplete has the final word. */
-function missingForReview({ product, store, category, variants, media, hasStock }) {
+/** What a draft still needs before it can go on sale, in the order the page shows it. assertSellerProductComplete has the final word. */
+function missingToPublish({ product, store, category, variants, media, hasStock }) {
   const attributes = product.attributes || new Map();
   return [
     ...(category?.attributes || []).filter(field => field.required && !attributes.get(field.key)).map(field => ({ text: `Add ${field.label}`, href: '#product-details' })),
@@ -252,9 +252,9 @@ export async function sellerProductDetail(request, publicProductId = request.par
   const activeVariants = new Set(variants.filter(row => row.active).map(row => key(row._id)));
   // A picture to share on WhatsApp Status, TikTok or Facebook, for published products.
   const shareCard = await shareCardFor(product, store);
-  const missing = editable.has(product.status) ? missingForReview({ product, store, category, variants, media, hasStock: stockResult.page?.hasMore
+  const missing = editable.has(product.status) ? missingToPublish({ product, store, category, variants, media, hasStock: stockResult.page?.hasMore
     || stock.some(row => activeVariants.has(key(row.variantId)) && warehouseById.get(key(row.warehouseId))?.active && row.onHand - row.reserved - row.damaged - row.quarantined > 0) }) : [];
-  return { product: product.toObject(), variants, media, category, brand, options, stockPage: stockResult.page, shareCard, missing,
+  return { product: product.toObject(), needsReview: needsStaffReview(product, category || {}), variants, media, category, brand, options, stockPage: stockResult.page, shareCard, missing,
     stock: stock.map(row => ({ ...row, variantPublicId: variantById.get(key(row.variantId))?.publicId,
       warehousePublicId: warehouseById.get(key(row.warehouseId))?.publicId, warehouseName: warehouseById.get(key(row.warehouseId))?.name || 'Unavailable warehouse',
       warehouseActive: Boolean(warehouseById.get(key(row.warehouseId))?.active), available: row.onHand - row.reserved - row.damaged - row.quarantined })) };
@@ -579,7 +579,7 @@ async function notifyOwner(store, product, session) {
 }
 
 export async function assertSellerProductComplete(product, store, session, { mediaStatus = ['ready'], requireStock = true } = {}) {
-  if (store.status !== 'verified') throw new AppError('Complete seller verification before submitting or publishing products.', 409, 'STORE_NOT_VERIFIED');
+  if (store.status !== 'verified') throw new AppError('Complete seller verification before publishing products.', 409, 'STORE_NOT_VERIFIED');
   const category = await Category.findOne({ _id: product.categoryId, ...categoryCountryScope(store) }).session(session);
   if (!category) throw new AppError('Category is unavailable in your store country.', 422, 'CATEGORY_UNAVAILABLE');
   const brand = product.brandId ? await Brand.findOne({ _id: product.brandId, status: 'approved' }).session(session) : null;
@@ -605,6 +605,20 @@ export async function assertSellerProductComplete(product, store, session, { med
   return category;
 }
 
+/** Restricted categories and items staff once rejected still wait for a staff decision. */
+function needsStaffReview(product, category) {
+  return env.approvals.manual || category.restricted || (product.moderation?.reviewHistory || []).some(entry => entry.action === 'reject');
+}
+
+/** Puts a complete listing on sale at once. The caller has already checked that it is complete. */
+export async function publishWithoutReview(product, store, session) {
+  const now = new Date();
+  product.status = 'published'; product.publishedAt = now; product.archivedAt = undefined;
+  product.moderation = { submittedAt: now, riskLevel: 'standard', secondReviewRequired: false,
+    reviewHistory: product.moderation?.reviewHistory?.slice(-200) || [] };
+  await ProductMedia.updateMany({ productId: product._id, storeId: store._id, status: 'ready' }, { $set: { status: 'approved', reviewedAt: now } }, { session });
+}
+
 export async function transitionSellerProduct(request, action) {
   const version = revision.parse(request.body.version);
   if (!['submit', 'publish', 'archive', 'draft'].includes(action)) throw new AppError('Product action is invalid.', 422, 'PRODUCT_ACTION_INVALID');
@@ -614,8 +628,9 @@ export async function transitionSellerProduct(request, action) {
     if (action === 'submit') {
       if (!editable.has(product.status)) throw new AppError('The product cannot be submitted in its current state.', 409, 'PRODUCT_LOCKED');
       const category = await assertSellerProductComplete(product, store, session);
-      product.status = 'submitted'; product.moderation = { submittedAt: new Date(), riskLevel: category.restricted ? 'high' : 'standard',
-        secondReviewRequired: Boolean(category.restricted), reviewHistory: product.moderation?.reviewHistory?.slice(-200) || [] };
+      if (!needsStaffReview(product, category)) await publishWithoutReview(product, store, session);
+      else { product.status = 'submitted'; product.moderation = { submittedAt: new Date(), riskLevel: category.restricted ? 'high' : 'standard',
+        secondReviewRequired: Boolean(category.restricted), reviewHistory: product.moderation?.reviewHistory?.slice(-200) || [] }; }
     } else if (action === 'publish') {
       if (product.status !== 'approved') throw new AppError('Only an independently approved product can be published.', 409, 'PRODUCT_NOT_APPROVED');
       const category = await assertSellerProductComplete(product, store, session, { mediaStatus: ['approved'] });
@@ -633,9 +648,10 @@ export async function transitionSellerProduct(request, action) {
       await quality(product, session);
     }
     await saveProduct(request, product, store, session, `catalogue.product_${product.status}`);
-    if (action === 'submit' && product.moderation.riskLevel === 'high') await queueModerationAlert({ country: store.country, kind: 'priority', href: '/moderation/products?record=' + product.publicId + '&country=' + store.country }, session);
-    if (action === 'submit' && product.moderation.riskLevel === 'high') await queueCountryAdminAlert({country:store.country,kind:'priority',sourceType:'product',sourcePublicId:product.publicId},session);
-    else if (action === 'submit') await queueOwnerAlert({ country: store.country, title: 'A product is waiting for review', body: `${store.name} sent “${product.title}” for review.`.slice(0, 1500),
+    const waiting = product.status === 'submitted';
+    if (waiting && product.moderation.riskLevel === 'high') await queueModerationAlert({ country: store.country, kind: 'priority', href: '/moderation/products?record=' + product.publicId + '&country=' + store.country }, session);
+    if (waiting && product.moderation.riskLevel === 'high') await queueCountryAdminAlert({country:store.country,kind:'priority',sourceType:'product',sourcePublicId:product.publicId},session);
+    else if (waiting) await queueOwnerAlert({ country: store.country, title: 'A product is waiting for review', body: `${store.name} sent “${product.title}” for review.`.slice(0, 1500),
       href: '/admin/products/' + product.publicId }, session);
     await notifyOwner(store, product, session);
     return product;

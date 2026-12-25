@@ -130,7 +130,7 @@ test('dedicated Seller signs in to its catalogue and cannot enter Moderation', a
   await expect(category).toHaveAccessibleName('Category');
   expect(await category.locator('option:not([value=""])').count()).toBeGreaterThan(0);
   await expect(createForm.getByRole('button', { name: 'Save draft', exact: true })).toBeVisible();
-  await expect(createForm.getByRole('button', { name: 'Save and send for review', exact: true })).toBeVisible();
+  await expect(createForm.getByRole('button', { name: 'Publish now', exact: true })).toBeVisible();
   const denied = await page.request.get('/moderation/products', { headers: { accept: 'application/json' } });
   expect(denied.status()).toBe(403);
   expect((await denied.json()).error.code).toBe('MODERATION_FORBIDDEN');

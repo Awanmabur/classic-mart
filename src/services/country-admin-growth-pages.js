@@ -150,7 +150,7 @@ export async function decideCountryAffiliateCampaign(request, id, raw) {
     const storeFence = await Store.updateOne({ _id: store._id, __v: store.__v || 0 }, { $inc: { __v: 1 } }, { session });
     const ownerFence = await User.updateOne({ _id: owner._id, __v: owner.__v || 0, role: 'seller', status: 'active' }, { $inc: { __v: 1 } }, { session });
     if (storeFence.modifiedCount !== 1 || ownerFence.modifiedCount !== 1) throw sellerConflict();
-    row.status = status; row.pausedBySeller = false; row.reviewedAt = new Date(); row.reviewedByUserId = context.actor._id; row.reviewReason = reason; if (status === 'active') for (const asset of row.assets) asset.approved = true; await row.save({ session }); await audit(request, 'affiliate_campaign_decided', row, session, { status }); return affiliateDto(row); }); clearSponsoredOfferCache(result.country); return result;
+    row.status = status; row.pausedBySeller = false; row.reviewedAt = new Date(); row.reviewedByUserId = context.actor._id; row.autoApproved = undefined; row.reviewReason = reason; if (status === 'active') for (const asset of row.assets) asset.approved = true; await row.save({ session }); await audit(request, 'affiliate_campaign_decided', row, session, { status }); return affiliateDto(row); }); clearSponsoredOfferCache(result.country); return result;
 }
 
 export function safeCmsUrl(value) { if (typeof value !== 'string') return ''; const input = value.trim(); return /^\/(?:assets\/|media\/)[A-Za-z0-9_./%-]+$/.test(input) && !input.includes('..') && !input.includes('//') && !/%(?:2f|5c|2e)/i.test(input) ? input : ''; }

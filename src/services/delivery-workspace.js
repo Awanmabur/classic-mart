@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { env } from '../config/env.js';
 import { AppError } from '../core/errors.js';
 import { queueOwnerAlert } from './owner-alerts.js';
 import { minorAmount } from '../core/plain-amounts.js';
@@ -31,8 +32,13 @@ async function audit(request, access, action, row, session, metadata = {}) { awa
 const warehouseSignature = access => JSON.stringify({ user: String(access.actor._id), role: access.actor.role, token: access.actor.security.tokenVersion, grant: String(access.grant?._id || ''), scope: access.scope, countries: access.countries.map(row => [row.code,row.currency,row.timeZone]).sort() });
 async function assertWarehouseReadAccess(request, original) { const current = await assertWarehouseAccess(request); if (warehouseSignature(current) !== warehouseSignature(original)) throw new AppError('Your Warehouse scope changed during this request.',403,'WAREHOUSE_SCOPE_CHANGED'); return current; }
 async function ownShipment(request, access, session = null) { const row = await Shipment.findOne({ publicId: id(request.params.publicId), deliveryUserId: access.actor._id, country: access.market.code }).session(session); if (!row) throw new AppError('Assigned delivery not found.', 404, 'SHIPMENT_NOT_FOUND'); return row; }
-async function verificationEvidence(profile, session = null) { return EvidenceDocument.find({ _id: { $in: profile.evidenceDocumentIds || [] }, ownerUserId: profile.userId, country: profile.country, contextType: 'delivery_verification', contextPublicId: profile.publicId, status: 'ready' }).select('publicId documentType description createdAt').session(session).lean(); }
-function requireProfileEvidence(profile, evidence) { const types = new Set(evidence.map(row => row.documentType)); if (!types.has('identity')) fail('Upload your identity image before submitting.', 'DELIVERY_IDENTITY_REQUIRED'); if (profile.transport !== 'bicycle' && !types.has('permit') && !types.has('vehicle')) fail('Upload your vehicle or permit image before submitting.', 'DELIVERY_VEHICLE_DOCUMENT_REQUIRED'); }
+export async function verificationEvidence(profile, session = null) { return EvidenceDocument.find({ _id: { $in: profile.evidenceDocumentIds || [] }, ownerUserId: profile.userId, country: profile.country, contextType: 'delivery_verification', contextPublicId: profile.publicId, status: 'ready' }).select('publicId documentType description createdAt').session(session).lean(); }
+export function requireProfileEvidence(profile, evidence) { const types = new Set(evidence.map(row => row.documentType)); if (!types.has('identity')) fail('Upload your identity image before submitting.', 'DELIVERY_IDENTITY_REQUIRED'); if (profile.transport !== 'bicycle' && !types.has('permit') && !types.has('vehicle')) fail('Upload your vehicle or permit image before submitting.', 'DELIVERY_VEHICLE_DOCUMENT_REQUIRED'); }
+
+/** Collecting cash stays off until staff allow it for this rider. */
+export function approveRiderWithoutReview(profile) {
+  profile.verificationStatus = 'approved'; profile.approvedAt = new Date(); profile.reviewReason = ''; profile.codEnabled = false; profile.available = false;
+}
 
 export async function loadDeliveryPage(request, mode = 'overview') {
   if (!['overview', 'profile', 'offers', 'jobs', 'tracking', 'earnings'].includes(mode)) throw new AppError('Delivery page not found.', 404, 'DELIVERY_PAGE_NOT_FOUND');
@@ -96,9 +102,9 @@ export async function saveDeliveryProfile(request) {
     if (profile?.verificationStatus === 'suspended') throw new AppError('Contact support before editing a suspended carrier profile.', 409, 'DELIVERY_SUSPENDED');
     if (!profile) [profile] = await DeliveryProfile.create([{ publicId: publicId('dlp'), userId: access.actor._id, country: access.market.code, transport }], { session });
     profile.transport = transport; profile.vehicleLabel = vehicleLabel; profile.serviceAreas = [...new Set(serviceAreas)]; profile.available = false; profile.codEnabled = false; profile.verificationStatus = 'draft'; profile.approvedAt = null; profile.reviewedAt = null; profile.reviewedByUserId = null;
-    if (action === 'submit') { requireProfileEvidence(profile, await verificationEvidence(profile, session)); profile.verificationStatus = 'submitted'; profile.submittedAt = new Date(); profile.submittedByUserId = access.actor._id; profile.reviewReason = ''; }
+    if (action === 'submit') { requireProfileEvidence(profile, await verificationEvidence(profile, session)); profile.verificationStatus = 'submitted'; profile.submittedAt = new Date(); profile.submittedByUserId = access.actor._id; profile.reviewReason = ''; if (!env.approvals.manual) approveRiderWithoutReview(profile); }
     await profile.save({ session }); await audit(request, access, 'delivery.profile_' + (action === 'submit' ? 'submitted' : 'saved'), profile, session);
-    if (action === 'submit') await queueOwnerAlert({ country: profile.country, title: 'A delivery rider is waiting for approval', body: 'Check the rider’s documents before they can take jobs.', href: '/warehouse/carriers' }, session);
+    if (profile.verificationStatus === 'submitted') await queueOwnerAlert({ country: profile.country, title: 'A delivery rider is waiting for approval', body: 'Check the rider’s documents before they can take jobs.', href: '/warehouse/carriers' }, session);
     return profileView(profile);
   });
 }

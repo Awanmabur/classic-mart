@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import rateLimit from '../middleware/rate-limit.js';
+import { env } from '../config/env.js';
 import { AppError, asyncHandler } from '../core/errors.js';
 import { noStore } from '../middleware/request.js';
 import { requireAuth, requireVerified, requireOnboarding } from '../middleware/auth.js';
@@ -60,12 +61,14 @@ async function sellerPage(request, response, mode = 'detail', error = '') {
     customerRoutes: { ...header.customerRoutes, ...SELLER_LIVE_ROUTES },
     allowedWorkspaces: allowedWorkspacesFor(request.user),
     liveSeller: { profileRole: 'Seller', store: options.store || request.store.toObject(), navigation: sellerNavigation(request),
-      productFlow: { ...options, ...data, store: options.store || request.store.toObject(), mode, filters, stocks: data.stock || [], error,
+      productFlow: { needsReview: env.approvals.manual, ...options, ...data, store: options.store || request.store.toObject(), mode, filters, stocks: data.stock || [], error,
         draft: error ? preservedDraft(request) : {}, draftSection: error ? request.path.split('/')[4] || 'update' : '', canPublish: product?.status === 'approved',
         canReopen: ['submitted', 'approved', 'published', 'archived'].includes(product?.status),
         canArchive: ['draft', 'submitted', 'changes_requested', 'approved', 'published', 'rejected'].includes(product?.status),
         publicHref: product?.status === 'published' ? '/products/' + encodeURIComponent(product.publicId) : '' } } });
 }
+const publishedMessage = 'Product published. Use the share card to post it on WhatsApp, TikTok or Facebook.';
+const submittedMessage = product => product.status === 'published' ? publishedMessage : 'Product sent for a check. It goes on sale once our team approves it.';
 function sellerAction(work, message, mode = 'detail', { steps = false, quiet = false } = {}) {
   return asyncHandler(async (request, response) => {
     try {
@@ -73,10 +76,10 @@ function sellerAction(work, message, mode = 'detail', { steps = false, quiet = f
       const href = productPath(request.params.publicId || product.publicId);
       // The Add Product page saves in steps and opens the product itself at the end.
       if (steps && request.accepts(['html', 'json']) === 'json') {
-        if (!quiet) setFlash(request, 'success', message);
+        if (!quiet) setFlash(request, 'success', typeof message === 'function' ? message(product) : message);
         return response.json({ publicId: product.publicId, version: product.__v, status: product.status, href });
       }
-      setFlash(request, 'success', message);
+      setFlash(request, 'success', typeof message === 'function' ? message(product) : message);
       return response.redirect(href);
     } catch (error) {
       const status = error.name === 'ZodError' ? 422 : error.status;
@@ -150,7 +153,7 @@ router.post('/seller/products/:publicId/images/:mediaId', ...seller, mutationLim
 }, 'Product image updated.'));
 for (const action of ['submit', 'publish', 'archive', 'reopen']) router.post('/seller/products/:publicId/' + action, ...seller, mutationLimit,
   sellerAction(request => transitionSellerProduct(request, action === 'reopen' ? 'draft' : action),
-    ({ submit: 'Product sent for review.', publish: 'Product published. Use the share card to post it on WhatsApp, TikTok or Facebook.', archive: 'Product archived.', reopen: 'Product returned to draft. Submit it for review after editing.' })[action], 'detail', { steps: action === 'submit' }));
+    ({ submit: submittedMessage, publish: publishedMessage, archive: 'Product archived.', reopen: 'Product returned to draft. Publish it again after editing.' })[action], 'detail', { steps: action === 'submit' }));
 
 async function reviewPage(request, response, error = '') {
   const flow = await loadModerationCataloguePage(request, 'moderator-products', { forPageResponse: ['GET', 'HEAD'].includes(request.method) });

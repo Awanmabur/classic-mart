@@ -58,11 +58,11 @@
             <label>Audience location<input name="audienceLocation" value="<%= channelDraft.audienceLocation ?? profileVerification.audienceLocation ?? '' %>" maxlength="180" placeholder="For example, Kampala"></label>
             <label>Content categories<input name="niches" value="<%= channelDraft.niches ?? profileTextList(profileVerification.niches) %>" maxlength="611" placeholder="Technology, Fashion" aria-describedby="promoterChannelsHint" required></label>
           </div>
-          <p class="form-intro" id="promoterChannelsHint">Separate channels and categories with commas. Submitting updated details sends your promoter profile for review.</p>
+          <p class="form-intro" id="promoterChannelsHint">Separate channels and categories with commas. Sending your details turns on your promoter account.</p>
           <label class="check-label"><input type="checkbox" name="disclosureAccepted" required <%= ['on', 'true', '1', true].includes(channelDraft.disclosureAccepted) ? 'checked' : '' %>> I will clearly disclose sponsored and affiliate promotions.</label>
           <div class="role-create-actions">
             <% if (!['verified', 'submitted', 'appealed'].includes(profileVerification.status)) { %><button class="primary-button" type="submit" formnovalidate>Save Changes</button><% } %>
-            <button class="outline-button" type="submit" formaction="/promoter/profile/verification"><%= profileVerification.status === 'verified' ? 'Submit Updated Details for Review' : 'Submit for Verification' %></button>
+            <button class="outline-button" type="submit" formaction="/promoter/profile/verification"><%= profileVerification.status === 'verified' ? 'Save Updated Details' : 'Start Promoting' %></button>
           </div>
         </form>
         <div class="role-security-row"><span><svg><use href="#i-award"></use></svg></span><div><strong>Promoter verification</strong><small><%= profileStatusLabel(profileVerification.status) %><%= profileVerification.reason ? ' · ' + profileVerification.reason : '' %></small></div></div>

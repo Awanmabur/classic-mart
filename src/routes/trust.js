@@ -122,7 +122,7 @@ router.post('/account/support/:id/csat',requireAuth,requireVerified,async(req,re
 
 router.post('/account/support/:id/reopen',requireAuth,requireVerified,async(req,res,next)=>{try{verifyDeferredCsrf(req);await customerReopenSupportTicket(req,req.params.id,{...req.body,message:req.body.message||'Customer requested more help.'});setFlash(req,'success','Support ticket reopened.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 
-router.post('/account/reviews',requireAuth,requireVerified,async(req,res,next)=>{try{const [orderId,productId]=String(req.body.reviewLine||'').split('::');await createVerifiedReview(req,reviewSchema.parse({orderId,productId,rating:req.body.rating,title:req.body.title,body:req.body.body}));setFlash(req,'success','Thank you. Your review will show after a quick check.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
+router.post('/account/reviews',requireAuth,requireVerified,async(req,res,next)=>{try{const [orderId,productId]=String(req.body.reviewLine||'').split('::');const review=await createVerifiedReview(req,reviewSchema.parse({orderId,productId,rating:req.body.rating,title:req.body.title,body:req.body.body}));setFlash(req,'success',review.status==='published'?'Thank you. Your review is live.':'Thank you. Your review will show after a quick check.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 
 router.post('/account/trust-report',requireAuth,requireVerified,async(req,res,next)=>{try{await reportTrustIssue(req,trustSchema.parse(req.body));setFlash(req,'success','Thank you. Your report was sent to our team.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 

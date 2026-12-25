@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import multer from 'multer';
+import { env } from '../config/env.js';
 import { AppError } from '../core/errors.js';
 import { publicId } from '../core/ids.js';
 import { Review } from '../models/index.js';
@@ -9,10 +10,10 @@ import { scanUpload } from './malware.js';
 import { deleteMediaObject, putMediaObject, readMediaObject } from './object-storage.js';
 
 // Photo and video reviews. A buyer adds up to four photos and one short video
-// to their review while it waits for moderation. Photos are re-encoded, which
-// drops their hidden location data. Phone videos carry location in their
-// metadata boxes; those boxes are blanked in place before the file is kept.
-// Nothing is public until moderation publishes the review.
+// to their new review. Photos are re-encoded, which drops their hidden location
+// data. Phone videos carry location in their metadata boxes; those boxes are
+// blanked in place before the file is kept. A file is public only while its
+// review is published.
 
 export const REVIEW_PHOTOS = 4;
 export const REVIEW_VIDEOS = 1;
@@ -97,13 +98,19 @@ async function preparePhoto(file, review) {
     width: prepared.width, height: prepared.height, sizeBytes: prepared.sizeBytes };
 }
 
-// Adds one photo or video to the buyer's own review while it waits for
-// moderation.
+// The files follow the review one by one. A review that went live at once takes
+// them for a short time, unless staff have already decided on it.
+function openForMedia(review) {
+  if (review.status === 'pending') return true;
+  return !env.approvals.manual && review.status === 'published' && !review.moderatedAt && Date.now() - new Date(review.createdAt).getTime() < 30 * 60_000;
+}
+
+// Adds one photo or video to the buyer's own new review.
 export async function addReviewMedia(request, reviewId, file) {
   if (!file?.buffer?.length) throw new AppError('Choose a photo or a video.', 422, 'REVIEW_MEDIA_REQUIRED');
   const review = await Review.findOne({ publicId: String(reviewId || '').slice(0, 100), userId: request.user._id }).lean();
   if (!review) throw new AppError('Review not found.', 404, 'REVIEW_NOT_FOUND');
-  if (review.status !== 'pending') throw new AppError('Photos and videos can only be added before the review is checked.', 409, 'REVIEW_MEDIA_CLOSED');
+  if (!openForMedia(review)) throw new AppError('Photos and videos can only be added when you send the review.', 409, 'REVIEW_MEDIA_CLOSED');
   const kind = VIDEO_TYPES.has(file.mimetype) ? 'video' : 'image';
   const limit = kind === 'video' ? REVIEW_VIDEOS : REVIEW_PHOTOS;
   if ((review.media || []).filter(row => row.kind === kind).length >= limit) {
@@ -111,7 +118,7 @@ export async function addReviewMedia(request, reviewId, file) {
   }
   const prepared = kind === 'video' ? await prepareVideo(file, review) : await preparePhoto(file, review);
   const entry = { publicId: publicId('rvm'), ...prepared, createdAt: new Date() };
-  const saved = await Review.updateOne(mongoose.trusted({ _id: review._id, userId: request.user._id, status: 'pending',
+  const saved = await Review.updateOne(mongoose.trusted({ _id: review._id, userId: request.user._id, status: review.status,
     $expr: { $lt: [{ $size: { $filter: { input: { $ifNull: ['$media', []] }, cond: { $eq: ['$$this.kind', kind] } } } }, limit] } }), { $push: { media: entry } });
   if (saved.modifiedCount !== 1) {
     await Promise.all([deleteMediaObject(entry.storageKey), entry.thumbnailStorageKey ? deleteMediaObject(entry.thumbnailStorageKey) : null].filter(Boolean)).catch(() => {});

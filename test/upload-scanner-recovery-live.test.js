@@ -33,7 +33,7 @@ test('a scanner outage keeps the seller on the form with a clear message, and up
   await new Promise(resolve => scanner.listen(0, '127.0.0.1', resolve));
   const { port } = scanner.address();
   await new Promise(resolve => scanner.close(resolve));
-  Object.assign(process.env, { NODE_ENV: 'test', SIMPLE_LOGIN: 'false', MAIL_MODE: 'log', REDIS_URL: '', UPLOAD_DIR: `/tmp/classicmart-scanner-${suffix}`,
+  Object.assign(process.env, { NODE_ENV: 'test', MANUAL_APPROVALS: 'true', SIMPLE_LOGIN: 'false', MAIL_MODE: 'log', REDIS_URL: '', UPLOAD_DIR: `/tmp/classicmart-scanner-${suffix}`,
     MALWARE_SCAN_MODE: 'clamd', CLAMAV_HOST: '127.0.0.1', CLAMAV_PORT: String(port) });
   await mongoose.connect(uri, { dbName: `classicmart_scanner_test_${suffix}` });
   try {

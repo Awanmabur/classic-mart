@@ -162,7 +162,7 @@ test('one page creates a complete product: photos read by AI, sizes, stock and r
     await Promise.all([tab.waitForURL(url => url.pathname.startsWith('/seller/products/prd_')), form.locator('[data-save-draft]').click()]);
     const product = await Product.findOne({ title: 'Brown tote bag with front pocket' });
     assert.equal(await Product.countDocuments(), 2, 'trying again never makes a second product');
-    assert.equal(product.status, 'submitted');
+    assert.equal(product.status, 'published');
     const variants = await ProductVariant.find({ productId: product._id }).sort({ priceMinor: 1 });
     assert.deepEqual(variants.map(item => [item.title, item.priceMinor, item.compareAtMinor ?? null, item.options.get('Size')]), [['Small', 45_000, 50_000, 'Small'], ['Large', 55_000, null, 'Large']]);
     assert.deepEqual(await Promise.all(variants.map(async item => (await StockItem.findOne({ variantId: item._id })).onHand)), [3, 7]);
@@ -178,7 +178,7 @@ test('one page creates a complete product: photos read by AI, sizes, stock and r
     await more.locator('[name="image"]').setInputFiles([await picture('#101010'), await picture('#202020'), await picture('#303030')]);
     await Promise.all([tab.waitForNavigation(), more.locator('button[type="submit"]').click()]);
     assert.equal(await ProductMedia.countDocuments({ productId: first._id }), 3);
-    assert.match(await tab.locator('.role-publish-card').innerText(), /Everything needed for review is here/);
+    assert.match(await tab.locator('.role-publish-card').innerText(), /It goes on sale as soon as you publish/);
     await shot('draft');
     assert.deepEqual(errors, []);
   } finally {
