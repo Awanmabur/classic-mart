@@ -1,5 +1,6 @@
 import { strongMfaFence } from './mfa-policy.js';
 import { AppError } from '../core/errors.js';
+import { alertOwnerOfUnstaffedWork } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { env } from '../config/env.js';
 import { CountrySetting, Notification, PlatformGrant, User } from '../models/index.js';
@@ -38,10 +39,13 @@ export async function queueModerationAlert({ country, kind = 'priority', href },
     ] } } },
     { $project: { _id: 1 } },
   ]).session(session);
-  if (!recipients.length) return 0;
+  if (!recipients.length) {
+    await alertOwnerOfUnstaffedWork({ country, href }, session);
+    return 0;
+  }
   await Notification.create(recipients.map(actor => ({ publicId: publicId('ntf'), userId: actor._id, country,
     type: 'moderation_work', title: kind === 'priority' ? 'High risk work awaiting review' : 'Moderation escalation awaiting review',
-    body: kind === 'priority' ? 'Recorded Moderation work is ready for independent review.' : 'A recorded Moderation escalation needs review and supporting evidence.',
+    body: kind === 'priority' ? 'Moderation work is waiting for you.' : 'A recorded Moderation escalation needs review and supporting evidence.',
     importance: kind === 'priority' ? 'high' : 'normal', href })), { session, ordered: true });
   return recipients.length;
 }

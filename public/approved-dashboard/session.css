@@ -55,6 +55,11 @@ a.full-button, a.view-orders-button { display: flex; }
 body:is([data-dashboard-workspace="seller"], [data-dashboard-workspace="moderator"]) .side-link:disabled { cursor: not-allowed; opacity: .55; background: transparent; width: 100%; text-align: left; }
 .seller-verification-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .seller-verification-upload { margin-top: 18px; }
+/* The photo box beside it is taller, so keep the document type at its own height and easy to see. */
+.seller-verification-upload .role-form-grid { align-items: start; }
+.seller-verification-upload .role-form-grid label { color: var(--text); font-size: 13px; font-weight: 600; }
+.seller-verification-upload .role-form-grid select { border-color: #7c8799 !important; font-size: 15px; font-weight: 600; cursor: pointer; }
+.seller-verification-upload .platform-upload { border: 1px dashed #7c8799; }
 .seller-verification-declaration { display: flex !important; gap: 10px; align-items: flex-start; }
 .seller-verification-declaration input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; flex-shrink: 0; }
 .seller-verification-layout { margin-top: 18px; }

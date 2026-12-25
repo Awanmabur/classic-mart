@@ -471,6 +471,117 @@ test('seller growth pages persist authenticated store promotions, coupons and su
         await assert.rejects(sellerSubscriptionPage(scoped(owner, store)), hasCode('STORE_MARKET_UNAVAILABLE'));
       } finally { await CountrySetting.updateOne({ code: 'UG' }, { $set: { currency: 'UGX' } }); }
     });
+    await t.test('group prices: the seller sets them, friends fill a group, and each member buys one at the group price once', async () => {
+      const { GroupDeal, GroupBuy, Warehouse, StockItem, Cart } = models;
+      const groupBuy = await import('../src/services/group-buy.js');
+      const item = await productFor(owner, store, 'Group Rice Sack');
+      const warehouse = await Warehouse.create({ publicId: nextId('whs'), storeId: store._id, ownerUserId: owner.user._id, name: 'Group stock', country: 'UG', city: 'Kampala', address: 'Plot 9 Market Street', active: true });
+      await StockItem.create({ publicId: nextId('stk'), storeId: store._id, warehouseId: warehouse._id, variantId: item.variant._id, onHand: 20 });
+      const deal = { productPublicId: item.product.publicId, groupPriceMinor: '9000', groupSize: '2', windowHours: '48' };
+
+      // The seller's form checks the price against the current price and the minimum selling price.
+      assert.equal((await post(owner, '/seller/promotions', '/seller/promotions/group-deals', { ...deal, groupPriceMinor: '10000' })).status, 422);
+      assert.equal((await post(owner, '/seller/promotions', '/seller/promotions/group-deals', { ...deal, groupPriceMinor: '7000' })).status, 409);
+      assert.equal((await post(owner, '/seller/promotions', '/seller/promotions/group-deals', { ...deal, productPublicId: foreignProduct.product.publicId })).status, 422);
+      assert.equal(await GroupDeal.countDocuments(), 0, 'nothing is saved from a rejected form');
+      assertRedirect(await post(owner, '/seller/promotions', '/seller/promotions/group-deals', deal), '/seller/promotions');
+      assert.equal((await post(owner, '/seller/promotions', '/seller/promotions/group-deals', deal)).status, 409, 'one group price per product');
+      const saved = await GroupDeal.findOne({ productId: item.product._id }).lean();
+      assert.deepEqual([saved.groupPriceMinor, saved.groupSize, saved.windowHours, saved.status], [9000, 2, 48, 'active']);
+      const page = await owner.client.get('/seller/promotions').expect(200);
+      assert.match(page.text, /Group Price/);
+      assert.match(page.text, /Group Rice Sack · USh\s?9,000 for 2 people/);
+      assert.ok(await models.AuditLog.exists({ action: 'seller.group_deal.created', targetPublicId: saved.publicId }));
+
+      // Shoppers: no account, no payment to join, one place per phone number.
+      const shopper = () => ({ country: { code: 'UG', currency: 'UGX' }, session: {} });
+      const amina = shopper(), brian = shopper(), late = shopper(), stranger = shopper(), twin = shopper();
+      const productId = item.product.publicId;
+      // A place needs a phone number proved by a text code (printed, not sent, in development).
+      const place = async (who, target, phone) => ({ phone, code: (await groupBuy.sendGroupPhoneCode(who, { phone, ...target })).developmentCode });
+      const offer = await groupBuy.productGroupOffer(amina, productId);
+      assert.deepEqual([offer.offer.groupPriceMinor, offer.offer.regularPriceMinor, offer.offer.savingPercent, offer.groups.length, offer.mine, offer.join.mode], [9000, 10000, 10, 0, null, 'code']);
+      assert.equal(amina.session.groupMemberKey, undefined, 'looking creates no browser key');
+      await assert.rejects(groupBuy.startGroupBuy(amina, { productId, name: 'Amina' }), hasCode('GROUP_PHONE_CODE_REQUIRED'));
+      await assert.rejects(groupBuy.sendGroupPhoneCode(amina, { phone: '123456', productId }), hasCode('INVALID_PHONE'));
+      const aminaPlace = await place(amina, { productId }, '0772 000 001');
+      assert.match(aminaPlace.code, /^\d{6}$/);
+      await assert.rejects(groupBuy.sendGroupPhoneCode(amina, { phone: '0772 000 001', productId }), hasCode('GROUP_PHONE_CODE_WAIT'));
+      const stored = await models.GroupPhoneCode.find().select('+codeHash').lean();
+      assert.equal(stored.length, 1);
+      assert.ok(!JSON.stringify(stored).includes('772000001') && stored[0].codeHash !== aminaPlace.code, 'only keyed hashes are kept');
+      await assert.rejects(groupBuy.startGroupBuy(twin, { productId, name: 'Twin', ...aminaPlace }), hasCode('GROUP_PHONE_CODE_EXPIRED'), 'a code works only in the browser that asked for it');
+      await assert.rejects(groupBuy.startGroupBuy(amina, { productId, name: 'Amina', ...aminaPlace, code: aminaPlace.code === '111111' ? '222222' : '111111' }), hasCode('GROUP_PHONE_CODE_WRONG'));
+      const { token } = await groupBuy.startGroupBuy(amina, { productId, name: 'Amina Nakato', ...aminaPlace });
+      assert.deepEqual(await groupBuy.startGroupBuy(amina, { productId, name: 'Amina' }), { token, existing: true });
+      // The same number cannot take a second place from another browser, here or in another group.
+      await assert.rejects(groupBuy.sendGroupPhoneCode(twin, { phone: '+256772000001', token }), error => error.code === 'GROUP_BUY_PHONE_TAKEN' && /in this group/.test(error.message));
+      await assert.rejects(groupBuy.sendGroupPhoneCode(twin, { phone: '0772000001', productId }), error => error.code === 'GROUP_BUY_PHONE_TAKEN' && /another group/.test(error.message));
+      // Five wrong tries use a code up.
+      const twinPlace = await place(twin, { token }, '0772 000 009');
+      const wrong = twinPlace.code === '111111' ? '222222' : '111111';
+      for (let attempt = 0; attempt < 5; attempt += 1) await assert.rejects(groupBuy.joinGroupBuy(twin, token, { name: 'Twin', ...twinPlace, code: wrong }), hasCode('GROUP_PHONE_CODE_WRONG'));
+      await assert.rejects(groupBuy.joinGroupBuy(twin, token, { name: 'Twin', ...twinPlace }), hasCode('GROUP_PHONE_CODE_EXPIRED'));
+      // Each number gets at most three codes an hour, whichever browsers ask.
+      for (let index = 0; index < 3; index += 1) await place(shopper(), { token }, '0772 000 010');
+      await assert.rejects(groupBuy.sendGroupPhoneCode(shopper(), { phone: '0772 000 010', token }), hasCode('GROUP_PHONE_CODE_LIMIT'));
+      const seen = await groupBuy.productGroupOffer(brian, item.product.publicId);
+      assert.deepEqual(seen.groups.map(group => [group.token, group.leader, group.spotsLeft]), [[token, 'Amina', 1]]);
+      assert.equal((await groupBuy.productGroupOffer(amina, item.product.publicId)).mine.token, token);
+      assert.equal((await groupBuy.groupBuyView(stranger, token)).canBuy, false);
+      await assert.rejects(groupBuy.claimGroupPrice(amina, token), hasCode('GROUP_BUY_NOT_COMPLETE'));
+
+      assert.equal((await groupBuy.joinGroupBuy(brian, token, { name: 'Brian', ...await place(brian, { token }, '0772 000 002') })).status, 'complete');
+      await assert.rejects(groupBuy.joinGroupBuy(late, token, { name: 'Late' }), hasCode('GROUP_BUY_CLOSED'));
+      await assert.rejects(groupBuy.sendGroupPhoneCode(late, { phone: '0772 000 003', token }), hasCode('GROUP_BUY_CLOSED'));
+      const group = await GroupBuy.findOne({ token }).select('+members.codeEncrypted').lean();
+      assert.deepEqual(group.members.map(member => member.name), ['Amina', 'Brian']);
+      assert.ok(group.members.every(member => /^[a-f0-9]{64}$/.test(member.phoneHash)) && !JSON.stringify(group).includes('772000002'), 'members keep a keyed hash of the number only');
+      assert.equal(await models.GroupPhoneCode.countDocuments({ consumedAt: null, target: `g:${token}`, phoneHash: group.members[1].phoneHash }), 0, 'a code is used once');
+      const codes = await SellerPromotion.find({ groupBuyPublicId: group.publicId }).lean();
+      assert.equal(codes.length, 2, 'one code for each member');
+      assert.ok(codes.every(code => /^GB[A-Z0-9]{10}$/.test(code.code) && code.maxRedemptions === 1 && code.fixedDiscountMinor === 1000 && code.endsAt - group.completedAt === 48 * 3_600_000));
+      assert.ok(group.members.every(member => member.codeEncrypted.startsWith('v1:') && codes.every(code => !member.codeEncrypted.includes(code.code))), 'codes are stored encrypted');
+      assert.equal((await GroupDeal.findById(saved._id).lean()).groupsCompleted, 1);
+      const couponsPage = await sellerPromotionsPage(scoped(owner, store), true);
+      assert.ok(!couponsPage.promotions.some(row => row.code?.startsWith('GB')), 'member codes are not listed with the seller coupons');
+
+      // A member's code gives one item at the group price, once.
+      assert.equal((await groupBuy.groupBuyView(amina, token)).canBuy, true);
+      await assert.rejects(groupBuy.claimGroupPrice(stranger, token), hasCode('GROUP_BUY_NOT_MEMBER'));
+      await groupBuy.claimGroupPrice(amina, token);
+      const cart = await Cart.findOne({ sessionKey: amina.session.cartKey }).lean();
+      assert.equal(cart.items.length, 1);
+      assert.equal(cart.promotionCodes.length, 1);
+      const rows = [{ storeId: store.publicId, productId: item.product.publicId, variantId: item.variant.publicId, priceMinor: 10_000, minimumPriceMinor: 8000, quantity: 1 }];
+      assert.equal((await promotionQuote({ rows, country: 'UG', codes: cart.promotionCodes })).discountMinor, 1000);
+      const session = await mongoose.startSession();
+      try { await session.withTransaction(async () => { assert.equal((await promotionQuote({ rows, country: 'UG', codes: cart.promotionCodes, session })).discountMinor, 1000); }); }
+      finally { await session.endSession(); }
+      assert.equal((await promotionQuote({ rows, country: 'UG', codes: cart.promotionCodes })).discountMinor, 0, 'used once, then gone');
+      assert.equal((await groupBuy.groupBuyView(amina, token)).used, true);
+      await assert.rejects(groupBuy.claimGroupPrice(amina, token), hasCode('GROUP_BUY_PRICE_USED'));
+
+      // Groups that do not fill simply close; ending the price closes open groups.
+      const second = await groupBuy.startGroupBuy(late, { productId, name: 'Late', ...await place(late, { productId }, '0772 000 003') });
+      await GroupBuy.updateOne({ token: second.token }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+      assert.equal((await groupBuy.expireGroupBuys()).expired, 1);
+      const third = await groupBuy.startGroupBuy(stranger, { productId, name: 'Stranger', ...await place(stranger, { productId }, '0772 000 004') });
+      // A signed-in shopper with a confirmed number takes a place with it, no code needed.
+      const confirmed = { ...shopper(), user: { _id: customer.user._id, phoneVerifiedAt: new Date(), phoneNormalized: '+256772000020' } };
+      assert.deepEqual(groupBuy.joinMethod(confirmed), { mode: 'account', phoneEnding: '020' });
+      const fourth = await groupBuy.startGroupBuy(confirmed, { productId, name: 'Customer' });
+      await assert.rejects(groupBuy.sendGroupPhoneCode(shopper(), { phone: '0772 000 020', token: fourth.token }), hasCode('GROUP_BUY_PHONE_TAKEN'));
+      assert.equal(groupBuy.joinMethod({ ...shopper(), user: { _id: customer.user._id } }).mode, 'code', 'an unconfirmed account uses a text code');
+      const current = await GroupDeal.findById(saved._id).lean();
+      assertRedirect(await post(owner, '/seller/promotions', `/seller/promotions/group-deals/${saved.publicId}/status`, { status: 'ended', version: String(current.__v) }), '/seller/promotions');
+      assert.equal((await GroupBuy.findOne({ token: third.token }).lean()).status, 'cancelled');
+      assert.equal((await GroupBuy.findOne({ token: fourth.token }).lean()).status, 'cancelled');
+      assert.equal((await groupBuy.productGroupOffer(brian, item.product.publicId)).offer, null);
+      assert.equal((await groupBuy.groupBuyView(brian, token)).canBuy, true, 'members of a full group keep their price');
+      assert.equal((await groupBuy.groupBuyView({ ...brian, user: customer.user }, token)).canBuy, true, 'a guest who then signs in keeps their place');
+      assert.equal((await groupBuy.groupBuyView({ ...shopper(), user: customer.user }, token)).member, false);
+    });
   } finally {
     t.mock.restoreAll();
     for (const transport of transports) transport.destroy();

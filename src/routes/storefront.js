@@ -36,12 +36,18 @@ import { optionalProcessingUser } from '../services/optional-processing.js';
 import { currentCustomerAccess, customerTransaction } from '../services/customer-access.js';
 import { activeSponsoredProducts } from '../services/seller-growth.js';
 import { decoratePromotedProduct, publicProductDetail } from '../services/public-product-detail.js';
+import { answerAsBuyer, answeredQuestionsFilter, askPeopleWhoBought, buyerQuestionsFor, publicQuestionView, reportBuyerAnswer } from '../services/buyer-answers.js';
+import { writerLanguage } from '../services/chat-language.js';
 import { publicPromoter, publicPromoters } from '../services/promoters.js';
 import { scanUpload } from '../services/malware.js';
+import { createGuestAlert, stopGuestAlert } from '../services/guest-alerts.js';
+import { setFlash } from '../middleware/view.js';
 import { visualSearchProducts } from '../services/visual-search.js';
 import { storefrontNavigation } from '../services/storefront-navigation.js';
 import { cursorScope, pageResult } from '../services/pagination.js';
 import { noStoreMarketJson } from '../middleware/market-json-cache.js';
+import { deliveryEstimate } from '../services/delivery-estimate.js';
+import { productPriceHistory } from '../services/price-history.js';
 
 const router = Router();
 
@@ -82,10 +88,14 @@ const searchSchema = z.object({
   category: z.string().trim().regex(/^[a-z0-9-]{0,100}$/).optional().default(''),
   brand: z.string().trim().regex(/^[a-z0-9-]{0,100}$/).optional().default(''),
   seller: z.string().trim().regex(/^[a-z0-9-]{0,100}$/).optional().default(''),
+  // "Search for exactly what I typed", without spelling fixes.
+  exact: z.enum(['1']).optional(),
 });
 
 const alertSchema = z.object({ type: z.enum(['price_drop','restock']), targetPriceMinor: z.coerce.number().int().min(0).optional() });
 const questionSchema = z.object({ question: z.string().trim().min(5).max(1000) });
+const buyerAnswerSchema = z.object({ answer: z.string().trim().min(2).max(1000) });
+const buyerAnswerLimit = rateLimit({ scope: 'storefront:buyer-answers', windowMs: 60 * 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false });
 const answerSchema = z.object({ answer: z.string().trim().min(2).max(2000) });
 
 function browsingSessionKey(request) {
@@ -262,12 +272,14 @@ router.get('/api/v1/storefront/search', async (request, response, next) => {
         category: input.category,
         brand: input.brand,
         seller: input.seller,
+        exact: input.exact === '1',
         limit: 80,
       }).then((catalogue) => withSponsored(catalogue, request.country.code)) : searchStorefront(request.country, {
         query: input.q,
         category: input.category,
         brand: input.brand,
         seller: input.seller,
+        exact: input.exact === '1',
       }).then((catalogue) => withSponsored(catalogue, request.country.code)),
       statePayload(request.user?._id, request.country),
     ]);
@@ -429,22 +441,87 @@ router.post('/api/v1/storefront/promoters/:id/contact', requireAuth, async (requ
   } catch (error) { next(error); }
 });
 
+// Shoppers without an account keep a wishlist and comparison in their
+// session. Signing in moves them into the account.
+const GUEST_LISTS = { wishlist: ['guestWishlist', 100, 'Your wishlist is full.', 'WISHLIST_LIMIT'], comparison: ['guestComparison', 4, 'You can compare up to four products.', 'COMPARISON_LIMIT'] };
+function guestList(request, kind) {
+  const [key, limit] = GUEST_LISTS[kind];
+  const value = request.session?.[key];
+  return Array.isArray(value) ? value.filter(id => typeof id === 'string' && id.length <= 100).slice(0, limit) : [];
+}
+async function guestStatePayload(request, includeProducts) {
+  const wishlistIds = guestList(request, 'wishlist'), comparisonIds = guestList(request, 'comparison');
+  const ids = [...new Set([...wishlistIds, ...comparisonIds])];
+  const products = ids.length ? await publishedProductsByPublicIds(ids, request.country) : [];
+  const byId = new Map(products.map(product => [product.id, product]));
+  const wishlist = wishlistIds.filter(id => byId.has(id)), comparison = comparisonIds.filter(id => byId.has(id));
+  const payload = { wishlist, comparison, recent: [], followedStores: [] };
+  if (!includeProducts) return payload;
+  // A guest with nothing saved needs no catalogue lookup.
+  if (!ids.length) return { ...payload, wishlistProducts: [], comparisonProducts: [], recentProducts: [] };
+  const catalogue = await getStorefront(request.country);
+  return { ...payload, wishlistProducts: wishlist.map(id => byId.get(id)), comparisonProducts: comparison.map(id => byId.get(id)), recentProducts: [],
+    recommendations: catalogue.products.filter(product => !wishlist.includes(product.id)).slice(0, 8) };
+}
+async function mergeGuestLists(request) {
+  const wishlistIds = guestList(request, 'wishlist'), comparisonIds = guestList(request, 'comparison');
+  if (!wishlistIds.length && !comparisonIds.length) return;
+  const rows = await Product.find({ publicId: { $in: [...new Set([...wishlistIds, ...comparisonIds])] }, status: 'published' }).select('_id publicId').lean();
+  const idFor = new Map(rows.map(row => [row.publicId, row._id]));
+  const state = await stateFor(request.user._id);
+  for (const id of wishlistIds) { const productId = idFor.get(id); if (productId && state.wishlistProductIds.length < 500 && !state.wishlistProductIds.some(row => row.equals(productId))) state.wishlistProductIds.push(productId); }
+  for (const id of comparisonIds) { const productId = idFor.get(id); if (productId && state.comparisonProductIds.length < 4 && !state.comparisonProductIds.some(row => row.equals(productId))) state.comparisonProductIds.push(productId); }
+  await state.save();
+  delete request.session.guestWishlist;
+  delete request.session.guestComparison;
+}
+for (const kind of Object.keys(GUEST_LISTS)) {
+  const [key, limit, fullMessage, fullCode] = GUEST_LISTS[kind];
+  const respond = (request, response, status) => response.status(status).json({ [kind]: guestList(request, kind) });
+  router.post(`/api/v1/storefront/${kind}/:productId`, async (request, response, next) => {
+    if (request.user) return next();
+    try {
+      const { product } = await resolveProduct(request);
+      const list = guestList(request, kind);
+      if (!list.includes(product.publicId)) {
+        if (list.length >= limit) throw new AppError(fullMessage, 409, fullCode);
+        request.session[key] = [...list, product.publicId];
+      }
+      respond(request, response, 201);
+    } catch (error) { next(error); }
+  });
+  router.delete(`/api/v1/storefront/${kind}/:productId`, (request, response, next) => {
+    if (request.user) return next();
+    request.session[key] = guestList(request, kind).filter(id => id !== String(request.params.productId));
+    respond(request, response, 200);
+  });
+  router.delete(`/api/v1/storefront/${kind}`, (request, response, next) => {
+    if (request.user) return next();
+    request.session[key] = [];
+    respond(request, response, 200);
+  });
+}
+
 router.get(
   '/api/v1/storefront/state',
   async (request, response, next) => {
     try {
       noStoreMarketJson(response);
       const summaryOnly = request.query.summary === '1';
+      if (request.user) await mergeGuestLists(request);
       const baseState = request.user
         ? await statePayload(request.user._id, request.country, !summaryOnly)
-        : { wishlist: [], comparison: [], recent: [], followedStores: [], wishlistProducts: [], comparisonProducts: [], recentProducts: [], recommendations: [] };
+        : { recommendations: [], ...(await guestStatePayload(request, !summaryOnly)) };
+      // Guests get a token only once they already have a session (for example a
+      // saved wishlist); a first anonymous read must not start one.
+      if (request.user && !request.session.csrfToken) request.session.csrfToken = randomToken();
       if (request.user && !summaryOnly) {
         baseState.recommendations = await recommendationsFor(request, { limit: 8 });
       }
       response.json({
         authenticated: Boolean(request.user),
         state: baseState,
-        csrfToken: request.user ? request.session.csrfToken : null,
+        csrfToken: request.session.csrfToken || null,
         features: request.features || {},
       });
     } catch (error) {
@@ -677,6 +754,7 @@ router.post(
         country: request.country.code,
         subject: input.subject,
         message: input.message,
+        lang: writerLanguage(request),
       });
       response.status(201).json({
         request: { id: contact.publicId, status: contact.status },
@@ -687,6 +765,19 @@ router.post(
   },
 );
 
+
+// Arrival date and delivery cost for the shopper's town, shown on products
+// before checkout.
+const deliveryEstimateLimit = rateLimit({ scope: 'storefront:delivery-estimate', windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
+router.get('/api/v1/delivery/estimate', deliveryEstimateLimit, async (request, response, next) => {
+  try {
+    const city = z.string().trim().max(120).optional().default('').parse(request.query.city);
+    noStoreMarketJson(response);
+    response.json(await deliveryEstimate(request, city));
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.get('/api/v1/storefront/autocomplete', async (request, response, next) => {
   try {
@@ -750,6 +841,23 @@ router.post('/api/v1/storefront/alerts/:productId', requireAuth, requireVerified
   } catch (error) { next(error); }
 });
 
+// Shoppers without an account can follow a product by email.
+const guestAlertLimit = rateLimit({ scope: 'storefront:guest-alerts', windowMs: 60 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
+router.post('/api/v1/storefront/guest-alerts/:productId', guestAlertLimit, async (request, response, next) => {
+  try {
+    const { product } = await resolveProduct(request);
+    response.set('Cache-Control', 'private, no-store').status(201).json({ alert: await createGuestAlert(request, product, request.body) });
+  } catch (error) { next(error); }
+});
+router.get('/alerts/stop/:token', guestAlertLimit, async (request, response, next) => {
+  try {
+    const stopped = await stopGuestAlert(request.params.token);
+    response.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
+    setFlash(request, stopped ? 'success' : 'info', stopped ? 'Alert stopped. We will not email you about that product again.' : 'That alert was already stopped or has finished.');
+    response.redirect(303, '/');
+  } catch (error) { next(error); }
+});
+
 router.delete('/api/v1/storefront/alerts/:alertId', requireAuth, async (request, response, next) => {
   try {
     const result = await ProductAlert.updateOne({ publicId: request.params.alertId, userId: request.user._id, country:request.country.code }, { $set:{ status:'cancelled' } });
@@ -758,13 +866,25 @@ router.delete('/api/v1/storefront/alerts/:alertId', requireAuth, async (request,
   } catch (error) { next(error); }
 });
 
+// The fair price badge and the last 30 days of prices for one product option.
+const priceHistoryLimit = rateLimit({ scope: 'storefront:price-history', windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false });
+router.get('/api/v1/storefront/products/:productId/price-history', priceHistoryLimit, async (request, response, next) => {
+  try {
+    const productId = z.string().trim().min(4).max(100).parse(request.params.productId);
+    const variant = z.string().trim().max(100).optional().default('').parse(request.query.variant);
+    const history = await productPriceHistory(productId, request.country, { variantPublicId: variant });
+    if (!history) throw new AppError('Product not found.', 404, 'PRODUCT_NOT_FOUND');
+    noStoreMarketJson(response).json(history);
+  } catch (error) { next(error); }
+});
+
 router.get('/api/v1/storefront/products/:productId/questions', async (request, response, next) => {
   try {
     const { product } = await resolveProduct(request);
-    const base={productId:product._id,country:request.country.code,status:'answered'},limit=Math.min(Math.max(Number(request.query.limit)||50,10),100);
-    const [rows,total]=await Promise.all([ProductQuestion.find(cursorScope(base,request.query.after)).select('publicId question answer createdAt').sort({createdAt:-1,_id:-1}).limit(limit+1).lean(),ProductQuestion.countDocuments(base)]);
+    const base=answeredQuestionsFilter(product._id,request.country.code),limit=Math.min(Math.max(Number(request.query.limit)||50,10),100);
+    const [rows,total]=await Promise.all([ProductQuestion.find(cursorScope(base,request.query.after)).select('publicId question answer buyerAnswers createdAt').sort({createdAt:-1,_id:-1}).limit(limit+1).lean(),ProductQuestion.countDocuments(base)]);
     const questionPage=pageResult(rows,{limit,total});
-    noStoreMarketJson(response).json({ questions:questionPage.items, page:questionPage.page });
+    noStoreMarketJson(response).json({ questions:questionPage.items.map(publicQuestionView), page:questionPage.page });
   } catch (error) { next(error); }
 });
 
@@ -774,8 +894,25 @@ router.post('/api/v1/storefront/products/:productId/questions', requireAuth, req
     const { product } = await resolveProduct(request);
     if (product.ownerUserId?.equals(request.user._id) || await StoreMember.exists({ storeId: product.storeId, userId: request.user._id, status: 'active' })) throw new AppError('Store owners and staff cannot ask questions on their own listing.',403,'SELF_QUESTION_BLOCKED');
     const row = await ProductQuestion.create({ publicId:publicId('que'), productId:product._id, productPublicId:product.publicId, storeId:product.storeId, customerUserId:request.user._id, country:request.country.code, question:input.question });
-    response.status(201).json({ question:{ id:row.publicId,status:row.status } });
+    // Ask people who bought it. A failure here never loses the question.
+    const asked = await askPeopleWhoBought(row, product).catch(error => { request.log?.warn?.({ err: error }, 'buyer question notifications failed'); return 0; });
+    response.status(201).json({ question:{ id:row.publicId,status:row.status, buyersAsked: asked } });
   } catch (error) { next(error); }
+});
+
+// Ask people who bought it: whether this shopper can answer, and the
+// questions still waiting for someone who received the product.
+router.get('/api/v1/storefront/products/:productId/buyer-questions', async (request, response, next) => {
+  try { noStoreMarketJson(response).json(await buyerQuestionsFor(request, request.params.productId)); } catch (error) { next(error); }
+});
+router.post('/api/v1/storefront/questions/:questionId/answers', requireAuth, requireVerified, buyerAnswerLimit, async (request, response, next) => {
+  try {
+    const input = buyerAnswerSchema.parse(request.body);
+    response.status(201).json({ answer: await answerAsBuyer(request, request.params.questionId, input.answer) });
+  } catch (error) { next(error); }
+});
+router.post('/api/v1/storefront/questions/:questionId/answers/:answerId/report', requireAuth, requireVerified, buyerAnswerLimit, async (request, response, next) => {
+  try { response.json(await reportBuyerAnswer(request, request.params.questionId, request.params.answerId)); } catch (error) { next(error); }
 });
 
 router.post('/api/v1/seller/questions/:questionId/answer', requireAuth, requireVerified, async (request, response, next) => {

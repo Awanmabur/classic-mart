@@ -10,7 +10,8 @@ import hpp from 'hpp';
 import { env } from './config/env.js';
 import { httpLogging } from './middleware/http-logging.js';
 import { createSessionMiddleware } from './middleware/session.js';
-import { noStore, requestContext, sanitizeBody } from './middleware/request.js';
+import { noStore, readableProviderFailures, requestContext, sanitizeBody } from './middleware/request.js';
+import { clientIp } from './middleware/client-ip.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { enforcePrivilegedMfaEnrollment, loadUser } from './middleware/auth.js';
 import { countryContext } from './middleware/country.js';
@@ -19,6 +20,7 @@ import { canonicalHost } from './middleware/canonical-host.js';
 import { viewLocals } from './middleware/view.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import healthRoutes from './routes/health.js';
+import siteLanguageRoutes from './routes/site-language.js';
 import identityRoutes from './routes/identity.js';
 import accountRoutes from './routes/account.js';
 import dashboardRoutes from './routes/dashboard.js';
@@ -84,6 +86,16 @@ import promoterRoutes from './routes/promoters.js';
 import trustRoutes from './routes/trust.js';
 import publicRoutes from './routes/public.js';
 import rewardsRoutes from './routes/rewards.js';
+import buyAgainRoutes from './routes/buy-again.js';
+import webPushRoutes from './routes/web-push.js';
+import deliveryLiveRoutes from './routes/delivery-live.js';
+import groupBuyRoutes from './routes/group-buy.js';
+import payInPartsRoutes from './routes/pay-in-parts.js';
+import giftRoutes from './routes/gifts.js';
+import chatTranslationRoutes from './routes/chat-translation.js';
+import whatsappRoutes from './routes/whatsapp.js';
+import smsShopRoutes from './routes/sms-shop.js';
+import pickupAgentRoutes from './routes/pickup-agents.js';
 import aiRoutes from './routes/ai.js';
 import stage11Routes from './routes/stage11.js';
 import { featureContext } from './middleware/feature-context.js';
@@ -91,10 +103,11 @@ import { originGuard, securityShield } from './services/security.js';
 import securityReportingRoutes, { CSP_REPORT_GROUP, CSP_REPORT_PATH } from './routes/security-reporting.js';
 
 // Grant only the browser capabilities the storefront uses: voice search
-// (microphone), photo search (camera), passkeys, sharing and copy links.
+// (microphone), photo search (camera), delivery location pins (geolocation),
+// passkeys, sharing and copy links.
 export const PERMISSIONS_POLICY = [
   'accelerometer=()', 'autoplay=()', 'bluetooth=()', 'browsing-topics=()', 'camera=(self)',
-  'clipboard-write=(self)', 'display-capture=()', 'geolocation=()', 'gyroscope=()', 'hid=()',
+  'clipboard-write=(self)', 'display-capture=()', 'geolocation=(self)', 'gyroscope=()', 'hid=()',
   'magnetometer=()', 'microphone=(self)', 'midi=()', 'payment=()', 'publickey-credentials-create=(self)',
   'publickey-credentials-get=(self)', 'serial=()', 'usb=()', 'web-share=(self)', 'xr-spatial-tracking=()',
 ].join(', ');
@@ -109,7 +122,9 @@ export function createApp(redisClient) {
   app.set('views', path.join(root, 'views'));
   app.set('view cache', env.isProduction);
 
+  app.use(clientIp);
   app.use(requestContext);
+  app.use(readableProviderFailures);
   app.use(httpLogging);
   app.use(
     helmet({
@@ -183,6 +198,7 @@ export function createApp(redisClient) {
     }),
   );
   app.use(healthRoutes);
+  app.use(siteLanguageRoutes);
   app.use(canonicalHost());
   app.use(discoveryRoutes);
   // Reject abuse before parsing bodies or loading sessions, actors and page data.
@@ -295,6 +311,16 @@ export function createApp(redisClient) {
   app.use(accountRoutes);
   app.use(dashboardRoutes);
   app.use(rewardsRoutes);
+  app.use(buyAgainRoutes);
+  app.use(webPushRoutes);
+  app.use(deliveryLiveRoutes);
+  app.use(groupBuyRoutes);
+  app.use(payInPartsRoutes);
+  app.use(giftRoutes);
+  app.use(chatTranslationRoutes);
+  app.use(whatsappRoutes);
+  app.use(smsShopRoutes);
+  app.use(pickupAgentRoutes);
   app.use(aiRoutes);
   app.use(stage11Routes);
   app.use(mediaRoutes);

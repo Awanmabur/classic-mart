@@ -32,6 +32,7 @@ import { businessAccess, businessSame, fenceBusinessAccess, fenceBusinessRecord 
 import { businessCommercialPolicy, equalBusinessPolicy } from './business-policy.js';
 import { sellerBusinessAccess } from './seller-business-access.js';
 import { assertBusinessVersion } from './business-operations.js';
+import { tellPerson } from './business-notices.js';
 import { writeAudit } from './audit.js';
 import { hasPublicProductApproval } from './storefront.js';
 
@@ -359,7 +360,7 @@ export async function acceptPurchaseOrderIntoCommerce({ request, purchaseOrderPu
         discountMinor: 0,
         currency: po.currency,
         items: settlementItems.map(line => ({ orderLineId: line.linePublicId, productPublicId: line.productPublicId, variantPublicId: line.variantPublicId, title: line.title, variantTitle: line.variantTitle, sku: line.sku, quantity: line.quantity, unitPriceMinor: line.unitPriceMinor, unitCostMinor: line.unitCostMinor, costSnapshotStatus: line.costSnapshotStatus, lineTotalMinor: line.lineTotalMinor, currency: po.currency, grossMinor: line.grossMinor, discountMinor: line.discountMinor, customerPaidMinor: line.customerPaidMinor, platformFeeMinor: line.platformFeeMinor, sellerReceivableMinor: line.sellerReceivableMinor })),
-        timeline: [{ type: 'business.po_accepted', message: 'Business purchase order entered marketplace fulfilment with immutable line settlement snapshots.' }],
+        timeline: [{ type: 'business.po_accepted', message: 'Company order received.' }],
       }], { session });
       order.sellerOrderPublicIds = [sellerOrder.publicId];
       const invoicePublicId = publicId('binv');
@@ -402,6 +403,7 @@ export async function acceptPurchaseOrderIntoCommerce({ request, purchaseOrderPu
       await syncProcurementStatus(po.procurementRequestId, session);
       await addOutboxEvent({ type: 'business.purchase_order.accepted', aggregateType: 'purchase_order', aggregatePublicId: po.publicId, payload: { orderPublicId: order.publicId, invoicePublicId: invoice.publicId, paymentTerms: po.paymentTerms } }, session);
       if (!immediate) await ensureShipmentForOrder(order, request.user._id, session);
+      await tellPerson(session, po.issuedByUserId, po.country, { title: 'The supplier accepted your order', body: immediate ? 'Pay the invoice so the supplier can send your items.' : 'Your items are being prepared.', href: immediate ? '/business/invoices' : '/business/orders' });
       await writeAudit(request, 'seller.business.purchase_order.accepted', { actor: supplier.actor, targetType: 'purchase_order', targetPublicId: po.publicId,
         country: po.country, metadata: { orderPublicId: order.publicId, invoicePublicId: invoice.publicId, paymentTerms: po.paymentTerms }, session });
       result = { po, order, invoice, sellerOrder };

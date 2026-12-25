@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import sharp from 'sharp';
 import ejs from 'ejs';
+import { displayDashboardReference } from '../src/dashboard/display-labels.js';
 import { chromium } from '@playwright/test';
 
 const suffix = crypto.randomBytes(8).toString('hex');
@@ -34,6 +35,7 @@ test('Warehouse receipt controls remain usable in the approved desktop and mobil
       lines: [{ orderLineId: 'oli_long_order_line_reference_1234567890', title: 'Returned item with a long but legitimate product title', quantity: 2, warehouses: [warehouse],
         receipts: [{ publicId: 'evd_private_ready_receipt_1234567890', createdAt: new Date() }] }] }] } };
   const partial = await ejs.renderFile(new URL('../views/partials/warehouse-live.ejs', import.meta.url).pathname, {
+    dashboardDisplay: displayDashboardReference,
     liveWarehouse: { flow }, user: { name: 'Receiving Operator' }, csrfToken: 'standalone-layout-token', formatDate: value => new Date(value).toISOString().slice(0, 10),
   });
   const styleFiles = ['styles.css', 'role-workspaces.css', 'design-system.css', 'warehouse-live.css'];

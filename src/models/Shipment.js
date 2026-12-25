@@ -21,7 +21,16 @@ const shipmentSchema=new Schema({
  cod:{required:{type:Boolean,default:false},amountMinor:{type:Number,min:0,default:0},currency:{type:String,uppercase:true,maxlength:3,default:'UGX'},collectedMinor:{type:Number,min:0,default:0},handoverDeclaredMinor:{type:Number,min:0},handoverAt:Date,handoverByUserId:{type:Schema.Types.ObjectId,ref:'User'},handoverEvidenceDocumentId:{type:Schema.Types.ObjectId,ref:'EvidenceDocument'},mismatchExceptionPublicId:{type:String,maxlength:120,default:''},reconciledAt:Date},
  timeline:{type:[new Schema({type:{type:String,required:true,maxlength:80},message:{type:String,required:true,maxlength:240},actorUserId:{type:Schema.Types.ObjectId,ref:'User'},at:{type:Date,default:Date.now}},{_id:false})],default:[]},
 },{timestamps:true,optimisticConcurrency:true});
+// Try at the door: what the buyer gave back to the rider, recorded before the
+// delivery code is checked. The warehouse confirms the goods came back, and
+// only then can cash be reconciled or the refund be made.
+const doorLineSchema=new Schema({linePublicId:{type:String,required:true,maxlength:100},storePublicId:{type:String,required:true,maxlength:100},productPublicId:{type:String,required:true,maxlength:100},title:{type:String,required:true,maxlength:220},quantity:{type:Number,required:true,min:1,max:9999},grossMinor:{type:Number,required:true,min:1}},{_id:false});
+shipmentSchema.add({doorReturn:{type:new Schema({lines:{type:[doorLineSchema],default:[]},amountMinor:{type:Number,min:0,default:0},currency:{type:String,uppercase:true,maxlength:3,default:'UGX'},recordedAt:Date,recordedByUserId:{type:Schema.Types.ObjectId,ref:'User'},receivedAt:Date,receivedByUserId:{type:Schema.Types.ObjectId,ref:'User'},receiveNote:{type:String,maxlength:500,default:''}},{_id:false}),default:null}});
 shipmentSchema.add({'cod.reviewedAt':Date,'cod.reviewedByUserId':{type:Schema.Types.ObjectId,ref:'User'},'cod.reviewNote':{type:String,maxlength:500,default:''}});
+// Shared delivery with neighbours: the day of the shared trip and the area,
+// copied from the order so the warehouse can load one trip per area and day.
+shipmentSchema.add({sharedRun:{type:new Schema({date:{type:String,match:/^\d{4}-\d{2}-\d{2}$/,required:true},zonePublicId:{type:String,maxlength:100,default:''}},{_id:false}),default:undefined}});
+shipmentSchema.index({country:1,'sharedRun.date':1},{partialFilterExpression:{'sharedRun.date':{$exists:true}}});
 shipmentSchema.index({country:1,status:1,createdAt:-1});
 shipmentSchema.index({country:1,status:1,slaDueAt:1});
 shipmentSchema.index({deliveryUserId:1,status:1,createdAt:-1});

@@ -1,3 +1,4 @@
+import { env } from '../config/env.js';
 import { AppError } from '../core/errors.js';
 import { countryAdminAccess, fenceCountryAdminAccess, countryAdminPublicContext } from './country-admin-workspace-access.js';
 import { hasCurrentStrongSessionMfa } from './mfa-assurance.js';
@@ -41,6 +42,7 @@ export async function assertSuperAdminReadAccess(request, original) {
 export const superAdminPublicContext = countryAdminPublicContext;
 
 export async function requireSuperAdminStepUp(request) {
+  if(env.security.mfaPaused)return;
   const verifiedAt=Number(request.session?.mfaVerifiedAt||0),age=Date.now()-verifiedAt;
   if(!await hasCurrentStrongSessionMfa(request)||!Number.isFinite(verifiedAt)||verifiedAt<=0||age<0||age>15*60_000)throw new AppError('Confirm your password and passkey or authenticator in Password & Security before changing platform controls.',403,'MFA_STEP_UP_REQUIRED');
 }

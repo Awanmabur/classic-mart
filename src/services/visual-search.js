@@ -9,36 +9,52 @@ import { env } from '../config/env.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const signatureCache = new Map();
-const SIGNATURE_SIDE = 14;
 const MAX_CANDIDATES = 120;
 const SIGNATURE_CONCURRENCY = 8;
 
+// A photo is described by its shape (a small greyscale layout of the item with
+// plain borders trimmed away, so framing and padding matter less) and by its
+// colours (a coarse colour histogram, so lighting and small turns matter less).
+const LAYOUT_SIDE = 12;
 async function signature(input) {
-  let result;
+  let prepared;
   try {
-    result = await sharp(input, { failOn: 'warning', limitInputPixels: 25_000_000 })
+    prepared = await sharp(input, { failOn: 'warning', limitInputPixels: 25_000_000 })
       .rotate()
-      .resize(SIGNATURE_SIDE, SIGNATURE_SIDE, { fit: 'cover', position: 'attention' })
-      .removeAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
+      .flatten({ background: '#ffffff' })
+      .resize(256, 256, { fit: 'inside' })
+      .png()
+      .toBuffer();
   } catch {
     throw new AppError('The selected file is not a valid product image.', 422, 'VISUAL_SEARCH_IMAGE_INVALID');
   }
-  const values = [...result.data];
-  const mean = values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
-  const centered = values.map((value) => (value - mean) / 255);
-  return { values: centered, width: result.info.width, height: result.info.height };
+  try {
+    const trimmed = await sharp(prepared).trim({ threshold: 30 }).png().toBuffer({ resolveWithObject: true });
+    if (trimmed.info.width >= 24 && trimmed.info.height >= 24) prepared = trimmed.data;
+  } catch {
+    // A photo with no plain border to trim is used as it is.
+  }
+  const layout = [...await sharp(prepared).resize(LAYOUT_SIDE, LAYOUT_SIDE, { fit: 'fill' }).greyscale().raw().toBuffer()];
+  const mean = layout.reduce((sum, value) => sum + value, 0) / layout.length;
+  const spread = Math.sqrt(layout.reduce((sum, value) => sum + (value - mean) ** 2, 0) / layout.length) || 1;
+  const colour = await sharp(prepared).resize(48, 48, { fit: 'inside' }).removeAlpha().raw().toBuffer();
+  const histogram = new Array(64).fill(0);
+  let pixels = 0;
+  for (let index = 0; index + 2 < colour.length; index += 3) {
+    histogram[(colour[index] >> 6) * 16 + (colour[index + 1] >> 6) * 4 + (colour[index + 2] >> 6)] += 1;
+    pixels += 1;
+  }
+  return { layout: layout.map((value) => (value - mean) / spread), histogram: histogram.map((value) => value / Math.max(1, pixels)) };
 }
 
 function distance(left, right) {
-  if (!left?.values?.length || left.values.length !== right?.values?.length) return Number.POSITIVE_INFINITY;
-  let total = 0;
-  for (let index = 0; index < left.values.length; index += 1) {
-    const delta = left.values[index] - right.values[index];
-    total += delta * delta;
-  }
-  return Math.sqrt(total / left.values.length);
+  if (!left?.layout?.length || left.layout.length !== right?.layout?.length || left.histogram?.length !== right?.histogram?.length) return Number.POSITIVE_INFINITY;
+  let shape = 0;
+  for (let index = 0; index < left.layout.length; index += 1) shape += (left.layout[index] - right.layout[index]) ** 2;
+  let shared = 0;
+  for (let index = 0; index < left.histogram.length; index += 1) shared += Math.min(left.histogram[index], right.histogram[index]);
+  // Both halves run from 0 (same) to about 1 (unlike).
+  return 0.5 * (Math.sqrt(shape / left.layout.length) / 2) + 0.5 * (1 - shared);
 }
 
 async function mediaInput(media) {

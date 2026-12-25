@@ -187,7 +187,9 @@ test('Country Admin Support uses genuine country grants, browser sessions and sa
           String(buyer.user._id), String(admin.user._id), String(order._id), foreign.publicId]) {
           assert.ok(!serialized.includes(forbidden), forbidden);
         }
-        for (const entry of [superAdmin, supportOperator, buyer]) {
+        // The platform owner can open every workspace; other roles stay out.
+        await superAdmin.agent.get('/admin/support').set('accept', 'application/json').expect(200);
+        for (const entry of [supportOperator, buyer]) {
           await entry.agent.get('/admin/support').set('accept', 'application/json').expect(403);
           await assert.rejects(support.loadCountryAdminSupportPage(await core(entry)), error => error.status === 403);
         }

@@ -99,12 +99,12 @@ async function referrals(request, context) {
   }
   flow.metrics = [{ label: 'Referred signups', value: total, detail: 'Accepted signup referrals in your market' },
     { label: 'Pending qualification', value: counts.pending || 0, detail: 'Awaiting a first qualifying paid purchase' },
-    { label: 'Qualified referrals', value: qualified, detail: 'Recorded qualification and reward history' },
-    { label: 'Referral points', value: Number(rewards[0]?.points || 0), detail: 'Loyalty points recorded in your ledger' }];
+    { label: 'Qualified referrals', value: qualified, detail: 'Friends who bought something' },
+    { label: 'Referral points', value: Number(rewards[0]?.points || 0), detail: 'Points you have earned' }];
   flow.columns = ['Referral', 'Joined', 'Qualified', 'Points', 'Status'];
   flow.rows = flow.records.map(row => ({ id: row.publicId, cells: [row.publicId, date(row.acceptedAt, context.market.timeZone),
     date(row.qualifiedAt, context.market.timeZone), String(row.referrerRewardPoints), human(row.status)], href: path('/promoter/referrals', { referral: row.publicId }) }));
-  flow.tableTitle = 'Referral history'; flow.tableDescription = 'Each signup qualifies independently through its first paid purchase.';
+  flow.tableTitle = 'Referral history'; flow.tableDescription = 'You earn when a friend makes their first paid order.';
   flow.create = { label: invite ? 'Share Referral' : 'Generate Referral Code', href: '#referral-invite' };
   flow.insights = [`${counts.pending || 0} referrals are awaiting purchase qualification.`, 'Referral rewards are loyalty points. Signup alone does not earn a reward.',
     invite ? 'Your invitation can be used by multiple people in the same market.' : 'Generate your reusable invitation before sharing it.'];
@@ -112,7 +112,7 @@ async function referrals(request, context) {
     rows: [{ label: 'Qualified', value: qualified }, { label: 'Pending', value: counts.pending || 0 }, { label: 'Rewarded', value: counts.rewarded || 0 }] };
   flow.workflow = [{ title: 'Share your invitation', text: 'Use the signup link with your reusable referral code.', href: '#referral-invite' },
     { title: 'First paid purchase', text: 'The marketplace validates a first qualifying purchase under its referral policy.' },
-    { title: 'Recorded loyalty reward', text: 'Qualified rewards appear in your referral history and loyalty ledger.' }];
+    { title: 'Points earned', text: 'Your rewards show in your referral history.' }];
   return flow;
 }
 export async function generatePromoterReferral(request) {
@@ -173,7 +173,7 @@ async function brands(request, context) {
       { $sort: { createdAt: -1, _id: -1 } }, { $limit: 50 }])).map(row => ({ publicId: row.publicId, name: row.name,
       applicationStatus: row.application[0]?.status || 'not_applied', href: path('/promoter/marketplace', { campaign: row.publicId, brand: selected.publicId }) }));
   }
-  flow.metrics = [{ label: 'Available brands', value: totals.brands, detail: 'Verified sellers with accessible active campaigns' },
+  flow.metrics = [{ label: 'Available brands', value: totals.brands, detail: 'Sellers with campaigns you can join' },
     { label: 'Followed brands', value: totals.followed, detail: 'Your saved seller follows in this market' },
     { label: 'Active campaigns', value: totals.campaigns, detail: 'Current campaigns across these sellers' },
     { label: 'Approved partnerships', value: totals.partnerships, detail: 'Sellers with an approved campaign membership' }];
@@ -271,9 +271,9 @@ async function messages(request, context) {
   }
   const open = campaignTab ? counts.open || 0 : (counts.new || 0) + (counts.read || 0);
   flow.metrics = [{ label: 'Conversations', value: total, detail: campaignTab ? 'Authorized campaign partnerships' : 'Customer requests to your profile' },
-    { label: 'Open conversations', value: open, detail: 'Current threads available for follow-up' },
+    { label: 'Open conversations', value: open, detail: 'Conversations still going' },
     { label: campaignTab ? 'Closed conversations' : 'New requests', value: campaignTab ? counts.closed || 0 : counts.new || 0, detail: campaignTab ? 'Resolved collaboration history' : 'Requests awaiting your attention' },
-    { label: 'Recorded replies', value: summary.reduce((sum, row) => sum + row.replies, 0), detail: 'Saved messages across this entire view' }];
+    { label: 'Replies', value: summary.reduce((sum, row) => sum + row.replies, 0), detail: 'Messages in this list' }];
   flow.columns = ['Conversation', 'Contact', 'Last message', 'Status'];
   flow.rows = flow.records.map(row => ({ id: row.publicId, cells: [row.subject, row.counterpart, date(row.lastMessageAt, context.market.timeZone), human(row.status)],
     href: path('/promoter/messages', { tab, thread: row.publicId }) }));
@@ -283,7 +283,7 @@ async function messages(request, context) {
     'Campaign messaging requires a verified seller and an approved campaign membership.'];
   flow.health = { label: 'Conversation completion', value: total ? ((campaignTab ? counts.closed || 0 : counts.resolved || 0) / total * 100) : null,
     rows: [{ label: 'Open', value: open }, { label: 'Total', value: total }, { label: 'Closed', value: campaignTab ? counts.closed || 0 : counts.resolved || 0 }] };
-  flow.workflow = [{ title: 'Review a request', text: 'Open a scoped conversation and record when you have read it.' },
+  flow.workflow = [{ title: 'Review a request', text: 'Open a conversation to read and reply.' },
     { title: 'Reply in the workspace', text: 'Replies are stored and the authorized recipient receives an account notification.' },
     { title: 'Resolve the conversation', text: 'Close the thread after the request has been handled.' }];
   return flow;

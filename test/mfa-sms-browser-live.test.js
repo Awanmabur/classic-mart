@@ -133,7 +133,7 @@ test('SMS MFA completes seller enrollment and login with one-time phone-bound co
     await fixture.signIn(rejected);
     fixture.provider.rejectNext = true;
     const result = await fixture.postJson(rejected, '/account/mfa/sms/begin', { currentPassword: fixture.password });
-    assert.equal(result.status, 502);
+    assert.equal(result.status, 503);
     assert.equal(result.body.error.code, 'SMS_CREDIT_REQUIRED');
     const challenge = await fixture.models.MfaChallenge.findOne({ userId: rejected.user._id, purpose: 'sms_enroll' });
     assert.ok(challenge.consumedAt);

@@ -15,6 +15,7 @@
 <body class="storefront-page checkout-page" data-checkout-entry="<%= typeof checkoutEntry !== 'undefined' && checkoutEntry ? 'true' : 'false' %>" data-signed-in="<%= user ? 'true' : 'false' %>" data-market-currency="<%= country?.currency || 'UGX' %>" data-market-locale="<%= country?.locale || 'en-UG' %>">
 <a class="skip-link" href="#cartContent">Skip to checkout</a><%- include("partials/storefront-header") %>
 <main class="checkout-main page-shell" id="cartContent">
+<% if (typeof flash !== 'undefined' && flash?.message) { %><p class="platform-flash cart-server-flash<%= flash.type === 'error' ? ' error' : '' %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %><% if (flash.details) { %> <small><%= flash.details %></small><% } %></p><% } %>
 <header class="checkout-heading">
 <div>
 <span>Secure order flow</span>
@@ -64,6 +65,26 @@
 <p class="cart-coupon-status platform-flash" id="couponStatus" role="status"></p>
 </form>
 <button class="checkout-primary-button" id="goToCheckout" type="button"><span>Continue to Checkout</span><img alt="" src="/assets/icons/chevron-right.svg"/></button>
+<details class="cart-share-panel" id="cartSharePanel">
+<summary><img alt="" src="/assets/icons/whatsapp.svg"/><span><strong>Ask someone to pay</strong><small>Send this cart to a parent, partner or boss on WhatsApp</small></span></summary>
+<form class="cart-share-form" id="cartShareForm" novalidate>
+<label><span>Your name</span><input autocomplete="name" id="cartShareName" maxlength="60" placeholder="So they know who it is from" type="text"/></label>
+<label><span>Message <small>(optional)</small></span><input id="cartShareMessage" maxlength="280" placeholder="e.g. Please help me with school shoes" type="text"/></label>
+<label class="cart-share-check"><input id="cartShareDeliver" type="checkbox"/><span>Deliver to me (adds my phone and address so they don't have to type them)</span></label>
+<div class="cart-share-deliver" id="cartShareDeliverFields" hidden>
+<label><span>Phone</span><input autocomplete="tel" id="cartSharePhone" maxlength="32" type="tel"/></label>
+<label><span>City / town</span><input autocomplete="address-level2" id="cartShareCity" maxlength="120" type="text"/></label>
+<label class="wide"><span>Address or nearest landmark</span><input autocomplete="street-address" id="cartShareAddress" maxlength="240" type="text"/></label>
+</div>
+<button id="cartShareButton" type="submit">Create payment link</button>
+<p class="cart-share-status platform-flash" id="cartShareStatus" role="status"></p>
+<div class="cart-share-result" id="cartShareResult" hidden>
+<input aria-label="Payment link" id="cartShareLink" readonly type="url"/>
+<div><a class="cart-share-whatsapp" id="cartShareWhatsapp" href="https://wa.me/" rel="noopener noreferrer" target="_blank"><img alt="" src="/assets/icons/whatsapp.svg"/>Send on WhatsApp</a><button id="cartShareCopy" type="button">Copy link</button><button id="cartShareNative" hidden type="button">Share…</button></div>
+<small>Anyone with this link can see the items and pay. It expires in 7 days.</small>
+</div>
+</form>
+</details>
 <a class="checkout-secondary-link" href="/#trending"><img alt="" src="/assets/icons/chevron-left.svg"/>Continue shopping</a>
 <div class="cart-security">
 <div><span><img alt="" src="/assets/icons/lock.svg"/></span><div><strong>Secure checkout</strong><small>Protected payment and buyer support.</small></div></div>
@@ -85,14 +106,21 @@
 <section class="checkout-panel-card">
 <div class="checkout-panel-head"><span>Step 2 of 3</span><div><h2 id="checkoutStepTitle">Contact &amp; delivery</h2><p>Tell us where the order should go and how to contact you.</p></div></div>
 <div class="checkout-fields-grid">
+<p class="checkout-guest-note full" id="checkoutGuestNote" hidden><strong>No account needed.</strong> Buy as a guest. We send your receipt and tracking code to your email. <a href="/login?next=%2Fcheckout">Sign in</a> if you already have an account.</p>
+<p class="checkout-guest-note checkout-shared-note full" id="checkoutSharedNote" hidden></p>
+<label class="checkout-remember checkout-gift-toggle full" id="checkoutGiftField"><input id="checkoutGift" type="checkbox"/><span><strong>Send this as a gift.</strong> They choose where and when to receive it, and never see the price.</span></label>
+<div class="checkout-fields-grid checkout-gift-fields full" id="checkoutGiftFields" hidden><label class="checkout-field"><span>From</span><input autocomplete="given-name" id="checkoutGiftFrom" maxlength="60" placeholder="Your name, as they know you" type="text"/></label><label class="checkout-field"><span>Message <small>(optional)</small></span><input id="checkoutGiftMessage" maxlength="200" placeholder="e.g. Happy birthday, Mama!" type="text"/></label></div>
 <label class="checkout-field full" id="savedAddressField" hidden><span>Saved delivery address</span><select id="checkoutSavedAddress"><option value="">Enter a new address</option></select></label>
 <label class="checkout-field full"><span>Full name</span><input autocomplete="name" id="checkoutName" name="name" placeholder="Your full name" required="" type="text"/></label>
 <label class="checkout-field"><span>Email address</span><input autocomplete="email" id="checkoutEmail" name="email" placeholder="you@example.com" required="" type="email"/></label>
 <label class="checkout-field"><span>Phone number</span><input autocomplete="tel" id="checkoutPhone" name="phone" placeholder="e.g. +256 700 000 000" required="" type="tel"/></label>
-<label class="checkout-field full"><span>Street address</span><input autocomplete="street-address" id="checkoutAddress" name="address" placeholder="Building, street and area" required="" type="text"/></label>
+<label class="checkout-field full"><span>Street address</span><input autocomplete="street-address" id="checkoutAddress" name="address" placeholder="Building, street or area. No street name? Use the landmark box" required="" type="text"/></label>
+<div class="checkout-field full checkout-landmark-row"><label><span>Nearest landmark <small>(helps the rider find you)</small></span><input id="checkoutLandmark" maxlength="120" name="landmark" placeholder="e.g. opposite Shell petrol station, blue gate" type="text"/></label><button class="checkout-locate-button" id="checkoutLocate" type="button"><img alt="" src="/assets/icons/location-dot.svg"/><span>Share my location</span></button><small class="checkout-locate-status" id="checkoutLocationStatus" role="status"></small></div>
 <label class="checkout-field"><span>City / town</span><input autocomplete="address-level2" id="checkoutCity" name="city" placeholder="Kampala" required="" type="text"/></label>
 <label class="checkout-field"><span>Country</span><select id="checkoutCountry" name="country" required><option value="<%=country?.name||'Uganda'%>"><%=country?.name||'Uganda'%></option></select></label>
 <label class="checkout-field full"><span>Delivery note <small>(optional)</small></span><textarea id="checkoutNote" name="note" placeholder="Landmark, preferred delivery time or special instructions" rows="3"></textarea></label>
+<label class="checkout-remember full" id="checkoutRememberField" hidden><input id="checkoutRemember" type="checkbox"/><span>Remember my details on this device for faster checkout next time</span></label>
+<% if (typeof whatsappShop !== 'undefined' && whatsappShop) { %><label class="checkout-remember full" id="checkoutWhatsappField"><input id="checkoutWhatsapp" type="checkbox"/><span>Send my order updates on WhatsApp to this phone number</span></label><% } %>
 <label class="checkout-field full" id="checkoutRewardField" hidden><span>Available reward</span><select id="checkoutReward"><option value="">Save rewards for later</option></select></label>
 </div>
 </section>
@@ -103,21 +131,22 @@
 <label class="checkout-choice"><input name="delivery" type="radio" value="express"/><span class="choice-icon"><img alt="" src="/assets/icons/bolt.svg"/></span><span><strong>Express delivery</strong><small>Only shown as available when configured for your city</small></span><b>Server quote</b></label>
 <label class="checkout-choice"><input name="delivery" type="radio" value="pickup"/><span class="choice-icon"><img alt="" src="/assets/icons/store.svg"/></span><span><strong>Store pickup</strong><small>Collect from a selected Classic Mart point</small></span><b>Free</b></label>
 </div>
+<label class="checkout-remember checkout-shared" id="checkoutSharedField" hidden><input id="checkoutShared" type="checkbox"/><span><strong>Share the ride with neighbours</strong> <span id="checkoutSharedText"></span> <span id="checkoutSharedNeighbours"></span></span></label>
 <div class="checkout-fields-grid" id="pickupPointFields" hidden=""><label class="checkout-field full"><span>Pickup point</span><select id="checkoutPickupPoint" name="pickupPoint"><option value="">Choose a pickup point</option></select><small id="pickupPointHelp">Pickup points are loaded from Classic Mart operations.</small></label></div>
 </section>
 <section class="checkout-panel-card">
 <div class="checkout-panel-head compact"><span>Payment</span><div><h2>Select a payment method</h2><p>Choose how you want to pay. Online payment is completed through the configured hosted provider and verified by Classic Mart before the order is marked paid.</p></div></div>
 <div aria-label="Payment method" class="payment-tabs" role="radiogroup">
-<label class="payment-tab active"><input checked="" name="payment" type="radio" value="card"/><img alt="" src="/assets/icons/credit-card.svg"/><span>Card</span></label>
-<label class="payment-tab"><input name="payment" type="radio" value="mobile"/><img alt="" src="/assets/icons/mobile-screen-button.svg"/><span>Mobile money</span></label>
+<label class="payment-tab active"><input checked="" name="payment" type="radio" value="mobile"/><img alt="" src="/assets/icons/mobile-screen-button.svg"/><span>Mobile money</span></label>
+<label class="payment-tab"><input name="payment" type="radio" value="card"/><img alt="" src="/assets/icons/credit-card.svg"/><span>Card</span></label>
 <label class="payment-tab"><input name="payment" type="radio" value="cod"/><img alt="" src="/assets/icons/basket-shopping.svg"/><span>Cash on delivery</span></label>
 <% if (user?.role === 'customer') { %><label class="payment-tab"><input name="payment" type="radio" value="wallet"/><img alt="" src="/assets/icons/credit-card.svg"/><span>Classic Wallet</span></label><% } %>
 </div>
-<div class="payment-details" data-payment-panel="card">
-<div class="cash-notice"><img alt="" src="/assets/icons/lock.svg"/><div><strong>Card details are not collected here</strong><small>Card details are entered only on the hosted payment-provider page. Classic Mart verifies the provider transaction before marking the order paid.</small></div></div>
-</div>
-<div class="payment-details" data-payment-panel="mobile" hidden="">
+<div class="payment-details" data-payment-panel="mobile">
 <div class="cash-notice"><img alt="" src="/assets/icons/mobile-screen-button.svg"/><div><strong>Mobile Money payment follows order creation</strong><small>No wallet PIN or payment credential is stored by Classic Mart in this checkout.</small></div></div>
+</div>
+<div class="payment-details" data-payment-panel="card" hidden="">
+<div class="cash-notice"><img alt="" src="/assets/icons/lock.svg"/><div><strong>Card details are not collected here</strong><small>Card details are entered only on the hosted payment-provider page. Classic Mart verifies the provider transaction before marking the order paid.</small></div></div>
 </div>
 <div class="payment-details" data-payment-panel="cod" hidden="">
 <div class="cash-notice"><img alt="" src="/assets/icons/circle-check.svg"/><div><strong>Pay when your order arrives</strong><small>COD remains subject to country, delivery-area and order eligibility checks.</small></div></div>
@@ -179,7 +208,7 @@
 <p class="confirm-error" id="confirmError" role="alert"></p>
 <button class="checkout-primary-button place-order-button" id="placeOrderButton" type="button"><img alt="" src="/assets/icons/lock.svg"/><span>Place Order</span></button>
 <button class="checkout-back-button" data-checkout-prev="2" type="button"><img alt="" src="/assets/icons/chevron-left.svg"/>Back to Checkout</button>
-<div class="confirm-security-note"><img alt="" src="/assets/icons/circle-check.svg"/><span><strong>Protected checkout</strong><small>Order creation is server-authoritative. Card or Mobile Money is never marked paid without provider verification.</small></span></div>
+<div class="confirm-security-note"><img alt="" src="/assets/icons/circle-check.svg"/><span><strong>Protected checkout</strong><small>Card and Mobile Money orders are marked paid only after the payment is confirmed.</small></span></div>
 </aside>
 </div>
 </section>

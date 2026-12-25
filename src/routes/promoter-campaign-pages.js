@@ -31,7 +31,7 @@ function action(mode, work, message, destination) {
     try {
       verifyDeferredCsrf(request);
       const result = await work(request);
-      setFlash(request, 'success', message);
+      setFlash(request, 'success', typeof message === 'function' ? message(result) : message);
       return response.redirect(typeof destination === 'function' ? destination(result) : destination || '/promoter/' + mode);
     } catch (error) {
       const status = error.name === 'ZodError' ? 422 : error.status;
@@ -71,6 +71,6 @@ router.post('/promoter/links/:id/update', ...gates, mutationLimit, action('links
 router.post('/promoter/links/:id/deactivate', ...gates, mutationLimit, action('links', request => updatePromoterLink(request, { deactivate: true }), 'Tracking link deactivated.'));
 router.post('/promoter/content', ...gates, mutationLimit, action('content', request => secureBuildCampaignContentKit(request, request.body), 'Content kit saved using the approved campaign facts.', result => '/promoter/content?kit=' + encodeURIComponent(result.publicId)));
 for (const section of ['identity', 'channels', 'preferences']) router.post('/promoter/profile/' + section, ...gates, mutationLimit, action('profile', request => savePromoterProfile(request, section), 'Profile settings saved.', '/promoter/profile?section=' + ({ identity: 'profile', channels: 'business', preferences: 'notifications' })[section]));
-router.post('/promoter/profile/verification', ...gates, mutationLimit, action('profile', request => secureSubmitPromoterVerification(request, request.body), 'Promoter verification submitted for review.', '/promoter/profile?section=business'));
+router.post('/promoter/profile/verification', ...gates, mutationLimit, action('profile', request => secureSubmitPromoterVerification(request, request.body), result => result?.status === 'verified' ? 'You are a promoter now. Choose a campaign and share your links.' : 'Your promoter details were sent for a check.', '/promoter/profile?section=business'));
 router.post('/promoter/verification/appeal', ...gates, mutationLimit, action('profile', appealCountryAdminPromoterVerification, 'Promoter verification appeal submitted.', '/promoter/profile?section=business'));
 export default router;

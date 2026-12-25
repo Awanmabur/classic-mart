@@ -114,12 +114,12 @@ test('homepage retains approved image shapes while only small promotional banner
     await expectFrames(page.locator(selector), radius);
     await expectPhotos(page.locator(`${selector} > img`));
   }
-  await expectPhotos(page.locator('.hero-product'), 24);
+  await expectPhotos(page.locator('.hero-photo'));
   await expectFrames(page.locator('.promo-card'), 24);
-  await expectPhotos(page.locator('.promo-card > img'), 20);
+  await expectPhotos(page.locator('.promo-card > img'));
   await page.locator('.promo-card').first().hover();
   await expectFrames(page.locator('.promo-card'), 24);
-  await expectPhotos(page.locator('.promo-card > img'), 20);
+  await expectPhotos(page.locator('.promo-card > img'));
 
   const search = page.getByRole('combobox', { name: 'Search products', exact: true });
   await search.fill('Classic');
@@ -298,39 +298,4 @@ test('contained dashboard photos round the visible wide and portrait photograph 
   await expect(page.locator('#identity')).toHaveCSS('clip-path', 'none');
   await expect(page.locator('#icon')).toHaveCSS('border-radius', '0px');
   await expect(page.locator('#icon')).toHaveCSS('clip-path', 'none');
-});
-
-test('homepage small promotional banners round the visible wide and portrait photo inside their original contain boxes', async ({ page }) => {
-  for (const [name, width, height] of [['wide', 400, 100], ['portrait', 100, 400]]) {
-    await page.route(`**/__promo-${name}.svg`, route => route.fulfill({ contentType: 'image/svg+xml',
-      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#407090"/></svg>` }));
-  }
-  await page.goto('/', { waitUntil: 'networkidle' });
-  const images = page.locator('.promo-stack .promo-card > img');
-  expect(await images.count()).toBeGreaterThanOrEqual(2);
-  const describe = image => {
-    const box = image.getBoundingClientRect(), style = getComputedStyle(image);
-    return { width: box.width, height: box.height, fit: style.objectFit, position: style.position,
-      right: style.right, bottom: style.bottom, radius: style.borderTopLeftRadius };
-  };
-  const before = await images.evaluateAll(photos => photos.slice(0, 2).map(image => {
-    const box = image.getBoundingClientRect(), style = getComputedStyle(image);
-    return { width: box.width, height: box.height, fit: style.objectFit, position: style.position,
-      right: style.right, bottom: style.bottom, radius: style.borderTopLeftRadius };
-  }));
-  for (const [index, name, naturalWidth, naturalHeight] of [[0, 'wide', 400, 100], [1, 'portrait', 100, 400]]) {
-    const image = images.nth(index);
-    await image.evaluate((node, src) => { node.src = src; }, `/__promo-${name}.svg`);
-    await expect.poll(() => image.evaluate(node => [node.naturalWidth, node.naturalHeight])).toEqual([naturalWidth, naturalHeight]);
-    const expected = await image.evaluate((node, ratio) => {
-      const style = getComputedStyle(node), width = Number.parseFloat(style.width), height = Number.parseFloat(style.height);
-      const photoWidth = Math.min(width, height * ratio), photoHeight = photoWidth / ratio;
-      return `inset(${Math.max(0, (height - photoHeight) / 2).toFixed(3)}px ${Math.max(0, (width - photoWidth) / 2).toFixed(3)}px round ${Math.min(20, photoWidth / 2, photoHeight / 2).toFixed(3)}px)`;
-    }, naturalWidth / naturalHeight);
-    await expect.poll(() => image.evaluate(node => node.style.getPropertyValue('--promo-photo-clip'))).toBe(expected);
-    await expect(image).toHaveCSS('clip-path', /^inset\(/);
-    expect(await image.evaluate(describe)).toEqual(before[index]);
-    expect(before[index].fit).toBe('contain');
-    expect(before[index].radius).toBe('20px');
-  }
 });

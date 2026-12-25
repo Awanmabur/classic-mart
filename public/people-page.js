@@ -32,12 +32,17 @@
     }
   }
 
+  function coverPhoto(person) {
+    const photo = person.productImages?.[1] || person.productImages?.[0];
+    return photo ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async" data-fallback-src="/assets/product-placeholder.svg">` : '';
+  }
+
   function promoterCard(person) {
-    return `<article class="person-card"><div class="person-cover"></div><div class="person-content">
+    return `<article class="person-card"><div class="person-cover">${coverPhoto(person)}</div><div class="person-content">
       <img class="person-avatar" src="${escapeHtml(person.image)}" alt="${escapeHtml(person.name)}" loading="lazy" decoding="async" data-fallback-src="/assets/image-placeholder.svg">
-      <span class="person-verified"><img src="/assets/icons/circle-check.svg" alt="">Verified</span>
+      ${person.documentsChecked ? '<span class="person-verified"><img src="/assets/icons/circle-check.svg" alt="">Verified</span>' : ''}
       <h2>${escapeHtml(person.name)}</h2><p class="person-role">${escapeHtml(person.country)} marketplace promoter</p>
-      <p class="person-bio">${escapeHtml(person.description || 'Verified Classic Mart marketplace promoter.')}</p>
+      <p class="person-bio">${escapeHtml(person.description || 'Classic Mart marketplace promoter.')}</p>
       <div class="person-metrics"><span><strong>${person.campaignCount || 0}</strong><small>Campaigns</small></span><span><strong>${person.clicks || 0}</strong><small>Clicks</small></span><span><strong>${person.conversions || 0}</strong><small>Conversions</small></span></div>
       <div class="person-tags">${[...(person.niches || []), ...(person.channels || [])].slice(0, 4).map((tag) => `<span>${escapeHtml(tag)}</span>`).join('')}</div>
       <div class="person-actions"><a href="/promoters/${encodeURIComponent(person.id)}">View profile</a><a class="person-products-link" href="/promoters/${encodeURIComponent(person.id)}#profileProducts">Campaign picks</a><button class="${person.followed ? 'active' : ''}" type="button" data-follow="${escapeHtml(person.id)}" aria-label="${person.followed ? 'Unfollow' : 'Follow'} ${escapeHtml(person.name)}"><img src="/assets/icons/${person.followed ? 'heart.svg' : 'heart-regular.svg'}" alt=""></button></div>
@@ -45,11 +50,11 @@
   }
 
   function sellerCard(person) {
-    return `<article class="person-card"><div class="person-cover"></div><div class="person-content">
+    return `<article class="person-card"><div class="person-cover">${coverPhoto(person)}</div><div class="person-content">
       <img class="person-avatar" src="${escapeHtml(person.image)}" alt="${escapeHtml(person.name)}" loading="lazy" decoding="async" data-fallback-src="/assets/product-placeholder.svg">
-      <span class="person-verified"><img src="/assets/icons/circle-check.svg" alt="">Verified</span>
+      ${person.documentsChecked ? '<span class="person-verified"><img src="/assets/icons/circle-check.svg" alt="">Verified</span>' : ''}
       <h2>${escapeHtml(person.name)}</h2><p class="person-role">${escapeHtml(person.country)} marketplace seller</p>
-      <p class="person-bio">${escapeHtml(person.description || 'Verified Classic Mart marketplace store.')}</p>
+      <p class="person-bio">${escapeHtml(person.description || 'Classic Mart marketplace store.')}</p>
       <div class="person-metrics"><span><strong>${person.rating ? Number(person.rating).toFixed(1) : 'New'}</strong><small>Rating</small></span><span><strong>${person.productCount || 0}</strong><small>Products</small></span><span><strong>${person.categories?.length || 0}</strong><small>Categories</small></span></div>
       <div class="person-tags">${(person.categories || []).slice(0, 4).map((tag) => `<span>${escapeHtml(tag)}</span>`).join('')}</div>
       <div class="person-actions"><a href="/sellers/${encodeURIComponent(person.slug)}">View profile</a><a class="person-products-link" href="/products?seller=${encodeURIComponent(person.slug)}">Products</a><button class="${person.followed ? 'active' : ''}" type="button" data-follow="${escapeHtml(person.slug)}" aria-label="${person.followed ? 'Unfollow' : 'Follow'} ${escapeHtml(person.name)}"><img src="/assets/icons/${person.followed ? 'heart.svg' : 'heart-regular.svg'}" alt=""></button></div>
@@ -61,7 +66,7 @@
     let items = people.filter((person) => [person.name, person.description, person.focus, person.country, ...(person.categories || []), ...(person.niches || []), ...(person.channels || [])].join(' ').toLowerCase().includes(term));
     if (sort?.value === 'rating') items.sort((a, b) => directoryType === 'sellers' ? Number(b.rating || 0) - Number(a.rating || 0) : Number(b.conversions || 0) - Number(a.conversions || 0));
     if (sort?.value === 'name') items.sort((a, b) => a.name.localeCompare(b.name));
-    count.textContent = `${items.length} shown · ${directoryTotal || people.length} verified ${singular}${(directoryTotal || people.length) === 1 ? '' : 's'}`;
+    count.textContent = `${items.length} shown · ${directoryTotal || people.length} ${singular}${(directoryTotal || people.length) === 1 ? '' : 's'}`;
     empty.hidden = Boolean(items.length); grid.hidden = !items.length;
     grid.innerHTML = items.map((person) => directoryType === 'sellers' ? sellerCard(person) : promoterCard(person)).join('');
     updateHero();
@@ -118,7 +123,7 @@
     // DOM on first paint unless the visitor supplied a search query.
     if (initialQuery) render();
     else {
-      count.textContent = `${people.length} shown · ${directoryTotal || people.length} verified ${singular}${(directoryTotal || people.length) === 1 ? '' : 's'}`;
+      count.textContent = `${people.length} shown · ${directoryTotal || people.length} ${singular}${(directoryTotal || people.length) === 1 ? '' : 's'}`;
       empty.hidden = Boolean(people.length);
       grid.hidden = !people.length;
       updateHero();

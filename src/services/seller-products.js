@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Product, ProductVariant, ProductMedia, Store, StoreMember, Category, Brand, CountrySetting, Warehouse, StockItem, InventoryLot, InventoryMovement, Notification, User } from '../models/index.js';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId, slugify } from '../core/ids.js';
 import { hasPermission } from '../core/roles.js';
 import { env } from '../config/env.js';
@@ -20,6 +22,9 @@ import { productSchema, variantSchema, mediaMetadataSchema, stockAdjustmentSchem
 import { cursorScope, cursorSort, pageResult } from './pagination.js';
 import { sellerOperationsAccess } from './seller-operations-access.js';
 import { assertSellerCapacity } from './seller-entitlements.js';
+import { shareCardFor, shareCardQr } from './share-cards.js';
+import { recordVariantPrices } from './price-history.js';
+import { requestWith } from '../core/request-view.js';
 
 export const SELLER_PRODUCT_LIMITS = Object.freeze({ variants: 50, media: 10, minimumMedia: 3, quality: 45, warehouses: 200 });
 const revision = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -215,6 +220,18 @@ export async function sellerProductList(request, { after = '', status = '', q = 
   return { ...result, summary: Object.fromEntries(summaryRows.map(row => [row._id, row.count])) };
 }
 
+/** What a draft still needs before it can go on sale, in the order the page shows it. assertSellerProductComplete has the final word. */
+function missingToPublish({ product, store, category, variants, media, hasStock }) {
+  const attributes = product.attributes || new Map();
+  return [
+    ...(category?.attributes || []).filter(field => field.required && !attributes.get(field.key)).map(field => ({ text: `Add ${field.label}`, href: '#product-details' })),
+    ...(variants.some(row => row.active && row.priceMinor > 0) ? [] : [{ text: 'Add an active variant with a price', href: '#product-variants' }]),
+    ...(media.length >= SELLER_PRODUCT_LIMITS.minimumMedia ? [] : [{ text: `Add ${SELLER_PRODUCT_LIMITS.minimumMedia - media.length} more photo${SELLER_PRODUCT_LIMITS.minimumMedia - media.length === 1 ? '' : 's'}`, href: '#product-images' }]),
+    ...(hasStock ? [] : [{ text: 'Add stock', href: '#product-stock' }]),
+    ...(store.status === 'verified' ? [] : [{ text: 'Finish verifying your store', href: '/seller/verification' }]),
+  ];
+}
+
 export async function sellerProductDetail(request, publicProductId = request.params.publicId) {
   const { product, store } = await ownedProduct(request, null, { publicProductId });
   const [variants, media, category, brand, options] = await Promise.all([
@@ -232,28 +249,104 @@ export async function sellerProductDetail(request, publicProductId = request.par
   const warehouses = await Warehouse.find({ storeId: store._id, _id: { $in: stock.map(row => row.warehouseId) } }).select('publicId name country active').limit(SELLER_PRODUCT_LIMITS.warehouses).lean();
   const warehouseById = new Map(warehouses.map(row => [key(row._id), row]));
   const variantById = new Map(variants.map(row => [key(row._id), row]));
-  return { product: product.toObject(), variants, media, category, brand, options, stockPage: stockResult.page,
+  const activeVariants = new Set(variants.filter(row => row.active).map(row => key(row._id)));
+  // A picture to share on WhatsApp Status, TikTok or Facebook, for published products.
+  const shareCard = await shareCardFor(product, store);
+  const missing = editable.has(product.status) ? missingToPublish({ product, store, category, variants, media, hasStock: stockResult.page?.hasMore
+    || stock.some(row => activeVariants.has(key(row.variantId)) && warehouseById.get(key(row.warehouseId))?.active && row.onHand - row.reserved - row.damaged - row.quarantined > 0) }) : [];
+  return { product: product.toObject(), needsReview: needsStaffReview(product, category || {}), variants, media, category, brand, options, stockPage: stockResult.page, shareCard, missing,
     stock: stock.map(row => ({ ...row, variantPublicId: variantById.get(key(row.variantId))?.publicId,
       warehousePublicId: warehouseById.get(key(row.warehouseId))?.publicId, warehouseName: warehouseById.get(key(row.warehouseId))?.name || 'Unavailable warehouse',
       warehouseActive: Boolean(warehouseById.get(key(row.warehouseId))?.active), available: row.onHand - row.reserved - row.damaged - row.quarantined })) };
 }
 
+// The scan code on a share card: the public link of one of the store's own
+// published products.
+export async function sellerShareCardQr(request) {
+  const { product, store } = await ownedProduct(request);
+  return shareCardQr(product, store);
+}
+
+/** A stock code for sellers who do not keep their own: three letters of the name and a random part. */
+export function productSku(name) {
+  const prefix = String(name || '').normalize('NFKD').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+  return `${prefix.length === 3 ? prefix : 'ITM'}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+const openingQuantity = z.preprocess(value => String(value ?? '').trim() || 0, z.coerce.number({ error: 'Enter the stock quantity as a whole number.' })
+  .int('Enter the stock quantity as a whole number.').min(0, 'Stock quantity cannot be negative.').max(1_000_000, 'Stock quantity is too large.'));
+const optionRow = z.object({ value: z.string().trim().min(1, 'Name every size or colour.').max(80, 'Option names can have at most 80 characters.'),
+  price: z.string().trim().max(30).default(''), quantity: openingQuantity });
+
+/** The variants a new product starts with: one, or one for each size or colour, each with its opening stock. */
+function openingVariants(body, store) {
+  const sku = String(body.sku || '').trim() || productSku(body.title);
+  let rows = [];
+  if (body.optionRows) {
+    try { rows = JSON.parse(String(body.optionRows)); } catch { throw new AppError('Check the sizes or colours and try again.', 422, 'VARIANT_OPTION_INVALID'); }
+  }
+  rows = z.array(optionRow).max(SELLER_PRODUCT_LIMITS.variants, `A product can have at most ${SELLER_PRODUCT_LIMITS.variants} variants.`).parse(rows);
+  if (!rows.length) return [{ input: variantInput({ ...body, sku }, store, { first: true }), quantity: openingQuantity.parse(body.quantity) }];
+  const optionName = String(body.optionName || '').trim();
+  if (!optionName) throw new AppError('Say what the choices are, for example Size or Colour.', 422, 'VARIANT_OPTION_INVALID');
+  if (new Set(rows.map(row => row.value.toLowerCase())).size !== rows.length) throw new AppError(`Each ${optionName.toLowerCase()} can be listed once.`, 422, 'VARIANT_OPTION_INVALID');
+  const codes = new Set();
+  return rows.map((row, index) => {
+    const suffix = row.value.normalize('NFKD').toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 12);
+    let code = `${sku.slice(0, 48)}-${suffix || index + 1}`;
+    if (codes.has(code.toUpperCase())) code += `-${index + 1}`;
+    codes.add(code.toUpperCase());
+    const price = row.price || String(body.price ?? '');
+    // The old price is shown only on the choices it is really higher than.
+    const compareAt = Number(body.compareAt) >= Number(price) ? body.compareAt : '';
+    return { quantity: row.quantity, input: variantInput({ ...body, sku: code, barcode: '', variantTitle: row.value, price, compareAt, optionName, optionValue: row.value }, store, { first: true }) };
+  });
+}
+
+/** Where opening stock is kept: one of the store's warehouses, or the first one, created from its city and address. */
+async function openingWarehouse(request, store, capabilities, session) {
+  if (!can(capabilities, 'fulfilment')) throw new AppError('Your store role cannot add stock. Leave the quantity empty and ask a member with fulfilment access.', 403, 'STORE_PERMISSION_DENIED');
+  if (request.body.warehousePublicId) {
+    const warehouse = await Warehouse.findOne({ publicId: String(request.body.warehousePublicId), storeId: store._id, country: store.country, active: true }).session(session);
+    if (!warehouse) throw new AppError('Choose where this stock is kept.', 422, 'WAREHOUSE_NOT_FOUND');
+    warehouse.markModified('active'); warehouse.increment(); await warehouse.save({ session });
+    return warehouse;
+  }
+  if (!String(request.body.city || '').trim() || !String(request.body.address || '').trim()) throw new AppError('Add the city and address where this stock is kept.', 422, 'WAREHOUSE_REQUIRED');
+  return createWarehouse({ ...request.body, name: String(request.body.warehouseName || '').trim() || `${store.name} stock`.slice(0, 120) }, store, session);
+}
+
+async function createWarehouse(body, store, session) {
+  const input = warehouseSchema.parse({ ...body, country: store.country });
+  const count = await Warehouse.countDocuments({ storeId: store._id }).session(session);
+  if (count >= SELLER_PRODUCT_LIMITS.warehouses) throw new AppError('This store has reached the supported warehouse limit.', 422, 'WAREHOUSE_LIMIT');
+  const [warehouse] = await Warehouse.create([{ ...input, publicId: publicId('whs'), storeId: store._id, ownerUserId: store.ownerUserId, active: true }], { session });
+  // The store revision serializes warehouse creation across different products.
+  store.markModified('status'); store.increment(); await store.save({ session });
+  return warehouse;
+}
+
 export async function createSellerProduct(request) {
   return transaction(async session => {
-    const { store } = await sellerAccess(request, session);
+    const { store, capabilities } = await sellerAccess(request, session);
     await assertSellerCapacity(store, 'products', { session });
     const input = productInput(request.body, store);
-    const firstVariant = variantInput(request.body, store, { first: true });
+    const opening = openingVariants(request.body, store);
     const { category, brand } = await references(input, store, session);
-    await assertVariantUnique(firstVariant, store, session);
+    for (const { input: variant } of opening) await assertVariantUnique(variant, store, session);
     const productPublicId = publicId('prd');
     const [product] = await Product.create([{ publicId: productPublicId, storeId: store._id, ownerUserId: store.ownerUserId,
       categoryId: category._id, brandId: brand?._id, title: input.title, slug: `${slugify(input.title).slice(0, 82)}-${productPublicId.slice(-12)}`,
       description: input.description, videoUrl: input.videoUrl, tags: input.tags, countries: [store.country],
-      attributes: attributesFor(category, request.body), status: 'draft',
-      qualityScore: calculateQualityScore({ ...input, hasBrand: Boolean(brand), variantCount: 1, mediaCount: 0 }) }], { session });
-    const [variant] = await ProductVariant.create([{ ...firstVariant, publicId: publicId('var'), storeId: store._id, productId: product._id }], { session });
-    await writeAudit(request, 'catalogue.product_created', { session, targetType: 'product', targetPublicId: product.publicId, country: store.country, metadata: { variantPublicId: variant.publicId } });
+      attributes: attributesFor(category, request.body), status: 'draft', doorTrial: request.body.doorTrial === 'true',
+      qualityScore: calculateQualityScore({ ...input, hasBrand: Boolean(brand), variantCount: opening.length, mediaCount: 0 }) }], { session });
+    const variants = await ProductVariant.create(opening.map(row => ({ ...row.input, publicId: publicId('var'), storeId: store._id, productId: product._id })), { session, ordered: true });
+    if (opening.some(row => row.quantity > 0)) {
+      const warehouse = await openingWarehouse(request, store, capabilities, session);
+      for (const [index, { quantity }] of opening.entries()) if (quantity > 0) await moveStock(request, { store, variant: variants[index], warehouse, quantity, reason: 'Opening stock for a new product' }, session);
+    }
+    await writeAudit(request, 'catalogue.product_created', { session, targetType: 'product', targetPublicId: product.publicId, country: store.country,
+      metadata: { variantPublicId: variants[0].publicId, variants: variants.length, openingStock: opening.reduce((sum, row) => sum + row.quantity, 0) } });
     return product;
   });
 }
@@ -268,6 +361,19 @@ export async function updateSellerProduct(request) {
       countries: [store.country], categoryId: category._id, brandId: brand?._id, attributes: attributesFor(category, request.body), status: 'draft' });
     await quality(product, session);
     return saveProduct(request, product, store, session, 'catalogue.product_updated');
+  });
+}
+
+// Try at the door is the seller's promise about delivery, not a catalogue
+// detail, so turning it on or off does not send the product back to review.
+export async function setSellerProductDoorTrial(request) {
+  const version = revision.parse(request.body.version);
+  const enabled = ['true', 'on', '1'].includes(String(request.body.doorTrial || ''));
+  return transaction(async session => {
+    const { product, store } = await ownedProduct(request, session, { version });
+    if (['archived', 'suspended'].includes(product.status)) throw new AppError('Reopen this product before changing how it is delivered.', 409, 'PRODUCT_LOCKED');
+    product.doorTrial = enabled;
+    return saveProduct(request, product, store, session, 'catalogue.product_door_trial_changed', { doorTrial: enabled });
   });
 }
 
@@ -306,6 +412,8 @@ export async function updateSellerProductVariant(request) {
       if (await StockItem.exists({ storeId: store._id, variantId: variant._id, reserved: { $gt: 0 } }).session(session)) throw new AppError('Fulfil or release reserved stock before deactivating this variant.', 409, 'VARIANT_RESERVED');
     }
     Object.assign(variant, input); await variant.save({ session });
+    // The fair price history sees the new price straight away.
+    await recordVariantPrices([variant], { session });
     await quality(product, session); await saveProduct(request, product, store, session, 'catalogue.variant_updated', { variantPublicId: variant.publicId });
     return product;
   });
@@ -315,15 +423,30 @@ export async function createSellerProductWarehouse(request) {
   const version = revision.parse(request.body.version);
   return transaction(async session => {
     const { product, store } = await ownedProduct(request, session, { version, states: stockStates, fulfilment: true });
-    const input = warehouseSchema.parse({ ...request.body, country: store.country });
-    const count = await Warehouse.countDocuments({ storeId: store._id }).session(session);
-    if (count >= SELLER_PRODUCT_LIMITS.warehouses) throw new AppError('This store has reached the supported warehouse limit.', 422, 'WAREHOUSE_LIMIT');
-    const [warehouse] = await Warehouse.create([{ ...input, publicId: publicId('whs'), storeId: store._id, ownerUserId: store.ownerUserId, active: true }], { session });
-    // The store revision serializes warehouse creation across different products.
-    store.markModified('status'); store.increment(); await store.save({ session });
+    const warehouse = await createWarehouse(request.body, store, session);
     await saveProduct(request, product, store, session, 'inventory.warehouse_created', { warehousePublicId: warehouse.publicId });
     return product;
   });
+}
+
+/** Add or remove stock of one variant in one warehouse, with the movement that records it. */
+async function moveStock(request, { store, variant, warehouse, quantity, reason, reorderPoint }, session) {
+  let item = await StockItem.findOne({ storeId: store._id, variantId: variant._id, warehouseId: warehouse._id }).session(session);
+  if (!item) [item] = await StockItem.create([{ publicId: publicId('stk'), storeId: store._id, variantId: variant._id, warehouseId: warehouse._id }], { session });
+  const onHand = item.onHand + quantity;
+  assertStockState(onHand, item.reserved, item.damaged, item.quarantined);
+  if (onHand > 2_000_000_000) throw new AppError('Stock exceeds the supported inventory limit.', 422, 'STOCK_INVALID');
+  const assigned = (await InventoryLot.aggregate([{ $match: { storeId: store._id, stockItemId: item._id, status: { $ne: 'depleted' } } }, { $group: { _id: null, quantity: { $sum: '$quantity' } } }]).session(session))[0]?.quantity || 0;
+  if (assigned > onHand) throw new AppError('Reconcile tracked inventory lots before reducing their physical stock.', 409, 'LOT_QUANTITY_EXCEEDS_STOCK');
+  const before = item.onHand; item.onHand = onHand;
+  if (reorderPoint !== undefined) item.reorderPoint = reorderPoint;
+  await item.save({ session });
+  const [movement] = await InventoryMovement.create([{ publicId: publicId('mov'), storeId: store._id, stockItemId: item._id,
+    variantId: variant._id, warehouseId: warehouse._id, type: quantity > 0 ? 'receipt' : 'adjustment', quantity,
+    onHandBefore: before, onHandAfter: onHand, reservedBefore: item.reserved, reservedAfter: item.reserved,
+    damagedBefore: item.damaged, damagedAfter: item.damaged, quarantinedBefore: item.quarantined, quarantinedAfter: item.quarantined,
+    reason, actorUserId: request.user._id }], { session });
+  return movement;
 }
 
 export async function adjustSellerProductStock(request) {
@@ -337,21 +460,8 @@ export async function adjustSellerProductStock(request) {
     // Share the warehouse write boundary with inventory archive so a receipt
     // cannot commit into a location that closed during this transaction.
     warehouse.markModified('active'); warehouse.increment(); await warehouse.save({ session });
-    let item = await StockItem.findOne({ storeId: store._id, variantId: variant._id, warehouseId: warehouse._id }).session(session);
-    if (!item) [item] = await StockItem.create([{ publicId: publicId('stk'), storeId: store._id, variantId: variant._id, warehouseId: warehouse._id }], { session });
-    const onHand = item.onHand + input.quantity;
-    assertStockState(onHand, item.reserved, item.damaged, item.quarantined);
-    if (onHand > 2_000_000_000) throw new AppError('Stock exceeds the supported inventory limit.', 422, 'STOCK_INVALID');
-    const assigned = (await InventoryLot.aggregate([{ $match: { storeId: store._id, stockItemId: item._id, status: { $ne: 'depleted' } } }, { $group: { _id: null, quantity: { $sum: '$quantity' } } }]).session(session))[0]?.quantity || 0;
-    if (assigned > onHand) throw new AppError('Reconcile tracked inventory lots before reducing their physical stock.', 409, 'LOT_QUANTITY_EXCEEDS_STOCK');
-    const before = item.onHand; item.onHand = onHand;
-    if (request.body.reorderPoint !== undefined && String(request.body.reorderPoint).trim() !== '') item.reorderPoint = input.reorderPoint;
-    await item.save({ session });
-    const [movement] = await InventoryMovement.create([{ publicId: publicId('mov'), storeId: store._id, stockItemId: item._id,
-      variantId: variant._id, warehouseId: warehouse._id, type: input.quantity > 0 ? 'receipt' : 'adjustment', quantity: input.quantity,
-      onHandBefore: before, onHandAfter: onHand, reservedBefore: item.reserved, reservedAfter: item.reserved,
-      damagedBefore: item.damaged, damagedAfter: item.damaged, quarantinedBefore: item.quarantined, quarantinedAfter: item.quarantined,
-      reason: input.reason, actorUserId: request.user._id }], { session });
+    const movement = await moveStock(request, { store, variant, warehouse, quantity: input.quantity, reason: input.reason,
+      reorderPoint: request.body.reorderPoint !== undefined && String(request.body.reorderPoint).trim() !== '' ? input.reorderPoint : undefined }, session);
     await saveProduct(request, product, store, session, 'inventory.stock_adjusted', { movementPublicId: movement.publicId, quantity: input.quantity });
     return product;
   });
@@ -469,7 +579,7 @@ async function notifyOwner(store, product, session) {
 }
 
 export async function assertSellerProductComplete(product, store, session, { mediaStatus = ['ready'], requireStock = true } = {}) {
-  if (store.status !== 'verified') throw new AppError('Complete seller verification before submitting or publishing products.', 409, 'STORE_NOT_VERIFIED');
+  if (store.status !== 'verified') throw new AppError('Complete seller verification before publishing products.', 409, 'STORE_NOT_VERIFIED');
   const category = await Category.findOne({ _id: product.categoryId, ...categoryCountryScope(store) }).session(session);
   if (!category) throw new AppError('Category is unavailable in your store country.', 422, 'CATEGORY_UNAVAILABLE');
   const brand = product.brandId ? await Brand.findOne({ _id: product.brandId, status: 'approved' }).session(session) : null;
@@ -495,6 +605,20 @@ export async function assertSellerProductComplete(product, store, session, { med
   return category;
 }
 
+/** Restricted categories and items staff once rejected still wait for a staff decision. */
+function needsStaffReview(product, category) {
+  return env.approvals.manual || category.restricted || (product.moderation?.reviewHistory || []).some(entry => entry.action === 'reject');
+}
+
+/** Puts a complete listing on sale at once. The caller has already checked that it is complete. */
+export async function publishWithoutReview(product, store, session) {
+  const now = new Date();
+  product.status = 'published'; product.publishedAt = now; product.archivedAt = undefined;
+  product.moderation = { submittedAt: now, riskLevel: 'standard', secondReviewRequired: false,
+    reviewHistory: product.moderation?.reviewHistory?.slice(-200) || [] };
+  await ProductMedia.updateMany({ productId: product._id, storeId: store._id, status: 'ready' }, { $set: { status: 'approved', reviewedAt: now } }, { session });
+}
+
 export async function transitionSellerProduct(request, action) {
   const version = revision.parse(request.body.version);
   if (!['submit', 'publish', 'archive', 'draft'].includes(action)) throw new AppError('Product action is invalid.', 422, 'PRODUCT_ACTION_INVALID');
@@ -504,12 +628,13 @@ export async function transitionSellerProduct(request, action) {
     if (action === 'submit') {
       if (!editable.has(product.status)) throw new AppError('The product cannot be submitted in its current state.', 409, 'PRODUCT_LOCKED');
       const category = await assertSellerProductComplete(product, store, session);
-      product.status = 'submitted'; product.moderation = { submittedAt: new Date(), riskLevel: category.restricted ? 'high' : 'standard',
-        secondReviewRequired: Boolean(category.restricted), reviewHistory: product.moderation?.reviewHistory?.slice(-200) || [] };
+      if (!needsStaffReview(product, category)) await publishWithoutReview(product, store, session);
+      else { product.status = 'submitted'; product.moderation = { submittedAt: new Date(), riskLevel: category.restricted ? 'high' : 'standard',
+        secondReviewRequired: Boolean(category.restricted), reviewHistory: product.moderation?.reviewHistory?.slice(-200) || [] }; }
     } else if (action === 'publish') {
       if (product.status !== 'approved') throw new AppError('Only an independently approved product can be published.', 409, 'PRODUCT_NOT_APPROVED');
       const category = await assertSellerProductComplete(product, store, session, { mediaStatus: ['approved'] });
-      if (!hasPublicProductApproval(product, category, store)) throw new AppError('This product requires approval from two independent reviewers.', 409, 'SECOND_REVIEW_REQUIRED');
+      if (!hasPublicProductApproval(product, category, store)) throw new AppError('Two different people must approve this product.', 409, 'SECOND_REVIEW_REQUIRED');
       product.status = 'published'; product.publishedAt = new Date(); product.archivedAt = undefined;
     } else if (action === 'archive') {
       if (!stockStates.has(product.status)) throw new AppError('The product cannot be archived in its current state.', 409, 'PRODUCT_LOCKED');
@@ -523,8 +648,11 @@ export async function transitionSellerProduct(request, action) {
       await quality(product, session);
     }
     await saveProduct(request, product, store, session, `catalogue.product_${product.status}`);
-    if (action === 'submit' && product.moderation.riskLevel === 'high') await queueModerationAlert({ country: store.country, kind: 'priority', href: '/moderation/products?record=' + product.publicId + '&country=' + store.country }, session);
-    if (action === 'submit' && product.moderation.riskLevel === 'high') await queueCountryAdminAlert({country:store.country,kind:'priority',sourceType:'product',sourcePublicId:product.publicId},session);
+    const waiting = product.status === 'submitted';
+    if (waiting && product.moderation.riskLevel === 'high') await queueModerationAlert({ country: store.country, kind: 'priority', href: '/moderation/products?record=' + product.publicId + '&country=' + store.country }, session);
+    if (waiting && product.moderation.riskLevel === 'high') await queueCountryAdminAlert({country:store.country,kind:'priority',sourceType:'product',sourcePublicId:product.publicId},session);
+    else if (waiting) await queueOwnerAlert({ country: store.country, title: 'A product is waiting for review', body: `${store.name} sent “${product.title}” for review.`.slice(0, 1500),
+      href: '/admin/products/' + product.publicId }, session);
     await notifyOwner(store, product, session);
     return product;
   });
@@ -550,7 +678,7 @@ export async function readableSellerProductImage(value, imageId) {
     if (!user || !await User.exists({ _id: user._id, status: 'active', 'security.tokenVersion': user.security?.tokenVersion ?? -1 })) throw new AppError('Image not found.', 404, 'MEDIA_NOT_FOUND');
     if (env.security.privilegedMfaRequired && !user.security?.mfaEnabled) throw new AppError('Authenticator enrollment is required to preview unpublished product images.', 403, 'MFA_ENROLLMENT_REQUIRED');
     if (hasPermission(user, 'catalogue:moderate')) {
-      const scoped = { ...request, query: { country: store.country } };
+      const scoped = requestWith(request, { query: { country: store.country } });
       const context = await moderationAccess(scoped, { workspace: false, country: store.country });
       if (!['ready', 'approved'].includes(media.status)) throw new AppError('Image not found.', 404, 'MEDIA_NOT_FOUND');
       await assertModerationReadAccess(scoped, context, { workspace: false });

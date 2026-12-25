@@ -16,6 +16,7 @@ import { reconcileCod, reconcileCodBatch } from '../services/logistics.js';
 import { countryAdminAccess } from '../services/country-admin-workspace-access.js';
 import { financeAccess } from '../services/finance-workspace-access.js';
 import { createWarehouseShipment } from '../services/delivery-workspace.js';
+import { minorFromMajor } from '../services/shared-delivery.js';
 
 const router = Router();
 const mutationLimit = rateLimit({ scope: 'logistics:write', windowMs: 15 * 60_000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false });
@@ -47,6 +48,46 @@ router.post('/operations/logistics/zones', asyncHandler(async (request, response
     });
   } finally { await session.endSession(); }
   response.redirect(303, dashboardLanding(request.user));
+}));
+// Share delivery with neighbours, set by the market's administrator for each
+// delivery area: the lower fee, the weekdays of the shared trip and the hour
+// after which orders join the following trip.
+// One checkbox per weekday (day0 is Sunday): repeated form fields are cut to
+// their last value before they reach a route.
+const dayBox = z.union([z.literal('on'), z.literal('true'), z.literal('1')]).optional();
+const sharedDeliveryInput = z.object({
+  version: z.string().trim().min(10).max(40),
+  enabled: z.union([z.literal('on'), z.literal('true'), z.literal('1')]).optional(),
+  fee: z.string().trim().max(20).default('0'),
+  day0: dayBox, day1: dayBox, day2: dayBox, day3: dayBox, day4: dayBox, day5: dayBox, day6: dayBox,
+  cutoffHour: z.coerce.number().int().min(0).max(23).default(18),
+});
+router.post('/operations/logistics/zones/:publicId/shared-delivery', asyncHandler(async (request, response) => {
+  verifyDeferredCsrf(request);
+  const input = sharedDeliveryInput.parse(request.body), zonePublicId = z.string().trim().min(3).max(100).parse(request.params.publicId);
+  const weekdays = [0, 1, 2, 3, 4, 5, 6].filter(day => Boolean(input['day' + day]));
+  const enabled = Boolean(input.enabled), session = await mongoose.startSession();
+  let country = '';
+  try {
+    await session.withTransaction(async () => {
+      const zone = await ShippingZone.findOne({ publicId: zonePublicId }).session(session).lean();
+      if (!zone) throw new AppError('Delivery area not found.', 404, 'DELIVERY_ZONE_NOT_FOUND');
+      country = zone.country;
+      const access = await countryAdminAccess(request, { session, write: true, workspace: false, country: zone.country });
+      if (access.market?.currency !== zone.currency) throw new AppError('This delivery area uses another currency.', 409, 'DELIVERY_CURRENCY_INVALID');
+      const feeMinor = minorFromMajor(input.fee, zone.currency);
+      if (!Number.isSafeInteger(feeMinor) || feeMinor > 1e12) throw new AppError('Enter the shared trip fee as a number.', 422, 'SHARED_DELIVERY_FEE_INVALID');
+      if (enabled && !weekdays.length) throw new AppError('Choose at least one day for the shared trip.', 422, 'SHARED_DELIVERY_DAYS_REQUIRED');
+      if (enabled && feeMinor >= Number(zone.standardFeeMinor || 0)) throw new AppError('The shared trip fee must be lower than the usual delivery fee.', 422, 'SHARED_DELIVERY_FEE_TOO_HIGH');
+      const sharedDelivery = { enabled, feeMinor, weekdays, cutoffHour: input.cutoffHour };
+      const changed = await ShippingZone.updateOne({ _id: zone._id, updatedAt: new Date(input.version) }, { $set: { sharedDelivery } }, { session });
+      if (changed.matchedCount !== 1) throw new AppError('This delivery area changed. Reload and try again.', 409, 'DELIVERY_ZONE_VERSION_CONFLICT');
+      await writeAudit(request, 'logistics.shared_delivery_saved', { actor: access.actor, targetType: 'shipping_zone', targetPublicId: zone.publicId, country: zone.country,
+        metadata: { before: zone.sharedDelivery || null, after: sharedDelivery }, session });
+    });
+  } finally { await session.endSession(); }
+  setFlash(request, 'success', enabled ? 'Shared delivery saved for this area.' : 'Shared delivery switched off for this area.');
+  response.redirect(303, '/admin/settings?' + new URLSearchParams({ section: 'delivery', country }));
 }));
 function financeRequest(request) { request.requiredOperationalWorkspace = primaryWorkspaceFor(request.user); }
 router.post('/operations/logistics/shipments/:publicId/reconcile-cod', asyncHandler(async (request, response) => {

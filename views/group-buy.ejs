@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<%
+  const fmt = (minor, currency) => {
+    const zero = ['UGX', 'RWF', 'BIF', 'KMF', 'DJF', 'GNF', 'XAF', 'XOF'].includes(currency);
+    try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'UGX', maximumFractionDigits: zero ? 0 : 2 }).format(zero ? Number(minor || 0) : Number(minor || 0) / 100); }
+    catch { return `${currency} ${minor}`; }
+  };
+  const left = group ? Math.max(0, group.groupSize - group.joined) : 0;
+  const leader = group?.names?.[0] || 'A friend';
+%>
+<html lang="en" data-low-data="<%= user?.preferences?.lowData ? 'true' : 'false' %>"><head>
+<%- include('partials/brand-icons') %><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/><meta content="noindex, nofollow" name="robots"/><meta content="Join a Classic Mart group and buy together for a lower price." name="description"/><meta content="#ff6200" name="theme-color"/><title><%= group ? `Buy together: ${group.title} — Classic Mart` : 'Group not found — Classic Mart' %></title><link href="/styles.css" rel="stylesheet"/><link href="/storefront-pages.css" rel="stylesheet"/><link href="/shared-shell.css" rel="stylesheet"/><link href="/marketplace-pages.css" rel="stylesheet"/><link href="/info-pages.css" rel="stylesheet"/><%- include('partials/flash-assets', { pageScripts: ['group-buy'] }) %>
+</head><body class="info-body"><a class="skip-link" href="#mainContent">Skip to content</a><%- include("partials/storefront-header") %>
+<main class="info-main" id="mainContent">
+<section class="info-hero"><div class="container"><nav aria-label="Breadcrumb" class="catalog-breadcrumb"><a href="/">Home</a><span>›</span><strong>Buy together</strong></nav>
+<% if (group) { %>
+<span class="info-kicker">Buy together, pay less</span><h1><% if (group.status === 'complete') { %>This group is full<% } else if (group.status === 'open') { %><%= leader %> is buying together<% } else { %>This group has closed<% } %></h1>
+<p><% if (group.status === 'open') { %>When <%= group.groupSize %> people join, everyone gets the group price. Joining is free.<% } else if (group.status === 'complete') { %>Everyone in this group can buy one at the group price for 48 hours.<% } else { %>It did not fill in time. Start a new group on the product to get the group price.<% } %></p>
+<% } else { %>
+<span class="info-kicker">Buy together</span><h1>This group link does not work</h1><p><%= problem || 'Ask your friend for a new link.' %></p>
+<% } %>
+</div></section>
+<div class="container info-content">
+<% if (group) { %>
+<div class="cm-group-page" data-group-page data-token="<%= group.token %>" data-status="<%= group.status %>" data-expires="<%= new Date(group.expiresAt).toISOString() %>">
+<section class="info-section cm-group-product">
+<img alt="" src="<%= group.image || '/assets/product-placeholder.svg' %>" loading="lazy" data-fallback-src="/assets/product-placeholder.svg"/>
+<div><h2><a href="/products/<%= encodeURIComponent(group.productPublicId) %>"><%= group.title %></a></h2>
+<p class="cm-group-prices"><strong><%= fmt(group.groupPriceMinor, group.currency) %></strong> <del><%= fmt(group.regularPriceMinor, group.currency) %></del> <span>Save <%= Math.round((1 - group.groupPriceMinor / group.regularPriceMinor) * 100) %>%</span></p>
+<div class="cm-group-progress" role="img" aria-label="<%= group.joined %> of <%= group.groupSize %> joined"><% for (let index = 0; index < group.groupSize; index += 1) { %><span class="<%= index < group.joined ? 'filled' : '' %>"><%= index < group.joined ? (group.names[index] || '?').slice(0, 1).toUpperCase() : '' %></span><% } %></div>
+<p class="cm-group-count"><% if (group.status === 'open') { %><%= group.joined %> of <%= group.groupSize %> joined · <%= left === 1 ? '1 more needed' : `${left} more needed` %><% } else { %><%= group.joined %> of <%= group.groupSize %> joined<% } %></p>
+<p class="cm-group-names"><%= group.names.join(', ') %></p>
+<% if (group.status === 'open') { %><p class="cm-group-timer" data-group-timer></p><% } %>
+</div>
+</section>
+<aside class="info-form cm-group-actions">
+<input id="groupCsrf" type="hidden" value="<%= csrfToken %>"/>
+<% if (group.status === 'open' && !group.member) { %>
+<% const join = group.join || { mode: 'code' }; %>
+<% if (join.mode === 'sign_in') { %>
+<h2>Join this group</h2><p>Sign in to take a place in this group. Joining is free.</p><a class="button" href="/login?next=<%= encodeURIComponent(`/group/${group.token}`) %>">Sign in to join</a>
+<% } else { %>
+<form id="groupJoinForm" data-group-join data-step="<%= join.mode === 'code' ? 'phone' : 'ready' %>"><h2>Join this group</h2><label>Your first name<input name="name" maxlength="40" autocomplete="given-name" required placeholder="So your friends know it is you"/></label>
+<% if (join.mode === 'code') { %>
+<label>Your phone number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" required placeholder="0772 123 456"/></label>
+<label data-group-code hidden>The 6-digit code we texted you<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"/></label>
+<button type="submit" data-group-next="Join for free">Text me a code</button><button type="button" class="cm-group-resend" data-group-resend hidden>Send a new code</button>
+<small data-group-sent>One place per phone number.</small>
+<% } else { %>
+<button type="submit">Join for free</button>
+<% if (join.mode === 'account') { %><small>Your place uses your confirmed phone number ending <%= join.phoneEnding %>.</small><% } %>
+<% } %>
+<small>No payment now. You buy only when the group is full.</small></form>
+<% } %>
+<% } %>
+<% if (group.status === 'open' && group.member) { %>
+<h2>You are in</h2><p>Share the link: the group price unlocks as soon as <%= left === 1 ? '1 more person joins' : `${left} more people join` %>.</p>
+<% } %>
+<% if (group.status === 'open') { %>
+<div class="cm-group-share"><a class="cm-group-whatsapp" data-group-whatsapp target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=<%= encodeURIComponent(`Join my group on Classic Mart so we all pay less. Joining is free. ${group.title}: ${fmt(group.groupPriceMinor, group.currency)}`) %>">Share on WhatsApp</a><button type="button" data-group-copy>Copy link</button></div>
+<% } %>
+<% if (group.canBuy) { %>
+<h2>Your group price is ready</h2><p>Buy one for <%= fmt(group.groupPriceMinor, group.currency) %> before <time datetime="<%= new Date(group.priceUntil).toISOString() %>" data-local-time><%= new Date(group.priceUntil).toUTCString().slice(0, 22) %> UTC</time>.</p><button type="button" data-group-claim>Buy now at the group price</button>
+<% } else if (group.member && group.used) { %>
+<h2>You used your group price</h2><p>Thanks for buying together. Start a new group on the product to save again.</p>
+<% } else if (group.status === 'complete' && !group.member) { %>
+<p>Start your own group on the product page and share it with friends.</p><a class="button" href="/products/<%= encodeURIComponent(group.productPublicId) %>">Open the product</a>
+<% } else if (['expired', 'cancelled'].includes(group.status)) { %>
+<a class="button" href="/products/<%= encodeURIComponent(group.productPublicId) %>">Start a new group</a>
+<% } %>
+<p class="form-status platform-flash" data-group-status role="status"></p>
+</aside>
+</div>
+<% } else { %>
+<section class="info-section"><p>Ask the person who sent it for a new link, or <a href="/">keep shopping</a>.</p></section>
+<% } %>
+</div></main>
+<%- include("partials/storefront-footer") %><div aria-live="polite" class="page-toast" id="pageToast" role="status"></div><script src="/cart-store.js"></script>
+<script src="/shared-shell.js"></script><script defer src="/group-buy.js"></script><script src="/image-fallback.js"></script><script src="/country-switcher.js"></script><script src="/search-tools.js"></script></body></html>

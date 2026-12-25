@@ -28,7 +28,7 @@
     <% if (selectedSupportCase.canReceive) { %>
     <form method="post" action="/support/returns/<%= encodeURIComponent(selectedSupportCase.publicId) %>/receive" class="role-form-grid">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= selectedSupportCase.version %>">
-      <p class="wide form-intro">Saved physical receipt evidence is present. Confirming receipt creates authoritative warehouse inspection tasks.</p>
+      <p class="wide form-intro">The arrival photo is saved. Confirming sends the items to the warehouse for checking.</p>
       <label class="wide"><span>Receipt note</span><textarea name="note" maxlength="300" rows="2"></textarea></label>
       <div class="wide"><button class="primary-button" type="submit">Confirm verified receipt</button></div>
     </form>
@@ -48,7 +48,7 @@
       <label class="wide"><span>Finance referral note</span><textarea name="note" minlength="10" maxlength="500" rows="3" required></textarea></label>
       <div class="wide"><button class="primary-button" type="submit">Refer refund to Finance</button></div>
     </form>
-    <% } else if (selectedSupportCase.financeReferral && !['refunded', 'closed'].includes(selectedSupportCase.status)) { %><p class="form-intro">Finance referral saved. <%= selectedSupportCase.refundPublicId ? 'Refund record ' + selectedSupportCase.refundPublicId + ' awaits its confirmed outcome.' : 'No refund disbursement has been confirmed.' %></p><% } %>
+    <% } else if (selectedSupportCase.financeReferral && !['refunded', 'closed'].includes(selectedSupportCase.status)) { %><p class="form-intro">Finance referral saved. <%= selectedSupportCase.refundPublicId ? 'Refund record ' + selectedSupportCase.refundPublicId + ' awaits its confirmed outcome.' : 'No refund has been paid yet.' %></p><% } %>
     <% if (selectedSupportCase.status === 'exchange_pending') { %>
     <% if (selectedSupportCase.resolutionChange?.status === 'proposed' && new Date(selectedSupportCase.resolutionChange.expiresAt).getTime() > Date.now()) { %>
     <p class="form-intro">The buyer is reviewing refund alternative <%= selectedSupportCase.resolutionChange.publicId %>. An exchange cannot be reserved while that decision is pending.</p>

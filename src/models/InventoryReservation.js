@@ -45,7 +45,10 @@ const inventoryReservationSchema = new Schema(
     expiresAt: { type: Date, required: true, index: true },
     releasedAt: Date,
     committedAt: Date,
-    actorUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    // Guest checkout has no account. Its reservations and stock movements are
+    // traced through the order reference instead of a user id.
+    actorType: { type: String, enum: ['user', 'guest'], default: 'user' },
+    actorUserId: { type: Schema.Types.ObjectId, ref: 'User', required() { return this.actorType !== 'guest'; } },
   },
   { timestamps: true, optimisticConcurrency: true },
 );

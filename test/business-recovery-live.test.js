@@ -6,6 +6,8 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 
 process.env.NODE_ENV='test';
+// This file covers the staff review steps, which MANUAL_APPROVALS turns on.
+process.env.MANUAL_APPROVALS = 'true';
 process.env.SIMPLE_LOGIN='false';
 process.env.PRIVILEGED_MFA_REQUIRED='true';
 process.env.MAIL_MODE='log';
@@ -86,6 +88,10 @@ test('Business purchasing uses accepted current authority, reviewed commercial t
       const requested=await operations.requestBusinessQuotation(owner.service,{procurementRequestId:procurement.publicId,version:await revision(ProcurementRequest,procurement),storeId:store.publicId,message:'Please quote the approved boxes.'});quote=await QuoteRequest.findOne({publicId:requested.publicId});
       await assert.rejects(supplier.respondSellerBusinessQuote(seller.service,quote.publicId,{version:quote.__v,action:'offer',message:'Invalid free quote',offeredUnitMinor:[0],validUntil:new Date(Date.now()+86400000)}),error=>error.code==='SELLER_BUSINESS_OFFER_INVALID');
       await supplier.respondSellerBusinessQuote(seller.service,quote.publicId,{version:quote.__v,action:'offer',message:'Exact discounted quotation.',offeredUnitMinor:[900],validUntil:new Date(Date.now()+86400000)});
+      const told=async actor=>(await mongoose.model('Notification').find({userId:actor.user._id,type:'business_update'}).lean()).map(row=>row.title);
+      assert.ok((await told(approver)).some(title=>/ invited you$/.test(title)),'an invited colleague is told');
+      assert.ok((await told(approver)).includes('A purchase needs your approval'));assert.ok((await told(seller)).includes('A company wants a price from you'));
+      const buyerNews=await told(owner);assert.ok(buyerNews.includes('Your purchase was approved'));assert.ok(buyerNews.some(title=>/ sent you an offer$/.test(title)));
       const issued=await operations.acceptBusinessQuotation(owner.service,quote.publicId,{version:await revision(QuoteRequest,quote),paymentTerms:'immediate'});po=await PurchaseOrder.findOne({publicId:issued.publicId});
       assert.deepEqual(po.commercialPolicy.toObject(),{returnWindowDays:14,platformFeeBps:700,taxBps:1800,policyVersion:'reviewed-business-v1'});
       await supplier.decideSellerBusinessOrder(seller.service,po.publicId,{version:po.__v,decision:'accept'});

@@ -6,6 +6,8 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 
 process.env.NODE_ENV = 'test';
+// This file covers the staff review steps, which MANUAL_APPROVALS turns on.
+process.env.MANUAL_APPROVALS = 'true';
 process.env.SIMPLE_LOGIN = 'false';
 process.env.PRIVILEGED_MFA_REQUIRED = 'true';
 process.env.MAIL_MODE = 'log';
@@ -115,7 +117,7 @@ test('a registered pending seller can read its approved workspace while verifica
         const page = await seller.agent.get(href).set('accept', 'text/html').expect(200);
         assert.ok(page.text.includes(`data-dashboard-page="${id}"`), href);
         assert.match(page.text, /data-dashboard-workspace="seller"/);
-        assert.match(page.text, /data-seller-verification-notice/);
+        assert.match(page.text, /data-seller-verification-notice="draft"/);
         assert.match(page.text, /href="\/seller\/verification">Review store verification<\/a>/);
         assert.doesNotMatch(page.text, /Development preview|This store is unavailable for fulfilment|id="roleSwitcher"/);
         assert.match(page.headers['cache-control'], /no-store/);

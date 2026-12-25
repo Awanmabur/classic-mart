@@ -86,7 +86,7 @@
 .server-error-card h1 {
   margin: 14px 0 0;
   color: #ff6500;
-  font-size: clamp(52px, 12vw, 92px);
+  font-size: clamp(28px, 7vw, 44px);
 }
 
 .server-error-actions {

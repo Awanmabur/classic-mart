@@ -10,6 +10,7 @@ import { asyncHandler, AppError, userMessage } from '../core/errors.js';
 import { sameOriginReturn } from '../services/shopping-country.js';
 import { normalizePhone } from '../core/crypto.js';
 import { Device, PrivacyRequest, PromoterContactRequest, SellerContactRequest, User } from '../models/index.js';
+import { writerLanguage } from '../services/chat-language.js';
 import { requireAuth, requireVerified } from '../middleware/auth.js';
 import { noStore } from '../middleware/request.js';
 import { setFlash } from '../middleware/view.js';
@@ -132,7 +133,7 @@ router.post(
       return response.redirect(dashboardLanding(request.user));
     } catch (error) {
       return response.status(error.status || 422).render('onboarding', {
-        pageError: error.message,
+        pageError: userMessage(error),
         values: request.body,
       });
     }
@@ -286,7 +287,7 @@ router.post(
     if (body.length < 2 || body.length > 2000) throw new AppError('Message must be between 2 and 2000 characters.', 422, 'MESSAGE_INVALID');
     const thread = await SellerContactRequest.findOne({ publicId: request.params.id, customerUserId: request.user._id, status: { $ne: 'resolved' } });
     if (!thread) throw new AppError('Conversation not found or already resolved.', 404, 'CONTACT_NOT_FOUND');
-    thread.replies.push({ sender: 'customer', senderUserId: request.user._id, body, at: new Date() });
+    thread.replies.push({ sender: 'customer', senderUserId: request.user._id, body, at: new Date(), lang: writerLanguage(request) });
     thread.status = 'new';
     thread.lastMessageAt = new Date();
     await thread.save();

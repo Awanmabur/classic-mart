@@ -1,0 +1,17 @@
+<%
+  // Seller trust score: the same card the product preview draws (public/community.js).
+  const t = typeof trust === 'object' && trust ? trust : null;
+  const level = t && ['excellent', 'very_good', 'good', 'fair', 'new'].includes(t.level) ? t.level : 'new';
+  const score = t && Number.isFinite(t.score) ? Math.round(t.score) : null;
+  const selling = t && Number.isFinite(t.monthsSelling) ? t.monthsSelling : null;
+%>
+<% if (t) { %>
+<div class="cm-trust" data-trust-level="<%= level %>">
+  <% if (score === null) { %><span class="cm-trust-score is-new" aria-hidden="true">New</span><div class="cm-trust-head"><strong>New seller</strong><small>Not enough delivered orders yet for a trust score.</small></div>
+  <% } else { %><span class="cm-trust-score is-<%= level %>" aria-hidden="true"><%= score %></span><div class="cm-trust-head"><strong><%= t.label %></strong><small>Seller trust score <%= score %> of 100</small></div><% } %>
+  <% if ((t.facts || []).length || selling !== null) { %><ul class="cm-trust-facts">
+    <% for (const fact of (t.facts || []).slice(0, 4)) { %><li><%= fact.text %></li><% } %>
+    <% if (selling !== null) { %><li><%= selling < 1 ? 'Selling on Classic Mart for less than a month' : selling === 1 ? 'Selling on Classic Mart for 1 month' : `Selling on Classic Mart for ${selling} months` %></li><% } %>
+  </ul><% } %>
+</div>
+<% } %>

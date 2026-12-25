@@ -31,7 +31,7 @@ export async function readablePublicCatalogueImage(publicId) {
       checksumSha256: 1, updatedAt: 1,
       '_product._id': 1, '_product.ownerUserId': 1,
       '_product.moderation.riskLevel': 1, '_product.moderation.secondReviewRequired': 1,
-      '_product.moderation.firstApprovalByUserId': 1, '_product.moderation.reviewedByUserId': 1,
+      '_product.moderation.firstApprovalByUserId': 1, '_product.moderation.reviewedByUserId': 1, '_product.moderation.soleAdministratorReview': 1,
       '_category.restricted': 1, '_store.ownerUserId': 1 } },
   ]);
   if (!row || !hasPublicProductApproval(row._product, row._category, row._store)) return null;

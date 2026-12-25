@@ -73,3 +73,6 @@
   .warehouse-live-facts > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .warehouse-live-page .role-table td { grid-template-columns: minmax(75px, .7fr) minmax(0, 1.3fr); gap: 8px; }
 }
+/* Live location for the buyer (rider job page). */
+.rider-live .rider-live-status { margin: 8px 0 0; font-size: 13px; color: var(--muted, #5b6472); }
+.rider-live [data-rider-live-toggle][aria-pressed="true"] { background: #16834d; border-color: #16834d; color: #fff; }

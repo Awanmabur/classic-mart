@@ -104,18 +104,18 @@ export async function loadSupportCasePage(request,pageId) {
   const count=values=>counts.filter(row=>values.includes(row._id)).reduce((sum,row)=>sum+row.count,0),total=counts.reduce((sum,row)=>sum+row.count,0);
   await assertSupportReadAccess(request,context);
   return {context:supportPublicContext(context),kind:'cases',caseKind:returns?'returns':'disputes',pageId,items,selected,country:context.country,market:context.market,
-    metrics:returns?[{label:'Return requests',value:String(total),detail:'All valid scoped returns'},{label:'Awaiting decision',value:String(count(['requested'])),detail:'Eligible requests awaiting a saved decision'},
+    metrics:returns?[{label:'Return requests',value:String(total),detail:'All returns'},{label:'Awaiting decision',value:String(count(['requested'])),detail:'Eligible requests awaiting a saved decision'},
       {label:'Goods in review',value:String(count(['awaiting_return','approved','received'])),detail:'Awaiting verified receipt or warehouse inspection'},{label:'Ready for resolution',value:String(count(['refund_pending','exchange_pending'])),detail:'Inspected returns awaiting the next authorized step'}]
-      :[{label:'Escalation cases',value:String(total),detail:'All valid scoped order disputes'},{label:'Active investigations',value:String(count(['open','investigating','appealed'])),detail:'Open or reopened reviews'},
+      :[{label:'Escalation cases',value:String(total),detail:'All order disputes'},{label:'Active investigations',value:String(count(['open','investigating','appealed'])),detail:'Open or reopened reviews'},
         {label:'Awaiting response',value:String(count(['awaiting_customer','awaiting_seller'])),detail:'Cases requiring a customer or seller response'},{label:'Resolved cases',value:String(count(['resolved','rejected','closed'])),detail:'Saved completed decisions'}],
     columns:returns?['Return','Order','Requested value','Resolution','Status']:['Case','Subject','Priority','Assignee','Status'],
     rows:items.map(row=>({id:row.publicId,cells:returns?[row.publicId,row.orderPublicId,formatMinorUnits(row.amountMinor,row.currency,context.actor.locale),human(row.resolution),human(row.status)]:[row.publicId,row.subject,human(row.priority),row.assigned?.name||'Unassigned',human(row.status)],href:href(base,query,{record:row.publicId})})),
     filters:{...filter,country:context.country,statuses:[{value:'all',label:'All statuses'},...states.map(value=>({value,label:human(value)}))]},page:paged.page,
     pagination:{...paged.page,nextHref:paged.page.hasMore?href(base,query,{after:paged.page.next}):''},exportHref:href(base+'/export.csv',query),create:null,
     insights:[{text:returns?'Receipt and stock inspection require saved physical evidence. Finance confirms actual refunds.':'Cases keep review notes separate from customer messages and route specialized decisions to the authorized team.',href:returns?'/support/escalations':'/support/queue',label:returns?'Review escalations':'Open support tickets'}],
-    workflow:returns?[{title:'Decide an eligible return',text:'Review the delivered order, buyer evidence and seller response before approving or rejecting.',href:href(base,{country:context.country,status:'requested'}),label:'Review requests'},
-      {title:'Complete the inspected resolution',text:'Refer an inspected refund to Finance or reserve an exchange against actual stock.',href:href(base,{country:context.country,status:'refund_pending'}),label:'Review ready returns'}]
-      :[{title:'Assign and review',text:'Claim a case, review the order evidence and send a meaningful customer update.',href:base,label:'Review cases'}]};
+    workflow:returns?[{title:'Decide an eligible return',text:'Check the order, the buyer’s photos and the seller’s answer, then decide.',href:href(base,{country:context.country,status:'requested'}),label:'Review requests'},
+      {title:'Complete the inspected resolution',text:'Send the refund to Finance, or hold stock for an exchange.',href:href(base,{country:context.country,status:'refund_pending'}),label:'Review ready returns'}]
+      :[{title:'Assign and review',text:'Take a case, check the order and update the customer.',href:base,label:'Review cases'}]};
 }
 
 function drained(response) {return new Promise((resolve,reject)=>{const done=error=>{response.off('drain',onDrain);response.off('close',onClose);response.off('error',onError);error?reject(error):resolve();};const onDrain=()=>done(),onClose=()=>done(),onError=error=>done(error);response.once('drain',onDrain);response.once('close',onClose);response.once('error',onError);});}
@@ -186,9 +186,9 @@ export async function referSupportReturnToFinance(request,caseId,body) {
     if(row.financeReferral?.requestedAt)return {publicId:row.publicId,status:row.status,alreadyReferred:true};checkVersion(row,parsed.version);
     const order=await Order.findById(row.orderId).session(session);await returnFinancialAllocations({returnRequest:row,order,session,requireReferral:false});
     await fenceSupportAccess(context,session);row.financeReferral={requestedAt:new Date(),requestedByUserId:context.actor._id,note:parsed.note};
-    row.timeline.push({type:'return.finance_referred',message:'Inspected refund referred to Finance for an independent payment review.',actorUserId:context.actor._id});await row.save({session});
+    row.timeline.push({type:'return.finance_referred',message:'Your refund was sent to Finance to be paid.',actorUserId:context.actor._id});await row.save({session});
     await queueFinanceAlert({country:row.country,kind:'priority',href:'/finance/refunds?return='+encodeURIComponent(row.publicId)},session);
-    await Notification.create([{publicId:publicId('ntf'),userId:row.userId,country:row.country,type:'return_update',title:'Return refund sent for Finance review',body:`${row.publicId}: The inspected refund is awaiting Finance review. No disbursement has been confirmed.`,href:'/returns'}],{session});
+    await Notification.create([{publicId:publicId('ntf'),userId:row.userId,country:row.country,type:'return_update',title:'Return refund sent for Finance review',body:`${row.publicId}: Your return was checked. Finance is now reviewing your refund. Nothing has been paid yet.`,href:'/returns'}],{session});
     await writeAudit(request,'support.return_finance_referred',{actor:context.actor,targetType:'return',targetPublicId:row.publicId,country:row.country,session});return {publicId:row.publicId,status:row.status,version:row.__v};});
 }
 async function disputeMutation(request,caseId,parsed,operation) {
@@ -364,7 +364,7 @@ export async function recordWarehouseReturnIntake(request,returnId,body) {
         const task=await createWarehouseTask({sourceKey:`return-inspection:${doc.publicId}:${item.orderLineId}`,warehouseId:receiving._id,storeId:item.storeId,orderId:order._id,returnRequestId:doc._id,returnOrderLineId:item.orderLineId,stockItemId:stock._id,variantId:item.variantId,type:'return_inspection',reference:doc.publicId,notes:`Inspect physically received return ${doc.publicId}`,quantity:item.quantity},session);
         item.warehouseTaskPublicId=task.publicId;item.warehouseInspectionStatus='pending';original.returnReservedQuantity-=item.quantity;original.returnedQuantity=Number(original.returnedQuantity||0)+item.quantity;if(original.returnedQuantity>original.deliveredQuantity)throw new AppError('Returned quantity exceeds verified delivered goods.',409,'RETURN_QUANTITY_CONFLICT');
       }
-      doc.status='received';doc.timeline.push({type:'return.received',message:'All exact return lines have recorded warehouse receipts and authoritative inspection tasks.',actorUserId:access.actor._id});await order.save({session});
+      doc.status='received';doc.timeline.push({type:'return.received',message:'Every returned item has arrived and is with the warehouse for checking.',actorUserId:access.actor._id});await order.save({session});
       await Notification.create([{publicId:publicId('ntf'),userId:doc.userId,country:doc.country,type:'return_update',title:'Returned goods received',body:`${doc.publicId}: Received goods are awaiting warehouse inspection.`,href:'/returns'}],{session});
     }
     await doc.save({session});await refreshOrderLifecycle(order._id,{session});await writeAudit(request,'warehouse.return_intake_recorded',{actor:access.actor,targetType:'return',targetPublicId:doc.publicId,country:doc.country,metadata:{orderLineId:line.orderLineId,warehousePublicId:warehouse.publicId,evidencePublicId:evidence.publicId},session});

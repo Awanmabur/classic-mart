@@ -108,7 +108,7 @@ test('Country Admin promoter review, genuine independent owner appeals and custo
       for (const forbidden of ['passwordHash', 'security', 'tokenVersion', 'sessionHash', 'storageKey', String(owner.user._id), owner.user.email, owner.user.phone]) assert.ok(!json.includes(forbidden), forbidden);
       await assert.rejects(people.loadCountryAdminPromoterDetail(await core(foreign), verification.publicId), error => error.status === 404);
       await assert.rejects(people.loadCountryAdminPromoterDetail(await core(admin, { country: 'KE' }), verification.publicId), error => [403, 404].includes(error.status));
-      await assert.rejects(people.loadCountryAdminPromoterDetail(await core(superAdmin), verification.publicId), error => error.code === 'COUNTRY_ADMIN_WORKSPACE_FORBIDDEN');
+      assert.equal((await people.loadCountryAdminPromoterDetail(await core(superAdmin), verification.publicId)).record.publicId, verification.publicId, 'The platform owner works the same queue.');
       const customers = await people.loadCountryAdminCustomerDetail(await core(admin), customer.user.publicId);
       assert.equal(customers.record.country, 'UG'); assert.equal(customer.user.shoppingCountry, 'TZ');
       const managedCustomer = await actor({ grantRole: 'support' });

@@ -1,8 +1,11 @@
 import mongoose from 'mongoose';
+import { env } from '../config/env.js';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
+import { minorAmount } from '../core/plain-amounts.js';
 import { publicId } from '../core/ids.js';
 import { decryptSensitive, decryptPrivateBuffer } from '../core/sensitive.js';
-import { DeliveryException, DeliveryOffer, DeliveryProfile, EvidenceDocument, LedgerAccount, Order, Payout, PayoutAccount, Shipment, User, Warehouse } from '../models/index.js';
+import { DeliveryException, DeliveryOffer, DeliveryProfile, EvidenceDocument, LedgerAccount, Order, Payout, PayoutAccount, PickupPoint, Shipment, ShippingZone, User, Warehouse } from '../models/index.js';
 import { deliveryAccess, deliveryVersion } from './delivery-workspace-access.js';
 import { assertWarehouseAccess } from './warehouse-operations.js';
 import { deliveryEvidenceFor, shipmentSource } from './delivery-source.js';
@@ -12,6 +15,7 @@ import { deleteMediaObject, readMediaObject } from './object-storage.js';
 import { acceptDeliveryOffer, canTransitionShipment, ensureShipmentForOrder, offerShipment, recordCodHandover, resolveDeliveryException, transitionShipment } from './logistics.js';
 import { cursorScope, cursorSort, decodeCursor, encodeCursor, pageResult } from './pagination.js';
 import { writeAudit } from './audit.js';
+import { doorTrialView } from './door-trial.js';
 
 const TRANSPORTS = ['bicycle', 'motorcycle', 'car', 'van', 'truck', 'other'];
 const STATUSES = ['assigned', 'picked_up', 'in_transit', 'failed', 'rescheduled', 'return_to_sender', 'delivered', 'returned'];
@@ -22,14 +26,19 @@ function id(value) { const result = text(value, 100); if (!/^[a-z][a-z0-9_-]{4,9
 function integer(value) { if (!/^\d+$/.test(String(value)) || !Number.isSafeInteger(Number(value))) fail('Enter a whole non-negative amount.'); return Number(value); }
 function cursor(query) { const after = text(query?.after, 512); if (after && !decodeCursor(after)) fail('Reload this list to continue.', 'DELIVERY_CURSOR_INVALID'); return after; }
 function profileView(row) { return row ? { publicId: row.publicId, version: Number(row.__v || 0), transport: row.transport, vehicleLabel: row.vehicleLabel, serviceAreas: row.serviceAreas, verificationStatus: row.verificationStatus, available: row.available, codEnabled: row.codEnabled, reviewReason: row.reviewReason, submittedAt: row.submittedAt, reviewedAt: row.reviewedAt } : { publicId: '', version: 0, transport: 'bicycle', vehicleLabel: '', serviceAreas: [], verificationStatus: 'draft', available: false, codEnabled: false }; }
-function shipmentView(row) { return { publicId: row.publicId, orderPublicId: row.orderPublicId, version: Number(row.__v || 0), kind: row.kind, country: row.country, status: row.status, mode: row.mode, parcelCount: row.parcelCount, assignedAt: row.assignedAt, pickedUpAt: row.pickedUpAt, deliveredAt: row.deliveredAt, slaDueAt: row.slaDueAt, rescheduledFor: row.rescheduledFor, failedReason: row.failedReason, proof: row.proof, cod: row.cod, timeline: row.timeline, actions: STATUSES.filter(status => canTransitionShipment(row.status, status) && (status !== 'picked_up' || !row.pickedUpAt) && (!['in_transit','delivered','return_to_sender','returned'].includes(status) || row.pickedUpAt)) }; }
+function shipmentView(row) { return { publicId: row.publicId, orderPublicId: row.orderPublicId, version: Number(row.__v || 0), kind: row.kind, country: row.country, status: row.status, mode: row.mode, sharedRun: row.sharedRun?.date ? { date: row.sharedRun.date, zonePublicId: row.sharedRun.zonePublicId || '' } : null, parcelCount: row.parcelCount, assignedAt: row.assignedAt, pickedUpAt: row.pickedUpAt, deliveredAt: row.deliveredAt, slaDueAt: row.slaDueAt, rescheduledFor: row.rescheduledFor, failedReason: row.failedReason, proof: row.proof, cod: row.cod, doorReturn: row.doorReturn?.lines?.length ? { lines: row.doorReturn.lines.map(({ title, quantity, grossMinor }) => ({ title, quantity, grossMinor })), amountMinor: row.doorReturn.amountMinor, recordedAt: row.doorReturn.recordedAt, receivedAt: row.doorReturn.receivedAt || null } : null, timeline: row.timeline, actions: STATUSES.filter(status => canTransitionShipment(row.status, status) && (status !== 'picked_up' || !row.pickedUpAt) && (!['in_transit','delivered','return_to_sender','returned'].includes(status) || row.pickedUpAt)) }; }
 async function transaction(callback) { const session = await mongoose.startSession(); try { let result; await session.withTransaction(async () => { result = await callback(session); }); return result; } finally { await session.endSession(); } }
 async function audit(request, access, action, row, session, metadata = {}) { await writeAudit(request, action, { actor: access.actor, targetType: row instanceof DeliveryProfile ? 'delivery_profile' : 'shipment', targetPublicId: row.publicId, country: row.country, metadata, session }); }
 const warehouseSignature = access => JSON.stringify({ user: String(access.actor._id), role: access.actor.role, token: access.actor.security.tokenVersion, grant: String(access.grant?._id || ''), scope: access.scope, countries: access.countries.map(row => [row.code,row.currency,row.timeZone]).sort() });
 async function assertWarehouseReadAccess(request, original) { const current = await assertWarehouseAccess(request); if (warehouseSignature(current) !== warehouseSignature(original)) throw new AppError('Your Warehouse scope changed during this request.',403,'WAREHOUSE_SCOPE_CHANGED'); return current; }
 async function ownShipment(request, access, session = null) { const row = await Shipment.findOne({ publicId: id(request.params.publicId), deliveryUserId: access.actor._id, country: access.market.code }).session(session); if (!row) throw new AppError('Assigned delivery not found.', 404, 'SHIPMENT_NOT_FOUND'); return row; }
-async function verificationEvidence(profile, session = null) { return EvidenceDocument.find({ _id: { $in: profile.evidenceDocumentIds || [] }, ownerUserId: profile.userId, country: profile.country, contextType: 'delivery_verification', contextPublicId: profile.publicId, status: 'ready' }).select('publicId documentType description createdAt').session(session).lean(); }
-function requireProfileEvidence(profile, evidence) { const types = new Set(evidence.map(row => row.documentType)); if (!types.has('identity')) fail('Upload your identity image before submitting.', 'DELIVERY_IDENTITY_REQUIRED'); if (profile.transport !== 'bicycle' && !types.has('permit') && !types.has('vehicle')) fail('Upload your vehicle or permit image before submitting.', 'DELIVERY_VEHICLE_DOCUMENT_REQUIRED'); }
+export async function verificationEvidence(profile, session = null) { return EvidenceDocument.find({ _id: { $in: profile.evidenceDocumentIds || [] }, ownerUserId: profile.userId, country: profile.country, contextType: 'delivery_verification', contextPublicId: profile.publicId, status: 'ready' }).select('publicId documentType description createdAt').session(session).lean(); }
+export function requireProfileEvidence(profile, evidence) { const types = new Set(evidence.map(row => row.documentType)); if (!types.has('identity')) fail('Upload your identity image before submitting.', 'DELIVERY_IDENTITY_REQUIRED'); if (profile.transport !== 'bicycle' && !types.has('permit') && !types.has('vehicle')) fail('Upload your vehicle or permit image before submitting.', 'DELIVERY_VEHICLE_DOCUMENT_REQUIRED'); }
+
+/** Collecting cash stays off until staff allow it for this rider. */
+export function approveRiderWithoutReview(profile) {
+  profile.verificationStatus = 'approved'; profile.approvedAt = new Date(); profile.reviewReason = ''; profile.codEnabled = false; profile.available = false;
+}
 
 export async function loadDeliveryPage(request, mode = 'overview') {
   if (!['overview', 'profile', 'offers', 'jobs', 'tracking', 'earnings'].includes(mode)) throw new AppError('Delivery page not found.', 404, 'DELIVERY_PAGE_NOT_FOUND');
@@ -59,6 +68,11 @@ export async function loadDeliveryPage(request, mode = 'overview') {
       // Contact data is disclosed only after assignment to its current carrier.
       selected.contact = source.order.contact; selected.pickupLocations = source.warehouses.map(({ name, city, address }) => ({ name, city, address }));
       selected.items = (source.returned?.items || source.order.items).map(({ title, sku, quantity }) => ({ title, sku, quantity }));
+      selected.doorTrial = row.kind === 'outbound' ? await doorTrialView(row, source.order) : null;
+      // Collection at a neighbourhood shop: the rider takes the parcel to the shop, not the buyer.
+      const shop = row.kind === 'outbound' && row.mode === 'pickup' && source.order.pickupPointPublicId
+        ? await PickupPoint.findOne({ publicId: source.order.pickupPointPublicId, country: row.country, kind: 'agent' }).select('name address city phone openingHours').lean() : null;
+      selected.dropOff = shop ? { name: shop.name, address: shop.address, city: shop.city, phone: shop.phone, openingHours: shop.openingHours } : null;
       flow.selected = selected;
     }
   }
@@ -88,8 +102,10 @@ export async function saveDeliveryProfile(request) {
     if (profile?.verificationStatus === 'suspended') throw new AppError('Contact support before editing a suspended carrier profile.', 409, 'DELIVERY_SUSPENDED');
     if (!profile) [profile] = await DeliveryProfile.create([{ publicId: publicId('dlp'), userId: access.actor._id, country: access.market.code, transport }], { session });
     profile.transport = transport; profile.vehicleLabel = vehicleLabel; profile.serviceAreas = [...new Set(serviceAreas)]; profile.available = false; profile.codEnabled = false; profile.verificationStatus = 'draft'; profile.approvedAt = null; profile.reviewedAt = null; profile.reviewedByUserId = null;
-    if (action === 'submit') { requireProfileEvidence(profile, await verificationEvidence(profile, session)); profile.verificationStatus = 'submitted'; profile.submittedAt = new Date(); profile.submittedByUserId = access.actor._id; profile.reviewReason = ''; }
-    await profile.save({ session }); await audit(request, access, 'delivery.profile_' + (action === 'submit' ? 'submitted' : 'saved'), profile, session); return profileView(profile);
+    if (action === 'submit') { requireProfileEvidence(profile, await verificationEvidence(profile, session)); profile.verificationStatus = 'submitted'; profile.submittedAt = new Date(); profile.submittedByUserId = access.actor._id; profile.reviewReason = ''; if (!env.approvals.manual) approveRiderWithoutReview(profile); }
+    await profile.save({ session }); await audit(request, access, 'delivery.profile_' + (action === 'submit' ? 'submitted' : 'saved'), profile, session);
+    if (profile.verificationStatus === 'submitted') await queueOwnerAlert({ country: profile.country, title: 'A delivery rider is waiting for approval', body: 'Check the rider’s documents before they can take jobs.', href: '/warehouse/carriers' }, session);
+    return profileView(profile);
   });
 }
 
@@ -123,7 +139,7 @@ export async function uploadDeliveryEvidence(request, { profile = false, cod = f
       await audit(request, access, 'delivery.evidence_uploaded', current, session, { evidencePublicId: document.publicId, documentType }); return document;
     });
   } catch (error) { await deleteMediaObject(prepared.storageKey).catch(() => {}); throw error; }
-  if (cod) { const fresh = await Shipment.findById(source._id); await recordCodHandover({ shipment: fresh, request, version: fresh.__v || 0, actorUserId: initial.actor._id, declaredAmountMinor: integer(request.body.declaredAmountMinor), evidenceDocumentId: evidence._id }); }
+  if (cod) { const fresh = await Shipment.findById(source._id); await recordCodHandover({ shipment: fresh, request, version: fresh.__v || 0, actorUserId: initial.actor._id, declaredAmountMinor: request.body.cashAmount === undefined ? integer(request.body.declaredAmountMinor) : minorAmount(request.body.cashAmount, fresh.cod.currency), evidenceDocumentId: evidence._id }); }
   return { publicId: evidence.publicId };
 }
 
@@ -140,10 +156,33 @@ export async function advanceDelivery(request, status) {
   return transitionShipment({ shipment, actorUserId: access.actor._id, request, version: request.body.version, nextStatus: status, proofCode: text(request.body.proofCode, 6), reason: text(request.body.reason, 240), reasonCode: text(request.body.reasonCode, 40, 'other'), rescheduledFor: request.body.rescheduledFor });
 }
 
+// Shared deliveries with neighbours that have not gone out yet, one row per
+// area and day, so the warehouse loads one rider trip for each. Only
+// shipments inside this warehouse's own allocation scope are counted.
+const OPEN_TRIP_STATUSES = ['ready', 'offered', 'assigned', 'picked_up', 'in_transit', 'rescheduled'];
+async function sharedTrips(access, countries) {
+  const from = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const rows = await Shipment.find({ country: { $in: countries }, kind: 'outbound', 'sharedRun.date': { $gte: from }, status: { $in: OPEN_TRIP_STATUSES } })
+    .sort({ 'sharedRun.date': 1, _id: 1 }).limit(300).lean();
+  const trips = new Map();
+  for (const row of rows) {
+    try { await shipmentSource(row, { warehouseAccess: access }); } catch (error) { if (['WAREHOUSE_SCOPE', 'RETURN_PICKUP_UNAVAILABLE', 'DELIVERY_ALLOCATION_UNAVAILABLE'].includes(error.code)) continue; throw error; }
+    const key = `${row.sharedRun.date}|${row.country}|${row.sharedRun.zonePublicId || ''}`;
+    const trip = trips.get(key) || { date: row.sharedRun.date, country: row.country, zonePublicId: row.sharedRun.zonePublicId || '', area: '', shipments: 0, ready: 0 };
+    trip.shipments += 1;
+    if (['ready', 'offered'].includes(row.status)) trip.ready += 1;
+    trips.set(key, trip);
+  }
+  const list = [...trips.values()].slice(0, 30);
+  const zones = await ShippingZone.find({ publicId: { $in: [...new Set(list.map(trip => trip.zonePublicId).filter(Boolean))] } }).select('publicId name').lean();
+  const names = new Map(zones.map(zone => [zone.publicId, zone.name]));
+  return list.map(trip => ({ ...trip, area: names.get(trip.zonePublicId) || trip.country }));
+}
+
 export async function loadWarehouseDeliveryPage(request, mode = 'deliveries') {
   const access = await assertWarehouseAccess(request), after = cursor(request.query), warehouses = await Warehouse.find(access.scope).select('publicId name country').limit(501).lean();
   if (warehouses.length > 500) fail('Select a narrower warehouse assignment.'); const countries = [...new Set(warehouses.map(row => row.country))];
-  const flow = { mode, filters: { after }, warehouses, carriers: [], shipments: [], page: { hasMore: false, next: '', total: 0 } };
+  const flow = { mode, filters: { after }, warehouses, carriers: [], shipments: [], sharedTrips: [], page: { hasMore: false, next: '', total: 0 } };
   if (mode === 'carriers') {
     const status = text(request.query?.status, 30, 'submitted'); if (!['draft', 'submitted', 'approved', 'rejected', 'suspended'].includes(status)) fail('Choose a valid verification status.'); flow.filters.status = status;
     const base = { country: { $in: countries }, verificationStatus: status };
@@ -152,8 +191,10 @@ export async function loadWarehouseDeliveryPage(request, mode = 'deliveries') {
     if (request.query?.record) { const row = await DeliveryProfile.findOne({ publicId: id(request.query.record), country: { $in: countries } }).populate('userId', 'publicId name role status country').lean(); if (!row || row.userId?.role !== 'delivery' || row.userId.status !== 'active' || row.userId.country !== row.country) throw new AppError('Carrier not found.', 404, 'DELIVERY_NOT_FOUND'); flow.selected = { ...profileView(row), name: row.userId.name, country: row.country, evidence: await verificationEvidence({ ...row, userId: row.userId._id }) }; }
   } else {
     const status = text(request.query?.status, 30); if (status && !['ready', 'offered', ...STATUSES].includes(status)) fail('Choose a valid shipment status.'); flow.filters.status = status;
+    const trip = text(request.query?.trip, 10); if (trip && !/^\d{4}-\d{2}-\d{2}$/.test(trip)) fail('Choose a valid shared trip day.'); flow.filters.trip = trip;
+    flow.sharedTrips = await sharedTrips(access, countries);
     // Page candidates use immutable source joins; every disclosed row must pass the full allocation scope.
-    const candidateScope = { country: { $in: countries }, ...(status ? { status } : {}) };
+    const candidateScope = { country: { $in: countries }, ...(status ? { status } : {}), ...(trip ? { 'sharedRun.date': trip } : {}) };
     const candidates = await Shipment.find(cursorScope(candidateScope, after)).sort(cursorSort()).limit(101).lean(); let last;
     for (const row of candidates) { last = row; try { await shipmentSource(row, { warehouseAccess: access }); flow.shipments.push(shipmentView(row)); } catch (error) { if (['WAREHOUSE_SCOPE', 'RETURN_PICKUP_UNAVAILABLE', 'DELIVERY_ALLOCATION_UNAVAILABLE'].includes(error.code)) continue; throw error; } if (flow.shipments.length === 25) break; }
     const hasMore = Boolean(last && (candidates.length > candidates.indexOf(last) + 1 || candidates.length === 101));
@@ -168,11 +209,12 @@ export async function loadWarehouseDeliveryPage(request, mode = 'deliveries') {
 
 export async function reviewDeliveryProfile(request) {
   const decision = text(request.body.decision, 20), reason = text(request.body.reason, 500);
-  if (!['approve', 'reject', 'suspend'].includes(decision)) fail('Choose approve, reject or suspend.'); if (decision !== 'approve' && reason.length < 3) fail('Add a review reason.');
+  if (!['approve', 'reject', 'suspend', 'cash'].includes(decision)) fail('Choose approve, reject, suspend or change cash collection.'); if (decision !== 'approve' && reason.length < 3) fail('Add a review reason.');
   return transaction(async session => { const access = await assertWarehouseAccess(request, { mutation: true, session }); const warehouses = await Warehouse.find(access.scope).select('country __v storeId').session(session).lean(); const countries = [...new Set(warehouses.map(row => row.country))];
     const profile = await DeliveryProfile.findOne({ publicId: id(request.params.publicId), country: { $in: countries } }).session(session); if (!profile) throw new AppError('Carrier not found in your warehouse market.', 404, 'DELIVERY_NOT_FOUND'); deliveryVersion(request.body.version, profile);
     if (same(profile.userId, access.actor._id) || same(profile.submittedByUserId, access.actor._id)) throw new AppError('A different Warehouse operator must review carrier verification.', 403, 'FOUR_EYES_REQUIRED');
-    if (decision !== 'suspend' && profile.verificationStatus !== 'submitted') throw new AppError('Only submitted verification can be reviewed.', 409, 'DELIVERY_REVIEW_STATE');
+    if (decision === 'cash' && profile.verificationStatus !== 'approved') throw new AppError('Approve this rider before changing cash collection.', 409, 'DELIVERY_REVIEW_STATE');
+    if (['approve', 'reject'].includes(decision) && profile.verificationStatus !== 'submitted') throw new AppError('Only submitted verification can be reviewed.', 409, 'DELIVERY_REVIEW_STATE');
     const carrier = await User.findOne({ _id: profile.userId, role: 'delivery', status: 'active', country: profile.country, platformAccessManagedAt: null }).session(session).lean();
     const market = access.countries.find(row => row.code === profile.country);
     if (!carrier || !market || carrier.currency !== market.currency) throw new AppError('Carrier account or market is unavailable.', 409, 'DELIVERY_ACTOR_INVALID');
@@ -191,6 +233,10 @@ export async function reviewDeliveryProfile(request) {
     const fencedCarrier = await User.updateOne({ _id: carrier._id, __v: carrier.__v || 0, role: 'delivery', status: 'active',
       country: profile.country, currency: carrier.currency, 'security.tokenVersion': carrier.security?.tokenVersion }, { $inc: { __v: 1 } }, { session });
     if (fencedCarrier.modifiedCount !== 1) throw new AppError('The carrier account changed. Reload before reviewing.', 409, 'DELIVERY_ACTOR_INVALID');
+    if (decision === 'cash') {
+      profile.codEnabled = String(request.body.codEnabled) === 'true'; profile.reviewReason = reason; profile.reviewedAt = new Date(); profile.reviewedByUserId = access.actor._id;
+      await profile.save({ session }); await audit(request, access, 'warehouse.carrier_cash_' + (profile.codEnabled ? 'allowed' : 'stopped'), profile, session); return profileView(profile);
+    }
     profile.verificationStatus = decision === 'approve' ? 'approved' : decision === 'suspend' ? 'suspended' : 'rejected'; profile.available = false; profile.codEnabled = decision === 'approve' && String(request.body.codEnabled) === 'true'; profile.reviewReason = reason; profile.reviewedAt = new Date(); profile.reviewedByUserId = access.actor._id; profile.approvedAt = decision === 'approve' ? new Date() : null; await profile.save({ session }); await audit(request, access, 'warehouse.carrier_' + profile.verificationStatus, profile, session); return profileView(profile);
   });
 }
@@ -198,7 +244,7 @@ export async function reviewDeliveryProfile(request) {
 export async function createDeliveryOffer(request) {
   const access = await assertWarehouseAccess(request); const shipment = await Shipment.findOne({ publicId: id(request.params.publicId) }); if (!shipment) throw new AppError('Shipment not found.', 404, 'SHIPMENT_NOT_FOUND'); await shipmentSource(shipment, { warehouseAccess: access });
   const carrier = await DeliveryProfile.findOne({ publicId: id(request.body.carrierPublicId), country: shipment.country, available: true, verificationStatus: 'approved' }); if (!carrier) throw new AppError('Approved available carrier not found.', 404, 'DELIVERY_NOT_FOUND');
-  return offerShipment({ shipment, request, version: request.body.version, deliveryUserId: carrier.userId, earningMinor: integer(request.body.earningMinor), currency: text(request.body.currency, 3), actorUserId: access.actor._id });
+  return offerShipment({ shipment, request, version: request.body.version, deliveryUserId: carrier.userId, earningMinor: request.body.earningAmount === undefined ? integer(request.body.earningMinor) : minorAmount(request.body.earningAmount, shipment.cod.currency), currency: text(request.body.currency, 3), actorUserId: access.actor._id });
 }
 
 /** Recovery uses current paid/authorized stock; it cannot ship an unpaid cart. */

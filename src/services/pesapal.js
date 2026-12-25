@@ -57,7 +57,7 @@ async function request(path, { method = 'GET', body, auth = true, tolerateBusine
       // A gateway error, lost response or unreadable reply cannot prove that an
       // external refund was rejected. Only failures before dispatch are safe to release.
       const failure = new AppError(dispatched
-        ? 'The Pesapal refund outcome is unknown. Reconcile the original request before any further disbursement.'
+        ? 'We do not know yet if Pesapal sent this refund. Check it before paying again.'
         : 'The Pesapal refund was not submitted. Check the payment provider configuration.',
       502, dispatched ? 'PESAPAL_REFUND_OUTCOME_UNKNOWN' : 'PESAPAL_REFUND_NOT_SUBMITTED');
       failure.ambiguous = dispatched;
@@ -128,7 +128,7 @@ export async function requestPesapalRefund({ confirmationCode, amount, username,
   const status = payload && !Array.isArray(payload) && typeof payload === 'object' ? code(payload.status) : '';
   const errorAbsent = payload?.error === undefined || payload?.error === null || payload?.error === '';
   if (status && (errorAbsent || code(payload.error) === status)) return payload;
-  const unknown = new AppError('The Pesapal refund outcome is unknown. Reconcile the original request before any further disbursement.', 502, 'PESAPAL_REFUND_OUTCOME_UNKNOWN');
+  const unknown = new AppError('We do not know yet if Pesapal sent this refund. Check it before paying again.', 502, 'PESAPAL_REFUND_OUTCOME_UNKNOWN');
   unknown.ambiguous = true;
   throw unknown;
 }

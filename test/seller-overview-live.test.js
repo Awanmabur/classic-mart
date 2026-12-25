@@ -153,6 +153,11 @@ test('approved seller overview is live, independently scoped, payment-aware and 
       assert.equal((await owner.client.get('/seller/overview').set('accept', 'application/json')).body.metrics.netSalesMinor, 0);
       await owner.client.get('/seller?period=30days').expect(308).expect('location', '/seller/overview?period=30days');
       await owner.client.get('/dashboard/seller-overview').expect(308).expect('location', '/seller/overview');
+      // The shop coach reads only this store, with the same access checks.
+      const coach = (await owner.client.get('/api/v1/seller/coach').expect(200)).body;
+      assert.equal(coach.store.publicId, store.publicId);
+      assert.equal(typeof coach.summary.prepare, 'number');
+      assert.ok(Array.isArray(coach.tips) && coach.tips.every(tip => typeof tip.text === 'string' && tip.href.startsWith('/')));
       await Store.updateOne({ _id: store._id }, { $set: { status: 'verified' } });
     });
 
@@ -241,6 +246,7 @@ test('approved seller overview is live, independently scoped, payment-aware and 
 
     await t.test('authorization rechecks fresh user/member/store/country and forbids customer and least privilege members', async () => {
       await buyer.client.get('/seller/overview').set('accept', 'application/json').expect(403);
+      await buyer.client.get('/api/v1/seller/coach').expect(403);
       assert.equal(await Store.countDocuments({ ownerUserId: buyer.user._id }), 0, 'role rejection must happen before store creation');
       await buyer.client.get('/seller').set('accept', 'application/json').expect(403);
       await buyer.client.get('/dashboard/seller-overview').set('accept', 'application/json').expect(403);

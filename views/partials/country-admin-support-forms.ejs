@@ -14,7 +14,7 @@ const supportLabel = value => String(value || '').replaceAll('_',' ');
   <div class="role-form-grid">
     <label>Queue<select name="queue"><% for(const choice of supportAdmin.filters.queues){ %><option value="<%= choice.value %>" <%= choice.value === supportAdmin.filters.queue ? 'selected' : '' %>><%= choice.value === 'all' ? 'All queues' : choice.label %></option><% } %></select></label>
     <label>Priority<select name="priority"><% for(const choice of supportAdmin.filters.priorities){ %><option value="<%= choice.value %>" <%= choice.value === supportAdmin.filters.priority ? 'selected' : '' %>><%= choice.value === 'all' ? 'All priorities' : choice.label %></option><% } %></select></label>
-    <label>Recorded SLA<select name="overdue"><option value="" <%= supportAdmin.filters.overdue ? '' : 'selected' %>>All requests</option><option value="1" <%= supportAdmin.filters.overdue ? 'selected' : '' %>>Overdue active requests</option></select></label>
+    <label>Deadline<select name="overdue"><option value="" <%= supportAdmin.filters.overdue ? '' : 'selected' %>>All requests</option><option value="1" <%= supportAdmin.filters.overdue ? 'selected' : '' %>>Overdue active requests</option></select></label>
   </div><div class="role-create-actions"><button class="outline-button" type="submit">Apply Support Filters</button></div>
 </form>
 <% if(supportTicket){ %>
@@ -24,7 +24,7 @@ const supportLabel = value => String(value || '').replaceAll('_',' ');
   <div class="role-form-grid">
     <label>Requester<input readonly value="<%= supportTicket.requester.name %>"></label><label>Contact<input readonly value="<%= supportTicket.requester.emailMasked %>"></label>
     <label>Owner<input readonly value="<%= supportTicket.owner?.name || 'Unassigned' %>"></label><label>Queue and priority<input readonly value="<%= supportTicket.queue + ' · ' + supportTicket.priority %>"></label>
-    <label>Recorded SLA due<input readonly value="<%= formatDate(supportTicket.slaDueAt) %>"></label><label>Created<input readonly value="<%= formatDate(supportTicket.createdAt) %>"></label>
+    <label>Deadline due<input readonly value="<%= formatDate(supportTicket.slaDueAt) %>"></label><label>Created<input readonly value="<%= formatDate(supportTicket.createdAt) %>"></label>
   </div>
   <% if(supportTicket.order){ %><p class="form-intro"><strong>Original order:</strong> <a class="plain-link" href="/admin/orders?country=<%= supportTicket.country %>&amp;record=<%= encodeURIComponent(supportTicket.order.publicId) %>"><%= supportTicket.order.publicId %></a> · <%= supportLabel(supportTicket.order.fulfillmentState) %> · <%= supportLabel(supportTicket.order.paymentState) %></p><% } %>
   <% if(supportTicket.independenceReason || supportTicket.sourceError){ %><p class="form-intro" role="status"><%= supportTicket.independenceReason || supportTicket.sourceError %></p><% } %>

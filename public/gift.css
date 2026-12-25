@@ -1,0 +1,26 @@
+/* A gift's receiver page: what is coming, and where and when. */
+.cm-gift-message { margin: 14px 0 0; padding: 14px 18px; border-left: 4px solid #ff6200; border-radius: 12px; background: rgba(255, 255, 255, .85); font-size: 18px; font-style: italic; color: #172033; }
+.cm-gift-page { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+.cm-gift-items ul { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.cm-gift-items li { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 10px; border: 1px solid #e6e9ee; border-radius: 16px; background: #fff; }
+.cm-gift-items img { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; background: #f5f6f8; }
+.cm-gift-items span { display: grid; gap: 2px; }
+.cm-gift-items small { color: #4f5965; }
+.cm-gift-stage { margin: 16px 0 0; font-weight: 700; color: #172033; }
+.cm-gift-when { margin: 6px 0 0; color: #4f5965; }
+.cm-gift-actions form { display: grid; gap: 12px; }
+.cm-gift-actions label { display: grid; gap: 4px; font-weight: 700; font-size: 14px; color: #172033; }
+.cm-gift-actions label small { font-weight: 500; color: #4f5965; }
+.cm-gift-actions input, .cm-gift-actions select { min-height: 44px; padding: 8px 12px; border: 1px solid #cfd5dc; border-radius: 12px; font: inherit; background: #fff; }
+.cm-gift-locate { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cm-gift-locate button { min-height: 44px; padding: 0 16px; border: 1px solid #172033; border-radius: 999px; background: #fff; color: #172033; font-weight: 700; cursor: pointer; }
+.cm-gift-city { margin: 0; color: #4f5965; }
+@media (max-width: 760px) { .cm-gift-page { grid-template-columns: 1fr; } }
+/* The giver's order page: the link to send. */
+.cm-gift-card { margin: 14px 0; padding: 14px 16px; border: 1px solid #ffd2b3; border-radius: 16px; background: #fff7f1; }
+.cm-gift-card h3 { margin: 0 0 6px; font-size: 17px; }
+.cm-gift-card p { margin: 0 0 10px; }
+.cm-gift-share { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.cm-gift-whatsapp { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; background: #1f9d55; color: #fff; font-weight: 800; text-decoration: none; }
+/* Checkout: the gift switch. */
+.checkout-gift-toggle strong { color: #172033; }

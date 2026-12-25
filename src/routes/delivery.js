@@ -6,6 +6,7 @@ import rateLimit from '../middleware/rate-limit.js';
 import { requireAuth, requireVerified, requireOnboarding } from '../middleware/auth.js';
 import { noStore } from '../middleware/request.js';
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
+import { minorAmount } from '../core/plain-amounts.js';
 import { setFlash } from '../middleware/view.js';
 import { liveSellerAccountHeader } from '../dashboard/live-account-header.js';
 import { DELIVERY_ROUTES, DELIVERY_PAGES, deliveryPath } from '../dashboard/delivery-routes.js';
@@ -15,6 +16,8 @@ import { deliveryAccess } from '../services/delivery-workspace-access.js';
 import { assertWarehouseAccess } from '../services/warehouse-operations.js';
 import { advanceDelivery, closeDeliveryException, createDeliveryOffer, deliveryEvidenceImage, loadDeliveryPage, loadWarehouseDeliveryPage, respondDeliveryOffer, reviewCodReceipt, reviewDeliveryProfile, saveDeliveryProfile, setDeliveryAvailability, uploadDeliveryEvidence } from '../services/delivery-workspace.js';
 import { savePayoutAccount, requestPayout } from '../services/payments.js';
+import { shareRiderLocation, stopRiderLocation } from '../services/delivery-live.js';
+import { receiveDoorReturn, recordDoorReturn } from '../services/door-trial.js';
 import { uploadVerificationImage } from '../services/media.js';
 
 const router = Router();
@@ -28,7 +31,7 @@ const upload = (request, response, next) => uploadVerificationImage(request, res
 const json = request => request.accepts(['html', 'json']) === 'json';
 const navigation = DELIVERY_PAGES.map(([id, label, icon, section, title, description]) => ({ id, label, icon, group: section, title, description, ready: true, href: DELIVERY_ROUTES[id] }));
 const warehouseRoutes = { ...WAREHOUSE_ROUTES, 'warehouse-carriers': '/warehouse/carriers', 'warehouse-deliveries': '/warehouse/deliveries' };
-const warehouseNavigation = [...DASHBOARD_PAGES.warehouse, ...[['warehouse-carriers', 'Carriers', 'i-user', 'Delivery', 'Carrier Verification', 'Review private carrier verification.'], ['warehouse-deliveries', 'Deliveries', 'i-truck', 'Delivery', 'Delivery Operations', 'Offer and review scoped carrier custody.']]].filter((row, index, rows) => rows.findIndex(item => item[0] === row[0]) === index).map(([id, label, icon, section, title, description]) => ({ id, label, icon, group: section, title, description, ready: true, href: warehouseRoutes[id] }));
+const warehouseNavigation = [...DASHBOARD_PAGES.warehouse, ...[['warehouse-carriers', 'Carriers', 'i-user', 'Delivery', 'Carrier Verification', 'Review private carrier verification.'], ['warehouse-deliveries', 'Deliveries', 'i-truck', 'Delivery', 'Delivery Operations', 'Offer parcels to riders and see who has them.']]].filter((row, index, rows) => rows.findIndex(item => item[0] === row[0]) === index).map(([id, label, icon, section, title, description]) => ({ id, label, icon, group: section, title, description, ready: true, href: warehouseRoutes[id] }));
 
 async function renderDelivery(request, response, mode, error = '') {
   const flow = await loadDeliveryPage(request, mode); flow.error = error; flow.actionKey = randomUUID();
@@ -53,7 +56,7 @@ for (const mode of ['carriers', 'deliveries']) {
 function action(path, fn, mode, message, { multipart = false, warehouse = false } = {}) {
   router.post(path, ...gates, warehouse ? verifyWarehouse : verifyCarrier, multipart ? uploadLimit : mutationLimit, ...(multipart ? [upload] : []), asyncHandler(async (request, response) => {
     try {
-      const result = await fn(request); if (json(request)) return response.json({ ok: true, record: result?.publicId ? { publicId: result.publicId } : result }); setFlash(request, 'success', message);
+      const result = await fn(request); if (json(request)) return response.json({ ok: true, record: result?.publicId ? { publicId: result.publicId } : result }); setFlash(request, 'success', typeof message === 'function' ? message(request, result) : message);
       let target = warehouse ? '/warehouse/' + mode : deliveryPath(mode);
       if (mode === 'jobs' && request.params.publicId) target += '?record=' + encodeURIComponent(request.params.publicId);
       return response.redirect(303, target);
@@ -63,19 +66,21 @@ function action(path, fn, mode, message, { multipart = false, warehouse = false 
     }
   }));
 }
-action('/delivery/profile', saveDeliveryProfile, 'profile', 'Delivery profile saved.');
+action('/delivery/profile', saveDeliveryProfile, 'profile', (request, result) => result?.verificationStatus === 'approved' ? 'You can take jobs now. Go available on your delivery page to receive offers.' : request.body?.action === 'submit' ? 'Sent for checking. We will tell you when you can start taking jobs.' : 'Delivery profile saved.');
 action('/delivery/profile/evidence', request => uploadDeliveryEvidence(request, { profile: true }), 'profile', 'Private verification image saved.', { multipart: true });
 action('/delivery/availability', setDeliveryAvailability, 'overview', 'Availability updated.');
 for (const decision of ['accept', 'decline']) action('/delivery/offers/:publicId/' + decision, request => respondDeliveryOffer(request, decision), 'offers', decision === 'accept' ? 'Delivery assigned to you.' : 'Offer declined.');
 action('/delivery/jobs/:publicId/evidence', uploadDeliveryEvidence, 'jobs', 'Private delivery evidence saved.', { multipart: true });
-action('/delivery/jobs/:publicId/cod-handover', request => uploadDeliveryEvidence(request, { cod: true }), 'jobs', 'Cash receipt recorded for independent Warehouse review.', { multipart: true });
-for (const status of ['picked_up', 'in_transit', 'delivered', 'failed', 'rescheduled', 'return_to_sender', 'returned']) action('/delivery/jobs/:publicId/' + status, request => advanceDelivery(request, status), 'jobs', 'Delivery custody updated.');
-action('/warehouse/carriers/:publicId/review', reviewDeliveryProfile, 'carriers', 'Carrier verification reviewed.', { warehouse: true });
-action('/warehouse/deliveries/:publicId/offer', createDeliveryOffer, 'deliveries', 'Explicit delivery offer created.', { warehouse: true });
-action('/warehouse/deliveries/:publicId/review-cod', reviewCodReceipt, 'deliveries', 'Cash receipt reviewed for Finance.', { warehouse: true });
-action('/warehouse/delivery-exceptions/:publicId/resolve', closeDeliveryException, 'deliveries', 'Delivery exception reviewed.', { warehouse: true });
+action('/delivery/jobs/:publicId/door-return', recordDoorReturn, 'jobs', 'Saved what the buyer gave back at the door.');
+action('/delivery/jobs/:publicId/cod-handover', request => uploadDeliveryEvidence(request, { cod: true }), 'jobs', 'Cash receipt saved. The warehouse will check it.', { multipart: true });
+for (const status of ['picked_up', 'in_transit', 'delivered', 'failed', 'rescheduled', 'return_to_sender', 'returned']) action('/delivery/jobs/:publicId/' + status, request => advanceDelivery(request, status), 'jobs', 'Delivery updated.');
+action('/warehouse/carriers/:publicId/review', reviewDeliveryProfile, 'carriers', 'Rider decision saved.', { warehouse: true });
+action('/warehouse/deliveries/:publicId/offer', createDeliveryOffer, 'deliveries', 'Offer sent to the rider. They have 15 minutes to accept.', { warehouse: true });
+action('/warehouse/deliveries/:publicId/door-return-received', receiveDoorReturn, 'deliveries', 'Items given back at the door received.', { warehouse: true });
+action('/warehouse/deliveries/:publicId/review-cod', reviewCodReceipt, 'deliveries', 'Cash received. Finance can confirm it now.', { warehouse: true });
+action('/warehouse/delivery-exceptions/:publicId/resolve', closeDeliveryException, 'deliveries', 'Problem report updated.', { warehouse: true });
 // Existing logistics forms use the same current transactional boundaries.
-action('/operations/logistics/delivery/:publicId/review', reviewDeliveryProfile, 'carriers', 'Carrier verification reviewed.', { warehouse: true });
+action('/operations/logistics/delivery/:publicId/review', reviewDeliveryProfile, 'carriers', 'Rider decision saved.', { warehouse: true });
 action('/operations/logistics/shipments/:publicId/offer', createDeliveryOffer, 'deliveries', 'Delivery offer created.', { warehouse: true });
 action('/operations/logistics/exceptions/:publicId/resolve', closeDeliveryException, 'deliveries', 'Exception reviewed.', { warehouse: true });
 
@@ -84,10 +89,14 @@ action('/delivery/earnings/accounts', async request => {
   const input = payoutAccountInput.parse(request.body); await deliveryAccess(request, { approved: true });
   const destination = input.method === 'bank' ? { beneficiary_name: input.beneficiaryName, account_bank: input.institution, account_number: input.account } : { beneficiary_name: input.beneficiaryName, network: input.institution, phone: input.account };
   return savePayoutAccount(request, { method: input.method, label: input.label, destination });
-}, 'earnings', 'Payout destination submitted for independent Finance verification.');
+}, 'earnings', 'Payout account saved. Finance will check it before your first payout.');
 action('/delivery/earnings/payouts', async request => {
-  await deliveryAccess(request, { approved: true }); const input = z.object({ payoutAccountId: z.string().min(5).max(100), amountMinor: z.coerce.number().int().positive().safe(), idempotencyKey: z.string().min(8).max(120) }).parse(request.body); return requestPayout(request, input);
-}, 'earnings', 'Available earnings reserved for Finance payout review.');
+  const { market } = await deliveryAccess(request, { approved: true }); const { payoutAmount, ...body } = request.body || {}; const input = z.object({ payoutAccountId: z.string().min(5).max(100), amountMinor: z.coerce.number().int().positive().safe(), idempotencyKey: z.string().min(8).max(120) }).parse(payoutAmount === undefined ? body : { ...body, amountMinor: minorAmount(payoutAmount, market.currency) }); return requestPayout(request, input);
+}, 'earnings', 'Payout requested. Finance will review it.');
+// Live location for the buyer, sent by the rider's phone every few seconds while the parcel is with them.
+const locationLimit = rateLimit({ scope: 'delivery:location', windowMs: 15 * 60_000, limit: 200, standardHeaders: 'draft-8', legacyHeaders: false });
+router.post('/delivery/jobs/:publicId/location', ...gates, verifyCarrier, locationLimit, asyncHandler(async (request, response) => response.json(await shareRiderLocation(request))));
+router.post('/delivery/jobs/:publicId/location/stop', ...gates, verifyCarrier, mutationLimit, asyncHandler(async (request, response) => response.json(await stopRiderLocation(request))));
 for (const warehouse of [false, true]) router.get((warehouse ? '/warehouse' : '/delivery') + '/evidence/:publicId', ...gates, warehouse ? verifyWarehouse : verifyCarrier, asyncHandler(async (request, response) => {
   const image = await deliveryEvidenceImage(request, { warehouse }); response.set('Content-Disposition', 'inline'); response.set('X-Content-Type-Options', 'nosniff'); return response.type('image/webp').send(image);
 }));

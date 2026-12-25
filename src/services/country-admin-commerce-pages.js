@@ -148,10 +148,10 @@ function metrics(summary,kind,context) {
   const count=list=>summary.filter(row=>!list||list.includes(row._id.status)).reduce((sum,row)=>integer(sum+row.count),0);
   const money=list=>{const totals=new Map();for(const row of summary)if(list.includes(row._id.status))totals.set(row._id.currency,integer((totals.get(row._id.currency)||0)+integer(row.amountMinor)));return totals.size?[...totals].sort(([a],[b])=>a.localeCompare(b)).map(([currency,amount])=>new Intl.NumberFormat(context.actor.locale||'en',{style:'currency',currency,currencyDisplay:'code',maximumFractionDigits:['UGX','RWF'].includes(currency)?0:2}).format(amount/(['UGX','RWF'].includes(currency)?1:100))).join(' · '):'—';};
   const item=(label,value,detail)=>({label,value:String(value),detail});
-  if(kind==='orders')return [item('Orders',count(),'All source orders in the selected markets'),item('Paid orders',count(['paid','partially_refunded','refunded']),'Recorded payment outcomes'),item('Order value',money(states.orders),'Order value separated by currency'),item('Awaiting payment',count(['pending_payment','payment_failed']),'Orders requiring a verified payment outcome')];
-  if(kind==='returns')return [item('Return requests',count(),'Returns joined to their original orders'),item('Awaiting decision',count(['requested']),'Delivered goods requiring review'),item('Goods in review',count(['approved','awaiting_return','received']),'Actual receipt and warehouse inspections'),item('Ready for resolution',count(['refund_pending','exchange_pending']),'Inspected goods awaiting independent resolution')];
-  if(kind==='payments')return [item('Captured value',money(['succeeded','partially_refunded','refunded']),'Verified payment records separated by currency'),item('Payments',count(),'Payments joined to their original orders'),item('Awaiting outcome',count(['created','requires_action','pending','pending_collection']),'Provider verification or cash reconciliation required'),item('Failed or reversed',count(['failed','reversed']),'Actual recorded provider outcomes')];
-  if(kind==='refunds')return [item('Completed value',money(['completed']),'Confirmed refund outcomes separated by currency'),item('Refunds',count(),'Refunds bound to original payments'),item('Awaiting confirmation',count(['pending','processing']),'Reservations awaiting evidence of disbursement'),item('Failed refunds',count(['failed']),'Recorded failures requiring review')];
+  if(kind==='orders')return [item('Orders',count(),'All source orders in the selected markets'),item('Paid orders',count(['paid','partially_refunded','refunded']),'Payments received'),item('Order value',money(states.orders),'Order value separated by currency'),item('Awaiting payment',count(['pending_payment','payment_failed']),'Orders requiring a verified payment outcome')];
+  if(kind==='returns')return [item('Return requests',count(),'Returns joined to their original orders'),item('Awaiting decision',count(['requested']),'Delivered goods requiring review'),item('Goods in review',count(['approved','awaiting_return','received']),'Back at the warehouse or being inspected'),item('Ready for resolution',count(['refund_pending','exchange_pending']),'Inspected and waiting for a refund or exchange')];
+  if(kind==='payments')return [item('Captured value',money(['succeeded','partially_refunded','refunded']),'Verified payment records separated by currency'),item('Payments',count(),'Payments joined to their original orders'),item('Awaiting outcome',count(['created','requires_action','pending','pending_collection']),'Provider verification or cash reconciliation required'),item('Failed or reversed',count(['failed','reversed']),'Did not go through at the payment provider')];
+  if(kind==='refunds')return [item('Completed value',money(['completed']),'Confirmed refund outcomes separated by currency'),item('Refunds',count(),'Refunds bound to original payments'),item('Awaiting confirmation',count(['pending','processing']),'Waiting for proof of payment'),item('Failed refunds',count(['failed']),'Recorded failures requiring review')];
   return [item('Provider events',count(),'Verified events matched to scoped payments'),item('Processed',count(['processed']),'Worker outcomes already recorded'),item('Awaiting processing',count(['received','processing']),'Queued provider verification'),item('Replay eligible',count(['failed','dead','ignored']),'Failed events requiring a reasoned replay')];
 }
 export async function loadCountryAdminCommercePage(request,pageId) {
@@ -188,8 +188,8 @@ export async function loadCountryAdminCommercePage(request,pageId) {
     filters:{...filter,country:context.country,statuses:[{value:'all',label:'All statuses'},...states[filter.kind].map(value=>({value,label:human(value)}))]},page:paged.page,
     pagination:{...paged.page,nextHref:paged.page.hasMore?href(base,query,{after:paged.page.next}):''},exportHref:href(base+'/export.csv',query),tableTitle:human(filter.kind),create:null,
     insights:[{text:'Orders, physical returns and payment outcomes follow their recorded source evidence.',href:'/admin/returns',label:'Review returns'}],
-    workflow:[{title:'Review source records',text:'Open an order to inspect its seller partitions, shipment proof and payment records.',href:'/admin/orders',label:'Review orders'},
-      {title:'Confirm inspected resolution',text:'Review the actual receipt, warehouse inspection and independently confirmed refund.',href:'/admin/returns',label:'Review returns'}]};
+    workflow:[{title:'Open the record',text:'Open an order to see its sellers, delivery proof and payment.',href:'/admin/orders',label:'Review orders'},
+      {title:'Confirm inspected resolution',text:'Check that the goods came back, were inspected and that the refund was paid.',href:'/admin/returns',label:'Review returns'}]};
 }
 
 export const countryAdminCommerceCsvCell = csvCell;
@@ -223,10 +223,10 @@ export async function mutateCountryAdminReturn(request,id,action,body={}) {
       if(Number(row.__v||0)!==parsed.version)throw new AppError('This return changed. Reload its current record.',409,'ADMIN_COMMERCE_VERSION_CONFLICT');
       if(row.financeReferral?.requestedAt)return {publicId:row.publicId,status:row.status,version:row.__v,alreadyReferred:true};
       await returnFinancialAllocations({returnRequest:row,order:row.order,session,requireReferral:false});await fenceCountryAdminAccess(fresh,session);
-      const updated=await ReturnRequest.findOneAndUpdate({_id:row._id,__v:parsed.version,status:'refund_pending'},{$set:{financeReferral:{requestedAt:new Date(),requestedByUserId:fresh.actor._id,note:parsed.note}},$push:{timeline:{type:'return.finance_referred',message:'Inspected refund referred for independent financial review.',actorUserId:fresh.actor._id,at:new Date()}},$inc:{__v:1}},{session,returnDocument:'after'});
+      const updated=await ReturnRequest.findOneAndUpdate({_id:row._id,__v:parsed.version,status:'refund_pending'},{$set:{financeReferral:{requestedAt:new Date(),requestedByUserId:fresh.actor._id,note:parsed.note}},$push:{timeline:{type:'return.finance_referred',message:'Refund sent to Finance to check and pay.',actorUserId:fresh.actor._id,at:new Date()}},$inc:{__v:1}},{session,returnDocument:'after'});
       if(!updated)throw new AppError('The inspected return changed.',409,'ADMIN_COMMERCE_VERSION_CONFLICT');
       await queueFinanceAlert({country:row.country,kind:'priority',href:'/finance/refunds?return='+encodeURIComponent(row.publicId)},session);
-      await Notification.create([{publicId:publicId('ntf'),userId:row.userId,country:row.country,type:'return_update',title:'Return refund under review',body:row.publicId+': The inspected refund is awaiting independent payment review.',href:'/returns'}],{session});
+      await Notification.create([{publicId:publicId('ntf'),userId:row.userId,country:row.country,type:'return_update',title:'Return refund under review',body:row.publicId+': Your return was checked. Finance is now reviewing your refund. Nothing has been paid yet.',href:'/returns'}],{session});
       await writeAudit(request,'admin.return_finance_referred',{actor:fresh.actor,targetType:'return',targetPublicId:row.publicId,country:row.country,session});return {publicId:updated.publicId,status:updated.status,version:Number(updated.__v||0)};
     });
   }else throw new AppError('Return action not found.',404,'ADMIN_RETURN_ACTION_INVALID');
@@ -245,7 +245,7 @@ export async function requestCountryAdminRefund(request,body={}) {
   const parsed=z.object({orderId:identifier,returnPublicId:identifier,returnVersion:version,version,reason:z.string().trim().min(3).max(300),idempotencyKey:z.string().trim().min(12).max(120),amountMinor:z.coerce.number().int().positive().max(2_000_000_000).optional()}).parse(body);
   const context=await countryAdminAccess(request,{country:''}),returned=await record(context,'returns',parsed.returnPublicId);independentReturn(returned,context.actor);
   if(returned.orderPublicId!==parsed.orderId)throw new AppError('The refund order does not match the inspected return.',409,'RETURN_REFUND_BINDING_CONFLICT');
-  if(Object.keys(body).some(key=>key.startsWith('line:'))||body.allocations)throw new AppError('Return refunds use the immutable inspected line allocations.',422,'RETURN_REFUND_ALLOCATION_MISMATCH');
+  if(Object.keys(body).some(key=>key.startsWith('line:'))||body.allocations)throw new AppError('Refunds use the items the warehouse checked.',422,'RETURN_REFUND_ALLOCATION_MISMATCH');
   const result=await createRefund(adminRequest(request),parsed),fresh=await countryAdminAccess(request,{country:''});return refundDto(await record(fresh,'refunds',result.publicId),fresh.actor);
 }
 async function pendingRefund(request,id,{session=null}={}) {
@@ -253,7 +253,7 @@ async function pendingRefund(request,id,{session=null}={}) {
   if(!row.returnPublicId||!row.returnRequestId)throw new AppError('An inspected return binding is required for this refund.',409,'RETURN_REFUND_BINDING_REQUIRED');
   const returned=await record(context,'returns',row.returnPublicId,{session});
   if(!same(returned._id,row.returnRequestId)||returned.refundPublicId!==row.publicId||!same(returned.orderId,row.orderId))throw new AppError('Refund evidence needs a matching inspected return.',409,'RETURN_REFUND_BINDING_CONFLICT');
-  if(same(row.requestedByUserId,context.actor._id))throw new AppError('A different operator must confirm refund disbursement.',403,'FOUR_EYES_REQUIRED');
+  if(same(row.requestedByUserId,context.actor._id))throw new AppError('A different person must confirm this refund was paid.',403,'FOUR_EYES_REQUIRED');
   independentReturn(returned,context.actor);
   return {context,row,returned};
 }
@@ -269,7 +269,7 @@ export async function uploadCountryAdminRefundEvidence(request,id,body,file) {
 export async function completeCountryAdminRefund(request,id,body={}) {
   const parsed=z.object({version,reference:z.string().trim().min(4).max(180),evidencePublicId:identifier}).parse(body),{context,row,returned}=await pendingRefund(request,id);
   const evidence=await EvidenceDocument.exists({_id:mongoose.trusted({$in:returned.evidenceDocumentIds}),publicId:parsed.evidencePublicId,ownerUserId:context.actor._id,country:row.order.country,contextType:'return',contextPublicId:returned.publicId,refundPublicId:row.publicId,documentType:'refund_disbursement',status:'ready'});
-  if(!evidence)throw new AppError('Attach your ready refund disbursement evidence to this inspected return.',422,'REFUND_EVIDENCE_REQUIRED');
+  if(!evidence)throw new AppError('Attach the receipt that shows the refund was paid.',422,'REFUND_EVIDENCE_REQUIRED');
   const completed=await completeManualRefund(adminRequest(request,{requiredRefundEvidencePublicId:parsed.evidencePublicId}),identifier.parse(id),{version:parsed.version,reference:parsed.reference});
   const fresh=await countryAdminAccess(request,{country:''});return refundDto(await record(fresh,'refunds',completed.publicId),fresh.actor);
 }

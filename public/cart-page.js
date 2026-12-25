@@ -74,8 +74,12 @@
     return document.querySelector('input[name="delivery"]:checked')?.value || 'standard';
   }
 
+  function sharedChosen() {
+    return selectedDelivery() === 'standard' && Boolean(document.querySelector('#checkoutShared')?.checked) && !document.querySelector('#checkoutSharedField')?.hidden;
+  }
+
   function selectedPayment() {
-    return document.querySelector('input[name="payment"]:checked')?.value || 'card';
+    return document.querySelector('input[name="payment"]:checked')?.value || 'mobile';
   }
 
   function calculateTotals() {
@@ -123,6 +127,7 @@
           <div class="cart-item-meta"><span>${escapeHtml(product.category || 'product')}</span><b>${escapeHtml(product.brand || 'Classic Mart')}</b></div>
           <a href="/products/${encodeURIComponent(product.id)}"><h3>${escapeHtml(product.name)}</h3></a>
           <p>${escapeHtml(product.shippingInformation || 'Ready for marketplace delivery')}</p>
+          ${product.doorTrial ? '<span class="cm-cart-door-trial">Try at the door</span>' : ''}
           <div class="cart-item-bottom">
             <div class="cart-quantity" aria-label="Quantity for ${escapeHtml(product.name)}"><button data-cart-minus="${escapeHtml(lineId)}" type="button" aria-label="Decrease quantity">−</button><strong>${quantity}</strong><button data-cart-plus="${escapeHtml(lineId)}" type="button" aria-label="Increase quantity">+</button></div>
             <button class="cart-item-action" data-save-later="${escapeHtml(lineId)}" data-product-id="${escapeHtml(product.id)}" type="button">Save for later</button>
@@ -197,7 +202,10 @@
     const grid = $('#cartRecommendedGrid');
     if (!section || !grid) return;
 
-    const existingIds = new Set(entries().map(({ product }) => String(product.id)));
+    const existingIds = new Set([
+      ...entries().map(({ product }) => String(product?.id || '')),
+      ...(window.ClassicMartCart?.getItems?.() || []).map(item => String(item.productId || item.product?.id || '')),
+    ]);
     const mergedCatalog = catalog.filter((product, index, items) =>
       product && product.id && items.findIndex(item => String(item.id) === String(product.id)) === index
     );
@@ -207,15 +215,21 @@
       .slice(0, 4);
 
     section.hidden = !list.length;
+    // The same product card as the home page: photo, name, price, rating,
+    // and Add to cart beside Buy now.
     grid.innerHTML = list.map(product => `
-      <article class="cart-recommend-card">
-        <a class="cart-recommend-image" href="/products/${encodeURIComponent(product.id)}">${imageMarkup(product)}</a>
-        <div class="cart-recommend-copy">
-          <span class="cart-recommend-category">${escapeHtml(product.category || 'Marketplace pick')}</span>
-          <a href="/products/${encodeURIComponent(product.id)}"><h3>${escapeHtml(product.name)}</h3></a>
-          <p>${escapeHtml(product.subtitle || product.brand || 'Recommended for your order')}</p>
-          <div class="cart-recommend-rating"><span aria-hidden="true">★</span><strong>${Number(product.rating || 0) > 0 ? Number(product.rating).toFixed(1) : 'New'}</strong><small>${Number(product.reviews || 0) ? `${Number(product.reviews)} reviews` : 'No reviews yet'}</small></div>
-          <div class="cart-recommend-price"><strong>${money(product.price)}</strong><button data-recommend-add="${product.id}" type="button" aria-label="Add ${escapeHtml(product.name)} to cart"><img src="/assets/icons/cart-plus.svg" alt=""><span>Add</span></button></div>
+      <article class="product-card cart-recommend-product" data-product-id="${escapeHtml(product.id)}">
+        <a class="product-image" href="/products/${encodeURIComponent(product.id)}" aria-label="${escapeHtml(product.name)}">${imageMarkup(product)}<span class="category-badge">${escapeHtml(product.categoryName || product.category || 'Marketplace pick')}</span></a>
+        <div class="product-info">
+          <h3><a href="/products/${encodeURIComponent(product.id)}">${escapeHtml(product.name)}</a></h3>
+          <div class="product-meta-row">
+            <div class="price"><strong>${money(product.price)}</strong></div>
+            <div class="rating"><span class="rating-star" aria-hidden="true">★</span><strong>${Number(product.reviews || 0) ? Number(product.rating || 0).toFixed(1) : 'New'}</strong><span>(${Number(product.reviews || 0)})</span></div>
+          </div>
+          <div class="card-buy-row">
+            <button class="add-cart" data-recommend-add="${escapeHtml(product.id)}" type="button" aria-label="Add ${escapeHtml(product.name)} to cart">Add to cart</button>
+            <button class="add-cart buy-now-card" data-recommend-buy="${escapeHtml(product.id)}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
+          </div>
         </div>
       </article>`).join('');
   }
@@ -231,15 +245,22 @@
       city: String(data.get('city') || '').trim(),
       country: String(data.get('country') || '').trim(),
       note: String(data.get('note') || '').trim(),
+      landmark: String(data.get('landmark') || '').trim(),
       delivery: selectedDelivery(),
       payment: selectedPayment(),
       pickupPointId: $('#checkoutPickupPoint')?.value || '',
+      gift: giftOn() ? { from: $('#checkoutGiftFrom')?.value.trim() || '', message: $('#checkoutGiftMessage')?.value.trim() || '' } : null,
     };
   }
 
   function validateCheckout() {
     const form = $('#checkoutDetailsForm');
-    const requiredBase = ['#checkoutName', '#checkoutEmail', '#checkoutPhone', '#checkoutAddress', '#checkoutCity', '#checkoutCountry'];
+    // Many delivery places have no street name: a landmark is enough.
+    const address = $('#checkoutAddress');
+    const landmark = $('#checkoutLandmark')?.value.trim() || '';
+    if (address && !address.value.trim() && landmark.length >= 2) address.value = `Near ${landmark}`.slice(0, 240);
+    const requiredBase = giftOn() ? ['#checkoutGiftFrom', '#checkoutName', '#checkoutEmail', '#checkoutPhone', '#checkoutCity', '#checkoutCountry']
+      : ['#checkoutName', '#checkoutEmail', '#checkoutPhone', '#checkoutAddress', '#checkoutCity', '#checkoutCountry'];
     const firstInvalid = requiredBase.map(selector => $(selector)).find(input => input && !input.checkValidity());
     if (firstInvalid) {
       firstInvalid.reportValidity();
@@ -260,12 +281,21 @@
     const data = checkoutData();
     const quotedHours = Number(checkoutReview?.delivery?.slaHours || 0);
     const estimate = quotedHours > 0 ? ` · Estimated within ${quotedHours} hours` : '';
+    const shared = checkoutReview?.delivery?.sharedDelivery;
     const deliveryLabels = {
-      standard: 'Standard delivery' + estimate,
+      standard: shared ? `Shared delivery with neighbours · ${sharedDay(shared.runDate)}` : 'Standard delivery' + estimate,
       express: 'Express delivery' + estimate,
-      pickup: 'Store pickup · Collection notice will be sent'
+      pickup: checkoutReview?.delivery?.pickupPoint?.agent ? `Collect at ${checkoutReview.delivery.pickupPoint.name} · We will send your collection code` : 'Store pickup · Collection notice will be sent'
     };
     renderConfirmItems();
+    if (data.gift) {
+      $('#confirmDelivery').innerHTML = `
+      <span class="confirm-detail-icon"><img src="/assets/icons/location-dot.svg" alt=""></span>
+      <div><strong><span>A gift for ${escapeHtml(data.name)}</span></strong><p><span>${escapeHtml(data.city)}, ${escapeHtml(data.country)}</span> · <span>They choose the address and the time.</span></p><small>${escapeHtml(data.phone)} · <span>Your receipt goes to ${escapeHtml(data.email)}</span></small><b>${escapeHtml(deliveryLabels[data.delivery])}</b>${data.gift.message ? `<em>${escapeHtml(data.gift.message)}</em>` : ''}</div>`;
+      $('#confirmPayment').innerHTML = paymentSummary(data);
+      updateTotalElements();
+      return;
+    }
     $('#confirmDelivery').innerHTML = `
       <span class="confirm-detail-icon"><img src="/assets/icons/location-dot.svg" alt=""></span>
       <div><strong>${escapeHtml(data.name)}</strong><p>${escapeHtml(data.address)}, ${escapeHtml(data.city)}, ${escapeHtml(data.country)}</p><small>${escapeHtml(data.phone)} · ${escapeHtml(data.email)}</small><b>${escapeHtml(deliveryLabels[data.delivery])}</b>${data.note ? `<em>Note: ${escapeHtml(data.note)}</em>` : ''}</div>`;
@@ -310,6 +340,8 @@
       if (id) snapshots[id] = item.product || item;
     });
     renderCartItems();
+    // Never suggest something that is already in the cart.
+    renderRecommendations();
   }
 
   window.addEventListener('pageshow', refreshCartFromStore);
@@ -318,18 +350,164 @@
     refreshCartFromStore();
   });
 
+  // Guests may opt in to keeping their contact details on this device only.
+  // Nothing is stored unless they tick the box, and unticking erases it.
+  const rememberKey = 'classic-mart:guest-checkout:v1';
+  const rememberedFields = [['Name', 'name'], ['Email', 'email'], ['Phone', 'phone'], ['Address', 'address'], ['City', 'city'], ['Landmark', 'landmark'], ['Note', 'note']];
+  let guestCheckout = false;
+  function readRemembered() {
+    try { const value = JSON.parse(localStorage.getItem(rememberKey) || 'null'); return value && typeof value === 'object' ? value : null; } catch { return null; }
+  }
   function prefillCheckout() {
-    // Checkout personal data is collected only by the server-authoritative checkout flow, never browser storage.
+    // The town chosen on a product ("Deliver to") starts the checkout city.
+    try {
+      const city = $('#checkoutCity');
+      const chosen = localStorage.getItem('classic-mart:delivery-city:v1');
+      if (city && !city.value && chosen) city.value = chosen.slice(0, 120);
+    } catch { /* Storage is optional. */ }
+    const saved = readRemembered();
+    if (!saved) return;
+    for (const [field, key] of rememberedFields) {
+      const input = $('#checkout' + field);
+      if (input && !input.value && typeof saved[key] === 'string') input.value = saved[key].slice(0, 500);
+    }
+    const remember = $('#checkoutRemember');
+    if (remember) remember.checked = true;
+  }
+  function rememberCheckout(data) {
+    try {
+      // A gift's name and phone are the receiver's, not this shopper's.
+      if (!guestCheckout || data.gift) return;
+      if (!$('#checkoutRemember')?.checked) { localStorage.removeItem(rememberKey); return; }
+      localStorage.setItem(rememberKey, JSON.stringify(Object.fromEntries(rememberedFields.map(([, key]) => [key, String(data[key] || '')]))));
+    } catch { /* Storage is optional. */ }
   }
 
+  // The landmark and an optional map pin travel in the delivery note, which
+  // riders and sellers already see on the order.
+  let pinnedLocation = null;
+  function deliveryNote(data) {
+    const parts = [];
+    if (data.landmark) parts.push(`Landmark: ${data.landmark}`);
+    if (pinnedLocation) parts.push(`Map pin: https://maps.google.com/?q=${pinnedLocation.lat},${pinnedLocation.lng} (±${pinnedLocation.accuracy} m)`);
+    const prefix = parts.join(' · ');
+    if (!prefix) return data.note;
+    return (data.note ? `${prefix} · ${data.note}` : prefix).slice(0, 500);
+  }
   function contactData(data = checkoutData()) {
-    return { fullName: data.name, email: data.email, phone: data.phone, address: data.address, city: data.city, country: data.country, note: data.note };
+    if (data.gift) return { fullName: data.name, email: data.email, phone: data.phone, address: GIFT_ADDRESS, city: data.city, country: data.country, note: '' };
+    return { fullName: data.name, email: data.email, phone: data.phone, address: data.address, city: data.city, country: data.country, note: deliveryNote(data) };
+  }
+
+  $('#checkoutLocate')?.addEventListener('click', () => {
+    const status = $('#checkoutLocationStatus');
+    const button = $('#checkoutLocate');
+    if (pinnedLocation) {
+      pinnedLocation = null;
+      button.querySelector('span').textContent = 'Share my location';
+      if (status) status.textContent = 'Location removed.';
+      return;
+    }
+    if (!navigator.geolocation) { if (status) status.textContent = 'This browser cannot share a location. Type a landmark instead.'; return; }
+    if (status) status.textContent = 'Finding you…';
+    button.disabled = true;
+    navigator.geolocation.getCurrentPosition(position => {
+      button.disabled = false;
+      const round = value => Math.round(value * 100000) / 100000;
+      pinnedLocation = { lat: round(position.coords.latitude), lng: round(position.coords.longitude), accuracy: Math.max(1, Math.round(position.coords.accuracy || 0)) };
+      button.querySelector('span').textContent = 'Remove location';
+      if (status) status.textContent = `Location pinned (within about ${pinnedLocation.accuracy} m). The rider gets a map link.`;
+    }, error => {
+      button.disabled = false;
+      if (status) status.textContent = error?.code === 1 ? 'Location permission was declined. Type a landmark instead.' : 'Your location could not be found. Type a landmark instead.';
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  });
+
+  // A cart someone asked this shopper to pay for: deliver to that person.
+  const prefillKey = 'classic-mart:checkout-prefill:v1';
+  function sharedPrefill() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(prefillKey) || 'null');
+      return value && value.source === 'shared-cart' && Date.now() - Number(value.at || 0) < 6 * 60 * 60_000 ? value : null;
+    } catch { return null; }
+  }
+  function applySharedPrefill() {
+    const prefill = sharedPrefill();
+    const note = $('#checkoutSharedNote');
+    if (!prefill) { if (note) note.hidden = true; return; }
+    const to = prefill.deliverTo || {};
+    // The shopper's own cart from a WhatsApp or SMS chat: their number is filled in.
+    if (prefill.channel === 'whatsapp' || prefill.channel === 'sms') {
+      const phone = $('#checkoutPhone');
+      if (phone && to.phone && !phone.value) phone.value = String(to.phone).slice(0, 32);
+      const updates = $('#checkoutWhatsapp');
+      if (updates && prefill.channel === 'whatsapp') updates.checked = true;
+      if (note) {
+        const skipped = (prefill.skipped || []).length;
+        note.textContent = `Your cart from ${prefill.channel === 'sms' ? 'SMS' : 'WhatsApp'} is ready. Add where to deliver, then pay.${skipped ? ` ${skipped} item${skipped === 1 ? ' is' : 's are'} no longer available.` : ''}`;
+        note.hidden = false;
+      }
+      return;
+    }
+    // Paying for someone else's cart already sends it to them.
+    const giftField = $('#checkoutGiftField');
+    if (giftField) giftField.hidden = true;
+    for (const [field, key] of [['Name', 'fullName'], ['Phone', 'phone'], ['Address', 'address'], ['City', 'city'], ['Note', 'note']]) {
+      const input = $('#checkout' + field);
+      if (input && to[key]) input.value = String(to[key]).slice(0, 500);
+    }
+    if (note) {
+      const who = prefill.requesterName || 'your friend';
+      const skipped = (prefill.skipped || []).length;
+      note.textContent = `You are paying for ${who}'s cart.${to.fullName ? ` It will be delivered to ${to.fullName}.` : ' Enter the delivery details they gave you.'} Use your own email so the receipt comes to you.${skipped ? ` ${skipped} item(s) could not be added because they sold out.` : ''}`;
+      note.hidden = false;
+    }
   }
 
   function addressSource() {
+    if (giftOn()) return {};
     const address = savedAddresses.find(row => row.id === $('#checkoutSavedAddress')?.value);
     return address ? { addressPublicId: address.id, addressVersion: address.version } : {};
   }
+
+  // "Send this as a gift": the name and phone become the receiver's, who
+  // chooses the address and time later from a private link. A gift is paid
+  // before it leaves, and is delivered, so cash on delivery and pickup go.
+  const GIFT_ADDRESS = 'The receiver will confirm the address';
+  const giftLabels = [['#checkoutName', 'Full name', "Receiver's full name"], ['#checkoutPhone', 'Phone number', "Receiver's phone number"],
+    ['#checkoutEmail', 'Email address', 'Your email (for the receipt)'], ['#checkoutCity', 'City / town', "Receiver's city / town"]];
+  const giftKept = {};
+  function giftOn() { return Boolean($('#checkoutGift')?.checked); }
+  function applyGiftMode(on) {
+    $('#checkoutGiftFields').hidden = !on;
+    $('#checkoutGiftFrom').required = on;
+    for (const [selector, plain, gift] of giftLabels) {
+      const label = $(selector)?.previousElementSibling;
+      if (label) label.textContent = on ? gift : plain;
+    }
+    // The shopper's own name and phone are kept aside while they enter the receiver's.
+    for (const field of ['Name', 'Phone']) {
+      const input = $('#checkout' + field);
+      if (!input) continue;
+      if (on) { giftKept[field] = input.value; input.value = ''; }
+      else if (!input.value && giftKept[field]) input.value = giftKept[field];
+    }
+    const hide = [$('#checkoutAddress')?.closest('label'), $('.checkout-landmark-row'), $('#checkoutNote')?.closest('label'), $('#savedAddressField'), $('#checkoutRememberField')];
+    hide.forEach(element => { if (!element) return; if (on) { element.dataset.giftHidden = element.hidden ? 'was' : 'yes'; element.hidden = true; } else if (element.dataset.giftHidden) { element.hidden = element.dataset.giftHidden === 'was'; delete element.dataset.giftHidden; } });
+    $('#checkoutAddress').required = !on;
+    for (const [name, blocked, fallback] of [['payment', 'cod', 'mobile'], ['delivery', 'pickup', 'standard']]) {
+      const option = $(`input[name="${name}"][value="${blocked}"]`);
+      const choice = option?.closest('label');
+      if (choice) choice.hidden = on;
+      if (on && option?.checked) { const replacement = $(`input[name="${name}"][value="${fallback}"]`); if (replacement) { replacement.checked = true; replacement.dispatchEvent(new Event('change', { bubbles: true })); } }
+    }
+    if (on && $('#pickupPointFields')) $('#pickupPointFields').hidden = true;
+    checkoutReview = null;
+    updateChoiceStyles();
+    renderSharedOffer();
+    if (on) $('#checkoutGiftFrom')?.focus();
+  }
+  $('#checkoutGift')?.addEventListener('change', event => applyGiftMode(event.target.checked));
 
   function fillSavedAddress(address) {
     if (!address) return;
@@ -345,6 +523,11 @@
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || 'Your checkout details could not be loaded.');
     savedAddresses = data.addresses || [];
+    guestCheckout = Boolean(data.guest);
+    if ($('#checkoutGuestNote')) $('#checkoutGuestNote').hidden = !guestCheckout;
+    if ($('#checkoutRememberField')) $('#checkoutRememberField').hidden = !guestCheckout;
+    if (guestCheckout && !sharedPrefill()) prefillCheckout();
+    applySharedPrefill();
     for (const [field, key] of [['Name', 'fullName'], ['Email', 'email'], ['Phone', 'phone']]) {
       const input = $('#checkout' + field);
       if (input && !input.value) input.value = data.contact?.[key] || '';
@@ -353,11 +536,36 @@
     select.innerHTML = '<option value="">Enter a new address</option>' + savedAddresses.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)} — ${escapeHtml(row.city)}</option>`).join('');
     $('#savedAddressField').hidden = !savedAddresses.length;
     const address = savedAddresses.find(row => row.isDefault);
-    if (address) { select.value = address.id; fillSavedAddress(address); }
+    if (address && !sharedPrefill()) { select.value = address.id; fillSavedAddress(address); }
     const rewards = data.rewards || [];
     $('#checkoutReward').innerHTML = '<option value="">Save rewards for later</option>' + rewards.map(row => `<option value="${escapeHtml(row.publicId)}">${escapeHtml(row.label)}</option>`).join('');
     $('#checkoutRewardField').hidden = !rewards.length;
     profileLoaded = true;
+  }
+
+  // Share the ride with neighbours: offered under standard delivery when the
+  // shopper's area runs a shared trip that costs less than usual delivery.
+  let sharedOffer = null;
+  let paymentsOff = {};
+  function sharedDay(ymd) {
+    const [year, month, date] = String(ymd || '').split('-').map(Number);
+    if (!year || !month || !date) return '';
+    try { return new Intl.DateTimeFormat(displayLocale, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(Date.UTC(year, month - 1, date))); }
+    catch { return ymd; }
+  }
+  function renderSharedOffer() {
+    const field = $('#checkoutSharedField');
+    if (!field) return;
+    const factor = ['UGX', 'RWF'].includes(displayCurrency) ? 1 : 100;
+    const serverTotals = window.ClassicMartCart?.getServerTotals?.();
+    const subtotalMinor = serverTotals ? serverTotals.subtotalMinor - (serverTotals.discountMinor || 0) : calculateTotals().subtotal * factor;
+    const freeFrom = Number(sharedOffer?.freeFromMinor || 0);
+    const show = Boolean(sharedOffer) && selectedDelivery() === 'standard' && !giftOn() && !(freeFrom > 0 && subtotalMinor >= freeFrom);
+    field.hidden = !show;
+    const box = $('#checkoutShared');
+    if (!show) { if (box?.checked) { box.checked = false; checkoutReview = null; } return; }
+    $('#checkoutSharedText').textContent = `Pay ${money(sharedOffer.feeMinor / factor)} instead of ${money(sharedOffer.standardFeeMinor / factor)}. It comes on ${sharedDay(sharedOffer.runDate)}.`;
+    $('#checkoutSharedNeighbours').textContent = sharedOffer.neighbours > 0 ? `${sharedOffer.neighbours} neighbours are already on that trip` : '';
   }
 
   async function loadCheckoutOptions() {
@@ -369,10 +577,22 @@
       const select = $('#checkoutPickupPoint');
       if (select) {
         const current = select.value;
-        select.innerHTML = '<option value="">Choose a pickup point</option>' + (data.pickupPoints || []).map(point => `<option value="${escapeHtml(point.id)}">${escapeHtml(point.name)} — ${escapeHtml(point.city)}</option>`).join('');
+        select.innerHTML = '<option value="">Choose a pickup point</option>' + (data.pickupPoints || []).map(point => `<option value="${escapeHtml(point.id)}"${point.agent ? ' data-agent="1"' : ''}>${point.agent ? 'Neighbourhood shop: ' : ''}${escapeHtml(point.name)} — ${escapeHtml(point.city)}</option>`).join('');
         if ([...select.options].some(option => option.value === current)) select.value = current;
       }
+      sharedOffer = data.sharedDelivery ? { ...data.sharedDelivery, freeFromMinor: Number(data.freeStandardShippingThresholdMinor || 0) } : null;
+      renderSharedOffer();
+      paymentsOff = Object.fromEntries(Object.entries(data.payments || {}).filter(([, on]) => on === false));
       $$('input[name="payment"]').forEach(input => { input.disabled = data.payments?.[input.value] === false; });
+      updateChoiceStyles();
+      // Mobile money is the default. Where a way to pay is switched off, the
+      // next one that works is chosen instead.
+      const chosen = $('input[name="payment"]:checked');
+      if (!chosen || chosen.disabled) {
+        const next = ['mobile', 'card', 'cod', 'wallet'].map(value => $(`input[name="payment"][value="${value}"]`))
+          .find(input => input && !input.disabled && !input.closest('label')?.hidden);
+        if (next) { next.checked = true; checkoutReview = null; updateChoiceStyles(); }
+      }
     } catch (error) { showToast(error.message || 'Checkout options could not be loaded.', { type: 'error' }); }
   }
 
@@ -404,10 +624,22 @@
   }
 
   function updateChoiceStyles() {
-    $$('.checkout-choice').forEach(choice => choice.classList.toggle('active', choice.querySelector('input')?.checked));
-    $$('.payment-tab').forEach(tab => tab.classList.toggle('active', tab.querySelector('input')?.checked));
     const pickupFields = $('#pickupPointFields');
     if (pickupFields) pickupFields.hidden = selectedDelivery() !== 'pickup';
+    // A neighbourhood shop holds parcels, not cash: pay first, collect with a code.
+    const shopChosen = selectedDelivery() === 'pickup' && $('#checkoutPickupPoint')?.selectedOptions?.[0]?.dataset.agent === '1';
+    const cod = $('input[name="payment"][value="cod"]');
+    if (cod) {
+      cod.disabled = shopChosen || paymentsOff.cod === false;
+      if (cod.disabled && cod.checked) { const mobile = $('input[name="payment"][value="mobile"]'); if (mobile && !mobile.disabled) { mobile.checked = true; checkoutReview = null; } }
+    }
+    const pickupHelp = $('#pickupPointHelp');
+    if (pickupHelp) {
+      pickupHelp.dataset.usual ||= pickupHelp.textContent;
+      pickupHelp.textContent = shopChosen ? 'A shop near you keeps your parcel. Pay now with mobile money or card, then collect it with the code we send you.' : pickupHelp.dataset.usual;
+    }
+    $$('.checkout-choice').forEach(choice => choice.classList.toggle('active', choice.querySelector('input')?.checked));
+    $$('.payment-tab').forEach(tab => tab.classList.toggle('active', tab.querySelector('input')?.checked));
     const payment = selectedPayment();
     $$('[data-payment-panel]').forEach(panel => { panel.hidden = panel.dataset.paymentPanel !== payment; });
     updateTotalElements();
@@ -473,6 +705,8 @@
     }
     const add = event.target.closest('[data-recommend-add]');
     if (add) return addItem(add.dataset.recommendAdd);
+    const buy = event.target.closest('[data-recommend-buy]');
+    if (buy) { buy.disabled = true; await addItem(buy.dataset.recommendBuy); location.assign('/checkout'); return; }
 
     const previous = event.target.closest('[data-checkout-prev]');
     if (previous) return setStep(previous.dataset.checkoutPrev);
@@ -542,7 +776,7 @@
         method: 'POST', credentials: 'same-origin',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
         body: JSON.stringify({ deliveryMethod: data.delivery, paymentMethod: data.payment, city: data.city, pickupPointId: data.pickupPointId,
-          contact: contactData(data), rewardPublicId: $('#checkoutReward')?.value || '', ...addressSource() })
+          sharedDelivery: sharedChosen(), contact: contactData(data), rewardPublicId: $('#checkoutReward')?.value || '', ...addressSource(), ...(data.gift ? { gift: data.gift } : {}) })
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error?.message || 'Checkout review failed.');
@@ -563,7 +797,8 @@
   });
 
   document.addEventListener('change', event => {
-    if (event.target.matches('input[name="delivery"], input[name="payment"]')) { checkoutReview = null; updateChoiceStyles(); }
+    if (event.target.matches('input[name="delivery"], input[name="payment"]')) { checkoutReview = null; updateChoiceStyles(); renderSharedOffer(); }
+    if (event.target.matches('#checkoutShared')) checkoutReview = null;
     if (event.target.matches('#checkoutCity')) loadCheckoutOptions();
     if (event.target.matches('#checkoutSavedAddress')) {
       fillSavedAddress(savedAddresses.find(row => row.id === event.target.value));
@@ -571,6 +806,7 @@
       loadCheckoutOptions();
     }
     if (event.target.matches('#checkoutReward, #checkoutPickupPoint')) checkoutReview = null;
+    if (event.target.matches('#checkoutPickupPoint')) updateChoiceStyles();
   });
   $('#checkoutDetailsForm')?.addEventListener('input', event => {
     checkoutReview = null;
@@ -595,15 +831,20 @@
           idempotencyKey: orderIdempotencyKey,
           deliveryMethod: data.delivery,
           paymentMethod: data.payment,
+          sharedDelivery: sharedChosen(),
+          whatsappUpdates: Boolean($('#checkoutWhatsapp')?.checked) && !giftOn(),
           city: data.city,
           pickupPointId: data.pickupPointId,
           contact: contactData(data),
           rewardPublicId: $('#checkoutReward')?.value || '',
-          ...addressSource()
+          ...addressSource(),
+          ...(data.gift ? { gift: data.gift } : {})
         })
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error?.message || 'Order could not be created.');
+      if (!sharedPrefill()) rememberCheckout(data);
+      try { sessionStorage.removeItem(prefillKey); } catch { /* Storage is optional. */ }
       // The order transaction consumes only its reviewed cart. A second DELETE
       // here could erase products added in another tab after that commit.
       await window.ClassicMartCart?.refresh?.().catch(() => {});
@@ -629,8 +870,74 @@
     }
   });
 
+  // "Ask someone to pay": turn this cart into a link for WhatsApp or SMS.
+  $('#cartShareDeliver')?.addEventListener('change', event => {
+    const fields = $('#cartShareDeliverFields');
+    if (!fields) return;
+    fields.hidden = !event.target.checked;
+    const saved = readRemembered() || {};
+    for (const [id, key] of [['#cartSharePhone', 'phone'], ['#cartShareCity', 'city'], ['#cartShareAddress', 'address']]) {
+      const input = $(id);
+      if (input && !input.value && typeof saved[key] === 'string') input.value = saved[key].slice(0, 240);
+    }
+    if (!$('#cartShareName').value && typeof saved.name === 'string') $('#cartShareName').value = saved.name.slice(0, 60);
+  });
+  $('#cartShareForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const status = $('#cartShareStatus');
+    const button = $('#cartShareButton');
+    if (!entries().length) { status.textContent = 'Add something to your cart first.'; return; }
+    const name = $('#cartShareName').value.trim();
+    const deliver = $('#cartShareDeliver').checked;
+    const body = {
+      requesterName: name,
+      message: $('#cartShareMessage').value.trim(),
+      deliverTo: deliver ? { fullName: name, phone: $('#cartSharePhone').value.trim(), city: $('#cartShareCity').value.trim(), address: $('#cartShareAddress').value.trim(), note: '' } : null,
+    };
+    button.disabled = true;
+    status.textContent = 'Creating your link…';
+    try {
+      const response = await fetch('/api/v1/cart/share', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': window.ClassicMartCart?.getCsrfToken?.() || csrfToken },
+        body: JSON.stringify(body),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error?.message || 'The link could not be created.');
+      const url = new URL(payload.shared.path, location.origin).href;
+      const text = `${name ? `${name} here. ` : ''}${body.message ? `${body.message} ` : ''}Could you pay for my Classic Mart cart? ${url}`;
+      $('#cartShareLink').value = url;
+      $('#cartShareWhatsapp').href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      const native = $('#cartShareNative');
+      if (native) {
+        native.hidden = !navigator.share;
+        native.onclick = () => navigator.share({ title: 'Please pay for my cart', text, url }).catch(() => {});
+      }
+      $('#cartShareResult').hidden = false;
+      status.textContent = 'Link ready. Send it to the person who will pay.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally { button.disabled = false; }
+  });
+  $('#cartShareCopy')?.addEventListener('click', async () => {
+    const input = $('#cartShareLink');
+    try { await navigator.clipboard.writeText(input.value); $('#cartShareStatus').textContent = 'Link copied.'; }
+    catch { input.select(); $('#cartShareStatus').textContent = 'Select the link and copy it.'; }
+  });
+
+  $('#checkoutRemember')?.addEventListener('change', event => {
+    if (!event.target.checked) { try { localStorage.removeItem(rememberKey); } catch { /* Storage is optional. */ } }
+  });
+
+  // A paid-off pay-in-parts plan arrives with ?pay=wallet: the wallet is chosen for them.
+  let paidOffPlan = false;
+  try { paidOffPlan = new URLSearchParams(window.location?.search || '').get('pay') === 'wallet'; } catch { paidOffPlan = false; }
+  if (paidOffPlan) {
+    const wallet = document.querySelector('input[name="payment"][value="wallet"]');
+    if (wallet && !wallet.disabled) wallet.checked = true;
+  }
+
   try {
-    prefillCheckout();
     updateChoiceStyles();
     renderCartItems();
     renderRecommendations();

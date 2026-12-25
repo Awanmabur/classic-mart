@@ -6,6 +6,8 @@ import { createBoundedPublicDirectoryCache } from './public-directory-cache.js';
 import { assembleSellerDirectoryCards } from './seller-directory-cards.js';
 import { cursorScope, decodeCursor, pageResult } from './pagination.js';
 import { createStorefrontCache } from './storefront-cache.js';
+import { clearSearchVocabulary, searchVocabulary, understandQuery, understoodSummary } from './search-understanding.js';
+import { compactTrust, publicTrust } from './seller-trust.js';
 import {
   Brand,
   Category,
@@ -21,12 +23,12 @@ import {
 const MAX_PRODUCTS = 300;
 // Catalogue cards/previews do not need private moderation history, internal
 // variant costs or category form definitions. Keep wire reads explicit.
-const PRODUCT_FIELDS = 'publicId storeId ownerUserId categoryId brandId title slug description countries tags attributes videoUrl status qualityScore publishedAt moderation.riskLevel moderation.secondReviewRequired moderation.firstApprovalByUserId moderation.reviewedByUserId';
+const PRODUCT_FIELDS = 'publicId storeId ownerUserId categoryId brandId title slug description countries tags attributes videoUrl doorTrial status qualityScore publishedAt moderation.riskLevel moderation.secondReviewRequired moderation.firstApprovalByUserId moderation.reviewedByUserId moderation.soleAdministratorReview';
 const VARIANT_FIELDS = 'publicId productId storeId sku barcode title options priceMinor compareAtMinor currency active weightGrams';
 const MEDIA_FIELDS = 'publicId productId source originalName altText position createdAt status';
 const CATEGORY_FIELDS = 'publicId name slug description active restricted countries';
 const BRAND_FIELDS = 'publicId name slug status';
-const STORE_FIELDS = 'publicId ownerUserId slug name description country currency status verifiedAt';
+const STORE_FIELDS = 'publicId ownerUserId slug name description country currency status verifiedAt autoApproved trust.score trust.level trust.computedAt';
 const sellerDirectoryCache = createBoundedPublicDirectoryCache({ ttlMs: 10_000, maxEntries: 48 });
 const currencyFractionDigits = new Map();
 const storefrontCache = createStorefrontCache({
@@ -48,7 +50,7 @@ export function hasPublicProductApproval(product, category, store) {
   const first = review.firstApprovalByUserId;
   const final = review.reviewedByUserId;
   return review.secondReviewRequired === false && Boolean(first && final)
-    && key(first) !== key(final)
+    && (key(first) !== key(final) || review.soleAdministratorReview === true)
     && ![product.ownerUserId, store?.ownerUserId].filter(Boolean).some((owner) => key(owner) === key(first) || key(owner) === key(final));
 }
 
@@ -76,7 +78,7 @@ export function publicEligibilityStages(country) {
         { $eq: ['$moderation.secondReviewRequired', false] },
         { $ne: [{ $ifNull: ['$moderation.firstApprovalByUserId', null] }, null] },
         { $ne: [{ $ifNull: ['$moderation.reviewedByUserId', null] }, null] },
-        { $ne: ['$moderation.firstApprovalByUserId', '$moderation.reviewedByUserId'] },
+        { $or: [{ $ne: ['$moderation.firstApprovalByUserId', '$moderation.reviewedByUserId'] }, { $eq: ['$moderation.soleAdministratorReview', true] }] },
         { $ne: ['$moderation.firstApprovalByUserId', '$ownerUserId'] },
         { $ne: ['$moderation.reviewedByUserId', '$ownerUserId'] },
         { $ne: ['$moderation.firstApprovalByUserId', '$_publicStore.ownerUserId'] },
@@ -215,6 +217,7 @@ export function assembleStorefront({
           : primaryVariant.title,
       description: product.description,
       videoUrl: product.videoUrl || '',
+      doorTrial: product.doorTrial === true,
       category: category.slug,
       categoryName: category.name,
       brand: brand?.name || 'Independent',
@@ -267,7 +270,9 @@ export function assembleStorefront({
         country: store.country,
         currency: store.currency,
         verified: store.status === 'verified',
+        documentsChecked: store.status === 'verified' && !store.autoApproved,
         verifiedAt: store.verifiedAt || '',
+        trust: compactTrust(store.trust),
       },
     });
   }
@@ -492,9 +497,72 @@ export async function getStorefront(country) {
   return storefrontCache.get(country);
 }
 
+function searchPattern(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Products with at least one variant priced inside the range. The card price
+// is checked again after hydration, so the range always matches what is shown.
+async function productIdsInPriceRange(country, { minPrice, maxPrice }) {
+  const factor = 10 ** currencyDigits(country.currency);
+  const priceMinor = {};
+  if (minPrice !== null) priceMinor.$gte = Math.ceil(minPrice * factor);
+  if (maxPrice !== null) priceMinor.$lte = Math.floor(maxPrice * factor);
+  const rows = await ProductVariant.find({ active: true, currency: country.currency, priceMinor: mongoose.trusted(priceMinor) })
+    .select('productId').limit(5000).lean();
+  return [...new Set(rows.map((row) => key(row.productId)))].map((id) => new mongoose.Types.ObjectId(id));
+}
+
+function withinPrice(product, { minPrice, maxPrice }) {
+  return (minPrice === null || product.price >= minPrice) && (maxPrice === null || product.price <= maxPrice);
+}
+
+// Full-text matches, exact SKU or barcode matches, and a bounded recovery
+// when the indexed search finds nothing.
+async function matchingProducts(country, base, trimmedQuery, understood) {
+  const tokens = understood.query.split(' ').filter(Boolean);
+  const textQuery = understood.searchText || understood.query || trimmedQuery;
+  let textRows = [];
+  let totalResults = 0;
+  if (textQuery) {
+    const textFilter = { ...base, $text: { $search: textQuery } };
+    try {
+      [textRows, totalResults] = await Promise.all([
+        Product.find(textFilter).select(PRODUCT_FIELDS).select({ score: { $meta: 'textScore' } }).sort({ score: { $meta: 'textScore' }, publishedAt: -1 }).limit(120).lean(),
+        eligibleProductCount(textFilter, country),
+      ]);
+    } catch {
+      // Text indexes can be unavailable briefly during first-start index creation.
+      textRows = [];
+      totalResults = 0;
+    }
+  }
+
+  const escaped = searchPattern(trimmedQuery);
+  const exactVariantRows = await ProductVariant.find({ active: true, $or: [{ sku: new RegExp(`^${escaped}$`, 'i') }, { barcode: new RegExp(`^${escaped}$`, 'i') }] }).select('productId').limit(40).lean();
+  const exactIds = [...new Set(exactVariantRows.map((row) => key(row.productId)))].map((id) => new mongoose.Types.ObjectId(id));
+  let identifierProducts = [];
+  if (exactIds.length) identifierProducts = await Product.find({ ...base, _id: mongoose.trusted({ $in: exactIds }) }).select(PRODUCT_FIELDS).limit(40).lean();
+
+  const combined = new Map();
+  for (const row of identifierProducts) combined.set(key(row._id), { ...row, _searchScore: 10_000 });
+  for (const row of textRows) if (!combined.has(key(row._id))) combined.set(key(row._id), { ...row, _searchScore: Number(row.score || 0) });
+
+  // Bounded typo recovery is used only when the indexed search produced no candidates.
+  if (!combined.size && tokens.length) {
+    const prefix = searchPattern(tokens[0].slice(0, Math.max(2, tokens[0].length - 1)));
+    const fallbackScope = { ...base, title: new RegExp(prefix, 'i') };
+    const fallbackRows = await Product.find(fallbackScope).select(PRODUCT_FIELDS).sort({ publishedAt: -1 }).limit(80).lean();
+    for (const row of fallbackRows) combined.set(key(row._id), { ...row, _searchScore: 1 });
+    totalResults = await eligibleProductCount(fallbackScope, country);
+  }
+  const products = [...combined.values()].sort((a, b) => Number(b._searchScore || 0) - Number(a._searchScore || 0) || new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0));
+  return { products, totalResults };
+}
+
 export async function searchStorefront(
   country,
-  { query = '', category = '', brand = '', seller = '' } = {},
+  { query = '', category = '', brand = '', seller = '', exact = false } = {},
 ) {
   const trimmedQuery = String(query || '').trim().slice(0, 120);
   const base = { status: 'published', countries: country.code };
@@ -515,71 +583,63 @@ export async function searchStorefront(
     base.storeId = row._id;
   }
 
+  // "viatu chini ya elfu 50" is read as shoes up to 50,000 before searching.
+  // `exact` searches the words as typed, without spelling fixes.
+  const vocabulary = trimmedQuery && !exact ? await searchVocabulary(country).catch(() => new Map()) : new Map();
+  const understood = trimmedQuery ? understandQuery(trimmedQuery, vocabulary) : null;
+  const range = understood && (understood.minPrice !== null || understood.maxPrice !== null)
+    ? { minPrice: understood.minPrice, maxPrice: understood.maxPrice } : null;
+  const priced = range ? { ...base, _id: mongoose.trusted({ $in: await productIdsInPriceRange(country, range) }) } : base;
+  const cheapestFirst = (a, b) => a.price - b.price;
+
   let products = [];
   let totalResults = 0;
-  if (!trimmedQuery) {
+  let relaxedPrice = false;
+  if (!trimmedQuery || (understood && !understood.query)) {
     [products, totalResults] = await Promise.all([
-      Product.find(base).select(PRODUCT_FIELDS).sort({ publishedAt: -1, _id: -1 }).limit(80).lean(),
-      eligibleProductCount(base, country),
+      Product.find(priced).select(PRODUCT_FIELDS).sort({ publishedAt: -1, _id: -1 }).limit(range ? 300 : 80).lean(),
+      range ? Promise.resolve(0) : eligibleProductCount(base, country),
     ]);
   } else {
-    const normalize = (value) => String(value || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
-    const synonyms = new Map([
-      ['phone', ['smartphone', 'mobile']], ['mobile', ['phone', 'smartphone']],
-      ['tv', ['television']], ['television', ['tv']], ['sneakers', ['shoes']], ['shoes', ['sneakers']],
-      ['fridge', ['refrigerator']], ['refrigerator', ['fridge']], ['laptop', ['notebook']], ['notebook', ['laptop']],
-    ]);
-    const tokens = normalize(trimmedQuery).split(' ').filter(Boolean).slice(0, 8);
-    const expanded = new Set(tokens);
-    for (const token of tokens) for (const synonym of synonyms.get(token) || []) expanded.add(synonym);
-    const textQuery = [...expanded].join(' ');
-    const textFilter = { ...base, $text: { $search: textQuery || trimmedQuery } };
-
-    let textRows = [];
-    try {
-      [textRows, totalResults] = await Promise.all([
-        Product.find(textFilter).select(PRODUCT_FIELDS).select({ score: { $meta: 'textScore' } }).sort({ score: { $meta: 'textScore' }, publishedAt: -1 }).limit(120).lean(),
-        eligibleProductCount(textFilter, country),
-      ]);
-    } catch {
-      // Text indexes can be unavailable briefly during first-start index creation.
-      textRows = [];
-      totalResults = 0;
-    }
-
-    const escaped = trimmedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const exactVariantRows = await ProductVariant.find({ active: true, $or: [{ sku: new RegExp(`^${escaped}$`, 'i') }, { barcode: new RegExp(`^${escaped}$`, 'i') }] }).select('productId').limit(40).lean();
-    const exactIds = [...new Set(exactVariantRows.map((row) => key(row.productId)))].map((id) => new mongoose.Types.ObjectId(id));
-    let identifierProducts = [];
-    if (exactIds.length) identifierProducts = await Product.find({ ...base, _id: mongoose.trusted({ $in: exactIds }) }).select(PRODUCT_FIELDS).limit(40).lean();
-
-    const combined = new Map();
-    for (const row of identifierProducts) combined.set(key(row._id), { ...row, _searchScore: 10_000 });
-    for (const row of textRows) if (!combined.has(key(row._id))) combined.set(key(row._id), { ...row, _searchScore: Number(row.score || 0) });
-
-    // Bounded typo recovery is used only when the indexed search produced no candidates.
-    if (!combined.size && tokens.length) {
-      const prefix = tokens[0].slice(0, Math.max(2, tokens[0].length - 1)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const fallbackScope = { ...base, title: new RegExp(prefix, 'i') };
-      const fallbackRows = await Product.find(fallbackScope).select(PRODUCT_FIELDS).sort({ publishedAt: -1 }).limit(80).lean();
-      for (const row of fallbackRows) combined.set(key(row._id), { ...row, _searchScore: 1 });
-      totalResults = await eligibleProductCount(fallbackScope, country);
-    }
-    products = [...combined.values()].sort((a, b) => Number(b._searchScore || 0) - Number(a._searchScore || 0) || new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0)).slice(0, 80);
+    ({ products, totalResults } = await matchingProducts(country, priced, trimmedQuery, understood));
+    if (!range) products = products.slice(0, 80);
   }
 
-  const hydrated = await hydrateProducts(products, country);
+  let hydrated = await hydrateProducts(products, country);
+  if (range) {
+    let shown = hydrated.products.filter((product) => withinPrice(product, range));
+    if (!shown.length && understood.query) {
+      // Nothing in that price range: show the same search, lowest prices first.
+      const loose = await matchingProducts(country, base, trimmedQuery, understood);
+      hydrated = await hydrateProducts(loose.products, country);
+      shown = [...hydrated.products].sort(cheapestFirst);
+      relaxedPrice = shown.length > 0;
+    }
+    if (understood.cheap) shown.sort(cheapestFirst);
+    hydrated = { ...hydrated, products: shown.slice(0, 80) };
+    totalResults = shown.length;
+  } else if (understood?.cheap) {
+    hydrated = { ...hydrated, products: [...hydrated.products].sort(cheapestFirst) };
+  }
   // Exact-identifier matches may add public products outside the full-text results.
   totalResults = Math.max(totalResults, hydrated.products.length);
-  return { ...hydrated, totalResults, generatedAt: new Date().toISOString() };
+  const summary = understoodSummary(understood, country.currency);
+  return {
+    ...hydrated,
+    totalResults,
+    generatedAt: new Date().toISOString(),
+    understood: summary ? { ...summary, relaxedPrice } : null,
+  };
 }
 
 export function clearStorefrontCache() {
   sellerDirectoryCache.clear();
+  clearSearchVocabulary();
   return storefrontCache.invalidate();
 }
 
 export function clearLocalStorefrontCache() {
+  clearSearchVocabulary();
   storefrontCache.clearLocal();
 }
 
@@ -712,7 +772,7 @@ export async function publishedSeller(slug, country, { after = '', limit = 50 } 
   const productPage=pageResult(rows,{field:'publishedAt',direction:-1,type:'date',limit:pageSize,total});
   const hydrated=await hydrateProducts(productPage.items,country);
   const seller=hydrated.sellers.find(item=>item.slug===store.slug)||{id:store.publicId,slug:store.slug,name:store.name,description:store.description,country:store.country,currency:store.currency,verified:true,image:'/assets/product-placeholder.svg',productImages:[],productCount:total,categories:[],rating:0,reviews:0,sold:0};
-  return {...seller,productCount:total,products:hydrated.products,productPage:productPage.page};
+  return {...seller,documentsChecked:!store.autoApproved,trust:publicTrust(store.trust,store.verifiedAt),productCount:total,products:hydrated.products,productPage:productPage.page};
 }
 
 export async function publicIdsForMongoIds(productIds) {

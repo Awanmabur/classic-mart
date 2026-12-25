@@ -25,7 +25,10 @@ import { ensureHistoricalReceipt } from '../services/financial-documents.js';
 import { createGuestOrderChallenge, verifyGuestOrderChallenge } from '../services/guest-order-access.js';
 import { requireAuth, requireVerified, requireOnboarding } from '../middleware/auth.js';
 import { checkoutContactSchema } from '../services/checkout-contact.js';
+import { giftForOrder, giftInputSchema } from '../services/gifts.js';
 import { checkoutProfile } from '../services/checkout-profile.js';
+import { claimSharedCart, shareCart, sharedCartPage } from '../services/shared-cart.js';
+import { collectionForTracking } from '../services/pickup-agents.js';
 
 const router = Router();
 const trackingLimit=rateLimit({ scope: 'checkout:1',windowMs:10*60_000,limit:30,standardHeaders:'draft-8',legacyHeaders:false});
@@ -46,12 +49,28 @@ const reviewSchema = z.object({
   rewardPublicId: z.string().trim().max(120).default(''),
   addressPublicId: z.string().trim().max(120).default(''),
   addressVersion: z.coerce.number().int().nonnegative().optional(),
+  // Standard delivery on the area's shared trip with neighbours, at its lower fee.
+  sharedDelivery: z.boolean().optional().default(false),
+  // Sent as a gift: the receiver chooses where and when, and sees no price.
+  gift: giftInputSchema.optional(),
 });
 const orderSchema = reviewSchema.extend({
   checkoutId: z.string().trim().min(6).max(120),
   idempotencyKey: z.string().trim().min(12).max(120),
+  // The shopper asked for order updates on WhatsApp at this phone number.
+  whatsappUpdates: z.boolean().optional().default(false),
 });
-const checkoutGates = [requireAuth, requireVerified, requireOnboarding];
+// Guests buy without an account. A signed-in customer must still be verified
+// and onboarded, exactly as before.
+const accountGates = [requireAuth, requireVerified, requireOnboarding];
+function runGates(gates, request, response, next) {
+  const step = index => index >= gates.length ? next() : gates[index](request, response, error => error ? next(error) : step(index + 1));
+  step(0);
+}
+const checkoutGates = [(request, response, next) => request.user ? runGates(accountGates, request, response, next) : next()];
+// Bounds guest order spam per address. Signed-in customers keep their limits.
+const guestOrderLimit = rateLimit({ scope: 'checkout:guest-orders', windowMs: 60 * 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false,
+  skip: request => Boolean(request.user) });
 
 router.get('/checkout', ...checkoutGates, (request, response) => {
   response.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' });
@@ -119,13 +138,35 @@ router.post('/api/v1/cart/promotions', async (request, response, next) => {
 router.delete('/api/v1/cart/promotions/:code', async (request, response, next) => {
   try { response.json({ cart: await removeCartPromotionCode(request, request.params.code) }); } catch (error) { next(error); }
 });
+// "Ask someone to pay": share a read-only copy of this cart as a link.
+const shareCartLimit = rateLimit({ scope: 'checkout:share-cart', windowMs: 60 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
+const sharedCartLimit = rateLimit({ scope: 'checkout:shared-cart', windowMs: 10 * 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
+router.post('/api/v1/cart/share', shareCartLimit, async (request, response, next) => {
+  try {
+    const shared = await shareCart(request, request.body);
+    response.set('Cache-Control', 'private, no-store').status(201).json({ shared });
+  } catch (error) { next(error); }
+});
+router.get('/cart/shared/:token', sharedCartLimit, async (request, response, next) => {
+  try {
+    response.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Referrer-Policy': 'no-referrer' });
+    let shared = null;
+    let problem = '';
+    try { shared = await sharedCartPage(request, request.params.token); }
+    catch (error) { if (error.status !== 404) throw error; problem = error.message; response.status(404); }
+    response.render('shared-cart', { shared, problem, token: shared ? request.params.token : '', csrfToken: ensureCsrf(request) });
+  } catch (error) { next(error); }
+});
+router.post('/api/v1/cart/shared/:token/claim', sharedCartLimit, async (request, response, next) => {
+  try { response.set('Cache-Control', 'private, no-store').json({ claimed: await claimSharedCart(request, request.params.token) }); } catch (error) { next(error); }
+});
 router.get('/api/v1/checkout/options', async (request, response, next) => {
   try { response.json(await checkoutOptions(request, String(request.query.city || ''))); } catch (error) { next(error); }
 });
 router.post('/api/v1/checkout/review', ...checkoutGates, async (request, response, next) => {
   try { response.json(await reviewCheckout(request, reviewSchema.parse(request.body))); } catch (error) { next(error); }
 });
-router.post('/api/v1/orders', ...checkoutGates, async (request, response, next) => {
+router.post('/api/v1/orders', ...checkoutGates, guestOrderLimit, async (request, response, next) => {
   try { response.status(201).json({ order: await placeOrder(request, orderSchema.parse(request.body)) }); } catch (error) { next(error); }
 });
 router.post('/api/v1/orders/:orderId/tracking-challenge', trackingChallengeLimit, async (request, response, next) => {
@@ -154,8 +195,11 @@ router.get('/api/v1/orders/:orderId', trackingLimit, async (request, response, n
       FinancialDocument.find({ orderPublicId: order.id }).select('publicId documentNumber type amountMinor currency issuedAt').sort({ issuedAt: 1 }).lean(),
     ]);
     let deliveryCode = null;
-    if (order.canMutate && shipment?.deliveryCodeEncrypted && ['assigned','picked_up','in_transit','rescheduled'].includes(shipment.status)) { try { deliveryCode = decryptSensitive(shipment.deliveryCodeEncrypted); } catch {} }
-    response.json({ order: { ...order, shipment: shipment ? { id: shipment.publicId, status: shipment.status, deliveryCode, cod: { required: shipment.cod?.required || false, reconciled: Boolean(shipment.cod?.reconciledAt) } } : null, sellerShipments: sellerShipments.map(row => ({ id: row.publicId, sellerOrderId: row.sellerOrderPublicId, storeId: row.storePublicId, parcelId: row.parcelPublicId, status: row.status, lineCount: row.lineCount, quantity: row.quantity, handedOverAt: row.handedOverAt || null, deliveredAt: row.deliveredAt || null })), documents: documents.map(row => ({ id: row.publicId, number: row.documentNumber, type: row.type, amountMinor: row.amountMinor, currency: row.currency, issuedAt: row.issuedAt, href: `/orders/${encodeURIComponent(order.id)}/documents/${encodeURIComponent(row.publicId)}` })) }, csrfToken: ensureCsrf(request) });
+    // Pickup at a neighbourhood shop: the rider's handover code belongs to the
+    // shop, and the buyer gets their own collection code once it arrives.
+    const collection = order.deliveryMethod === 'pickup' ? await collectionForTracking(order.id, { canMutate: order.canMutate }) : null;
+    if (!collection && order.canMutate && shipment?.deliveryCodeEncrypted && ['assigned','picked_up','in_transit','rescheduled'].includes(shipment.status)) { try { deliveryCode = decryptSensitive(shipment.deliveryCodeEncrypted); } catch {} }
+    response.json({ order: { ...order, collection, gift: await giftForOrder(order.id), shipment: shipment ? { id: shipment.publicId, status: shipment.status, deliveryCode, cod: { required: shipment.cod?.required || false, reconciled: Boolean(shipment.cod?.reconciledAt) } } : null, sellerShipments: sellerShipments.map(row => ({ id: row.publicId, sellerOrderId: row.sellerOrderPublicId, storeId: row.storePublicId, parcelId: row.parcelPublicId, status: row.status, lineCount: row.lineCount, quantity: row.quantity, handedOverAt: row.handedOverAt || null, deliveredAt: row.deliveredAt || null })), documents: documents.map(row => ({ id: row.publicId, number: row.documentNumber, type: row.type, amountMinor: row.amountMinor, currency: row.currency, issuedAt: row.issuedAt, href: `/orders/${encodeURIComponent(order.id)}/documents/${encodeURIComponent(row.publicId)}` })) }, csrfToken: ensureCsrf(request) });
   } catch (error) { next(error); }
 });
 

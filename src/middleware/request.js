@@ -21,6 +21,17 @@ export function requestContext(request, response, next) {
   runWithTraceContext(trace, next);
 }
 
+// Cloudflare replaces every 502 and 504 from this server with its own "Bad
+// gateway" page, hiding our explanation. A failed provider (email, SMS,
+// payments) is reported as 503, which it passes through unchanged.
+export function readableProviderFailures(_request, response, next) {
+  const status = response.status;
+  response.status = function setStatus(code) {
+    return status.call(this, code === 502 || code === 504 ? 503 : code);
+  };
+  next();
+}
+
 export function noStore(_request, response, next) {
   response.setHeader(
     'Cache-Control',
@@ -30,8 +41,13 @@ export function noStore(_request, response, next) {
   next();
 }
 
+// Meta's WhatsApp webhook check names its fields with dots. They are allowed
+// on that one GET and only read there as plain text.
+const META_WEBHOOK_CHECK = new Set(['hub.mode', 'hub.verify_token', 'hub.challenge']);
+
 export function sanitizeBody(request, _response, next) {
   const forbidden = new Set(['__proto__', 'prototype', 'constructor']);
+  const metaCheck = request.method === 'GET' && request.path === '/webhooks/whatsapp';
   function assertSafeObject(value) {
     if (Array.isArray(value)) {
       value.forEach(assertSafeObject);
@@ -51,7 +67,7 @@ export function sanitizeBody(request, _response, next) {
     assertSafeObject(request.body);
     // Public HTTP query parameters are scalar/repeated scalar values only.
     for (const [key, value] of Object.entries(request.query || {})) {
-      if (key.startsWith('$') || key.includes('.') || forbidden.has(key)) {
+      if (key.startsWith('$') || (key.includes('.') && !(metaCheck && META_WEBHOOK_CHECK.has(key))) || forbidden.has(key)) {
         throw new AppError('Invalid query parameter.', 400, 'UNSAFE_INPUT_KEY');
       }
       const values = Array.isArray(value) ? value : [value];

@@ -58,6 +58,8 @@ const storeSchema = new Schema(
       index: true,
     },
     verifiedAt: Date,
+    // Opened without a staff check of the seller's documents.
+    autoApproved: { type: Boolean },
     suspendedAt: Date,
     suspensionReason: { type: String, maxlength: 1000, default: '' },
     suspendedByUserId: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -69,5 +71,21 @@ storeSchema.index({ country: 1, status: 1, createdAt: -1 });
 
 storeSchema.add({ moderationEvidenceReadRevision: { type: Number, min: 0, select: false } });
 storeSchema.add({ checkoutReadRevision: { type: Number, min: 0, select: false } });
+// Seller trust score, measured by the worker from parcels, returns, reviews
+// and answered questions. See src/services/seller-trust.js.
+storeSchema.add({ trust: { type: new Schema({
+  score: { type: Number, min: 0, max: 100, default: null },
+  level: { type: String, enum: ['new', 'fair', 'good', 'very_good', 'excellent'], default: 'new' },
+  deliveredOrders: { type: Number, min: 0, default: 0 },
+  shippedTracked: { type: Number, min: 0, default: 0 },
+  onTimePct: { type: Number, min: 0, max: 100, default: null },
+  ratingAverage: { type: Number, min: 0, max: 5, default: null },
+  ratingCount: { type: Number, min: 0, default: 0 },
+  problemReturnPct: { type: Number, min: 0, max: 100, default: null },
+  questionsTracked: { type: Number, min: 0, default: 0 },
+  answerPct: { type: Number, min: 0, max: 100, default: null },
+  computedAt: Date,
+}, { _id: false }), default: undefined } });
+storeSchema.index({ status: 1, 'trust.computedAt': 1 });
 
 export const Store = mongoose.model('Store', storeSchema);

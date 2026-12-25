@@ -1,0 +1,40 @@
+<%
+  // Public seller and promoter pages share this body. Everything shoppers read is
+  // rendered here; /profile-page.js only adds follow, share and contact.
+  const isSeller = profileKind === 'seller';
+  const person = initialProfile;
+  const items = person.products || [];
+  const photos = [...items.map(item => item.image), ...(person.productImages || [])];
+  const place = person.country === country.code ? country.name : person.country;
+  const tags = isSeller ? person.categories || [] : [...(person.niches || []), ...(person.channels || [])];
+  const stats = isSeller
+    ? [[person.rating ? Number(person.rating).toFixed(1) : 'New', 'Rating'], [person.productCount || 0, 'Products'], [person.sold || 0, 'Sold']]
+    : [[person.campaignCount || 0, 'Campaigns'], [person.clicks || 0, 'Clicks'], [person.conversions || 0, 'Conversions']];
+  const ownPath = (isSeller ? '/sellers/' + encodeURIComponent(person.slug) : '/promoters/' + encodeURIComponent(person.id));
+%>
+<main class="profile-main" id="mainContent">
+<div class="container">
+<section class="profile-top" id="profileHero">
+<%- include('cover-photos', { photos }) %>
+<div class="profile-identity">
+<img alt="<%= person.name %>" src="<%= person.image %>" id="profileAvatar" data-fallback-src="/assets/image-placeholder.svg"/>
+<div class="profile-names"><h1 id="profileName"><%= person.name %></h1><p id="profileRole"><% if (person.documentsChecked) { %><img alt="" src="/assets/icons/circle-check.svg"/><% } %><span><%= person.documentsChecked ? (isSeller ? 'Verified seller' : 'Verified promoter') : (isSeller ? 'Seller' : 'Promoter') %></span><span aria-hidden="true">·</span><span><%= place %></span></p></div>
+<ul class="profile-stats" id="profileMetrics"><% stats.forEach(([value, label]) => { %><li><strong><%= value %></strong><small><%= label %></small></li><% }); %></ul>
+<div class="profile-actions"><button id="followProfile" type="button" aria-pressed="false"><img alt="" src="/assets/icons/heart-regular.svg"/><span>Follow</span></button><a href="<%= ownPath %>#profileContact"><img alt="" src="/assets/icons/envelope.svg"/><span>Message</span></a><button id="shareProfile" type="button"><img alt="" src="/assets/icons/share-nodes.svg"/><span>Share</span></button></div>
+</div>
+</section>
+<div class="profile-layout">
+<section class="profile-shelf" aria-labelledby="profileCollectionTitle">
+<div class="profile-section-head"><h2 id="profileCollectionTitle"><%= isSeller ? 'Products' : 'Campaign picks' %></h2><a href="<%= isSeller ? '/products?seller=' + encodeURIComponent(person.slug) : '/products' %>" id="profileAllProducts"><%= isSeller ? 'View all' : 'Browse products' %></a></div>
+<div class="profile-products" id="profileProducts"><%- include('profile-products') %></div>
+</section>
+<aside class="profile-sidebar">
+<section class="profile-card"><h2><%= isSeller ? 'About this seller' : 'About this promoter' %></h2><p id="profileBio"><%= person.description || (isSeller ? 'Classic Mart marketplace store.' : 'Classic Mart marketplace promoter.') %></p><% if (tags.length) { %><ul class="profile-tags" id="profileTags"><% tags.slice(0, 6).forEach(tag => { %><li><%= tag %></li><% }); %></ul><% } %></section>
+<% if (isSeller && person.trust) { %><section class="profile-card" id="sellerTrust"><h2>Seller trust</h2><%- include('seller-trust', { trust: person.trust }) %><details><summary>How this is measured</summary><p>Measured over the last 180 days from parcels handed over within 2 days, ratings from buyers who received their order, returns for problems, and questions answered within 2 days.</p></details></section><% } %>
+<section class="profile-card" id="profileContact"><h2><%= isSeller ? 'Message this seller' : 'Message this promoter' %></h2>
+<% if (user) { %><form id="profileContactForm"><label>Subject<input name="subject" maxlength="160" minlength="3" required type="text"/></label><label>Message<textarea name="message" maxlength="2000" minlength="10" placeholder="Ask about products or availability..." required rows="4"></textarea></label><button type="submit">Send message</button></form><p class="profile-contact-note">Write in your own language. <%= isSeller ? 'The seller' : 'The promoter' %> reads it in theirs, and replies reach you in yours.</p><p class="platform-flash" id="profileContactStatus" role="status"></p>
+<% } else { %><p>Sign in to ask about products or availability.</p><a class="profile-signin" href="/login?next=<%= encodeURIComponent(ownPath) %>">Sign in to send a message</a><% } %></section>
+</aside>
+</div>
+</div>
+</main>

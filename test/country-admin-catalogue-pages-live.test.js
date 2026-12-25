@@ -82,7 +82,7 @@ test('Country Admin six catalogue pages read complete scoped sources, current cl
       }
       await admin.agent.get('/admin/products?country=UG&country=TZ').expect(422);
       await admin.agent.post('/admin/products/'+products[0].publicId+'/claim?country=UG').type('form').send({version:0}).expect(403);
-      const detail=await admin.agent.get('/admin/products/'+products[0].publicId+'?country=UG').expect(200);assert.match(detail.text,/Product evidence|Claim Product/);assert.doesNotMatch(detail.text,/ownerUserId|storageKey/);
+      const detail=await admin.agent.get('/admin/products/'+products[0].publicId+'?country=UG').expect(200);assert.match(detail.text,/Product evidence|Work on This/);assert.doesNotMatch(detail.text,/ownerUserId|storageKey/);
       const denied=await admin.agent.get('/admin/products/'+foreignProduct.publicId+'?country=UG').set('Accept','application/json').expect(403);
       assert.equal(denied.body.error.code,'COUNTRY_ADMIN_COUNTRY_FORBIDDEN');assert.ok(!JSON.stringify(denied.body).includes(foreignProduct.publicId));
       const seller=await admin.agent.get('/admin/seller-approvals/'+verification.publicId+'?country=UG').expect(200);assert.match(seller.text,/Seller evidence|Genuine pending seller/);

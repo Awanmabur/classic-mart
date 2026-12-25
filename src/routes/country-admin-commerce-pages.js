@@ -20,10 +20,11 @@ for(const slug of ['orders','returns','payments']){
   router.get(path,...countryAdminPageGates(),asyncHandler(async(req,res)=>{queryShape(req);return renderCountryAdminPage(req,res,pageId,await loadCountryAdminCommercePage(req,pageId));}));
   router.get(path+'/export.csv',...countryAdminPageGates(),exportLimit,asyncHandler(async(req,res)=>{queryShape(req);await streamCountryAdminCommerceCsv(req,res,pageId);}));
 }
+const RETURN_SAVED={decision:'Decision saved. The customer has been told.',receive:'Item received at the warehouse.',inspect:'Inspection saved.','refer-finance':'Sent to Finance, who will check it and pay the refund.',exchange:'Exchange started.'};
 for(const action of ['decision','receive','inspect','refer-finance','exchange'])router.post('/admin/returns/:id/'+action,...countryAdminPageGates(),mutateLimit,asyncHandler(async(req,res)=>{
   verifyDeferredCsrf(req);const returned=await mutateCountryAdminReturn(req,req.params.id,action,req.body||{});
   if(req.accepts(['html','json'])==='json')return res.json({returnRequest:returned});
-  setFlash(req,'success',action==='refer-finance'?'Inspected return referred for independent financial review.':'Return action saved against the verified source records.');res.redirect('/admin/returns?record='+encodeURIComponent(returned.publicId));
+  setFlash(req,'success',RETURN_SAVED[action]);res.redirect('/admin/returns?record='+encodeURIComponent(returned.publicId));
 }));
 router.post('/admin/payments/:id/verify',...countryAdminPageGates(),mutateLimit,asyncHandler(async(req,res)=>{
   verifyDeferredCsrf(req);const payment=await verifyCountryAdminPayment(req,req.params.id,req.body||{});if(req.accepts(['html','json'])==='json')return res.json({payment});
@@ -35,7 +36,7 @@ router.post('/admin/payments/refunds',...countryAdminPageGates(),mutateLimit,asy
 }));
 router.post('/admin/payments/refunds/:id/evidence',...countryAdminPageGates(),uploadLimit,uploadVerificationImage,asyncHandler(async(req,res)=>{
   verifyDeferredCsrf(req);const evidence=await uploadCountryAdminRefundEvidence(req,req.params.id,req.body||{},req.file);if(req.accepts(['html','json'])==='json')return res.status(201).json(evidence);
-  setFlash(req,'success','Private disbursement evidence attached to the inspected refund.');res.redirect('/admin/payments?view=refunds&record='+encodeURIComponent(evidence.publicId));
+  setFlash(req,'success','Payment receipt attached.');res.redirect('/admin/payments?view=refunds&record='+encodeURIComponent(evidence.publicId));
 }));
 router.post('/admin/payments/refunds/:id/complete',...countryAdminPageGates(),mutateLimit,asyncHandler(async(req,res)=>{
   verifyDeferredCsrf(req);const refund=await completeCountryAdminRefund(req,req.params.id,req.body||{});if(req.accepts(['html','json'])==='json')return res.json({refund});

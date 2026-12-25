@@ -16,6 +16,10 @@ async function page(request,response,pageId,error='') {
   }
   return renderCountryAdminPage(request,response,pageId,flow);
 }
+const DECIDED={'admin-seller-approvals':'Store','admin-products':'Product','admin-promoter-approvals':'Promoter'};
+const SAVED={claim:'This is now yours to finish.',release:'You are no longer working on this. Someone else can take it.',suspend:'Customer account suspended.',reactivate:'Customer account active again.',
+  update:'Changes saved.',publish:'Review published. Customers can see it.',reject:'Review rejected. It stays hidden.',reply:'Reply posted.'};
+const saved=(pageId,action,body)=>action==='decision'?`${DECIDED[pageId]||'Request'} ${({approve:'approved',changes:'sent back for changes'})[body?.decision]||'rejected'}.`:SAVED[action];
 for(const [pageId,path] of Object.entries(COUNTRY_ADMIN_CATALOGUE_PATHS)) {
   router.get(path,...countryAdminPageGates(),asyncHandler((req,res)=>page(req,res,pageId)));
   router.get(path+'/export.csv',...countryAdminPageGates(),limiter,asyncHandler((req,res)=>streamCountryAdminCatalogueCsv(req,res,pageId)));
@@ -26,7 +30,7 @@ for(const [pageId,path] of Object.entries(COUNTRY_ADMIN_CATALOGUE_PATHS)) {
     try {
       const record=await countryAdminCatalogueAction(req,pageId,action);
       if(req.accepts(['html','json']) === 'json') return res.json({record:{publicId:record.publicId,status:record.status,version:record.version ?? record.__v ?? 0}});
-      setFlash(req,'success','Country Admin action saved.');
+      setFlash(req,'success',saved(pageId,action,req.body));
       const params=new URLSearchParams({country:req.query?.country || '',...(pageId === 'admin-categories'?{type:req.query?.type || 'categories'}:{})});
       return res.redirect(303,path+'/'+encodeURIComponent(record.publicId)+'?'+params);
     } catch(error) {

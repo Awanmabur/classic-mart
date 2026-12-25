@@ -40,7 +40,7 @@
       id: String(product.id || ''),
       name: String(product.name || 'Product'),
       subtitle: String(product.subtitle || ''),
-      description: String(product.description || 'Product information is provided by the verified seller.'),
+      description: String(product.description || 'Product information is provided by the seller.'),
       category: String(product.category || ''),
       brand: String(product.brand || 'Classic Mart'),
       sku: String(product.sku || 'Not provided'),
@@ -51,6 +51,7 @@
       qualityScore: Math.max(0, Math.min(100, Number(product.qualityScore) || 0)),
       policyVersion: String(product.policyVersion || ''),
       deliveryOptions: product.deliveryOptions && typeof product.deliveryOptions === 'object' ? product.deliveryOptions : {},
+      doorTrial: product.doorTrial === true,
       ratingDistribution: product.ratingDistribution && typeof product.ratingDistribution === 'object' ? product.ratingDistribution : { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
       promoterCommissionBps: Math.max(0, Math.min(5000, Number(product.promoterCommissionBps) || 0)),
       badge: String(product.badge || (oldPrice > price ? 'Deal' : 'Featured')),
@@ -66,6 +67,7 @@
       images: images.length ? images : ['/assets/product-placeholder.svg'],
       variants: Array.isArray(product.variants) ? product.variants : [],
       reviewItems: Array.isArray(product.reviewItems) ? product.reviewItems : [],
+      mediaReviews: Math.max(0, Number(product.mediaReviews) || 0),
       questions: Array.isArray(product.questions) ? product.questions : [],
       reviewPage: product.reviewPage || { count: 0, total: 0, hasMore: false, next: '' },
       questionPage: product.questionPage || { count: 0, total: 0, hasMore: false, next: '' },
@@ -82,10 +84,12 @@
       seller: {
         name: String(seller.name || 'Classic Mart Seller'),
         slug: String(seller.slug || ''),
-        country: String(seller.country || 'Verified marketplace seller'),
-        description: String(seller.description || 'Verified Classic Mart marketplace seller.'),
+        country: String(seller.country || 'Marketplace seller'),
+        description: String(seller.description || 'Classic Mart marketplace seller.'),
         verified: seller.verified !== false,
+        documentsChecked: seller.documentsChecked === true,
         verifiedAt: seller.verifiedAt || '',
+        trust: seller.trust && typeof seller.trust === 'object' ? seller.trust : null,
       },
     };
   }
@@ -112,10 +116,11 @@
   }
 
   function feedbackReviewMarkup(review) {
-    return `<article class="preview-review" data-review-id="${escapeHtml(review.publicId || '')}"><div class="review-avatar">V</div><div class="review-content"><div class="review-head"><div><strong>Verified buyer</strong><small>${review.verifiedPurchase ? 'Verified purchase' : 'Published review'}</small></div><span aria-label="${Number(review.rating) || 5} out of 5 stars">${starMarkup(Number(review.rating) || 5)}</span></div><p>${escapeHtml(review.body || review.title || 'Verified purchase review.')}</p><div class="review-meta"><span>${review.publishedAt ? new Date(review.publishedAt).toLocaleDateString() : 'Published review'}</span></div></div></article>`;
+    return `<article class="preview-review" data-review-id="${escapeHtml(review.publicId || '')}"><div class="review-avatar">V</div><div class="review-content"><div class="review-head"><div><strong>Verified buyer</strong><small>${review.verifiedPurchase ? 'Verified purchase' : 'Published review'}</small></div><span aria-label="${Number(review.rating) || 5} out of 5 stars">${starMarkup(Number(review.rating) || 5)}</span></div><p>${escapeHtml(review.body || review.title || 'Verified purchase review.')}</p>${window.ClassicMartCommunity?.reviewMedia(review) || ''}<div class="review-meta"><span>${review.publishedAt ? new Date(review.publishedAt).toLocaleDateString() : 'Published review'}</span></div></div></article>`;
   }
 
   function feedbackQuestionMarkup(item) {
+    if (window.ClassicMartCommunity) return window.ClassicMartCommunity.question(item);
     return `<article data-question-id="${escapeHtml(item.publicId || '')}"><strong>${escapeHtml(item.question)}</strong><p>${escapeHtml(item.answer?.body || item.answer || '')}</p></article>`;
   }
 
@@ -174,7 +179,13 @@
     window.ClassicMartFlash.show(message, options);
   }
 
+  // A guest's wishlist and comparison live in their session; this flag only
+  // says there is something to load, so other guests skip the request.
+  const guestLists = () => { try { return localStorage.getItem('classic-mart:guest-lists') === '1'; } catch { return false; } };
+  const markGuestLists = () => { try { localStorage.setItem('classic-mart:guest-lists', '1'); } catch { /* Storage is optional. */ } };
+
   async function ensureCatalogue() {
+
     if (state.loaded) return;
     if (state.loading) return state.loading;
     state.loading = (async () => {
@@ -369,10 +380,13 @@
           </div>
 
           <div class="product-modal-copy">
-            <div class="preview-badges"><span class="product-badge ${badgeClass(product)}">${escapeHtml(product.badge)}</span><span class="verified-badge"><img src="/assets/icons/circle-check.svg" alt=""> Verified listing</span></div>
+            <div class="preview-badges"><span class="product-badge ${badgeClass(product)}">${escapeHtml(product.badge)}</span>${product.seller?.documentsChecked ? '<span class="verified-badge"><img src="/assets/icons/circle-check.svg" alt=""> Verified seller</span>' : ''}</div>
             <h2 id="productModalTitle">${escapeHtml(product.name)}</h2>
             <div class="preview-title-meta"><a href="/products?brand=${encodeURIComponent(product.brandSlug || product.brand)}">${escapeHtml(product.brand)}</a><span>${product.reviews ? `${Number(product.rating || 0).toFixed(1)} ★ · ${reviewCount(product.reviews)} reviews` : 'New · no verified reviews yet'}</span><span>${reviewCount(product.sold || 0)} sold</span></div>
             <div class="preview-price-row" aria-live="polite"><strong id="previewUnitPrice">${money(product.price, product.currency)}</strong><del id="previewOldPrice" ${product.oldPrice > product.price ? '' : 'hidden'}>${product.oldPrice > product.price ? money(product.oldPrice, product.currency) : ''}</del><span id="previewDiscount" ${discount ? '' : 'hidden'}>${discount ? `Save ${discount}%` : ''}</span></div>
+            <div class="cm-price-history" data-price-history data-product-id="${escapeHtml(product.id)}" hidden></div>
+            <div class="cm-delivery-box" data-delivery-box data-price="${escapeHtml(String(product.price))}" hidden></div>
+            ${product.doorTrial ? '<p class="cm-door-trial"><img src="/assets/icons/rotate-left.svg" alt=""> <span><strong>Try it at the door.</strong> Give back what you do not want to the rider and pay only for what you keep.</span></p>' : ''}
             <div class="preview-value-row">${promoterEarning > 0 ? `<span>Promoter earns <strong>${money(promoterEarning, product.currency)}</strong></span>` : ''}<span>Listed ${escapeHtml(publishedLabel)}</span>${videoMarkup}</div>
             <div class="preview-payment-note"><img src="/assets/icons/credit-card.svg" alt=""><span>${paymentMarkup ? `Payment options: ${escapeHtml(paymentMarkup)}. ` : ''}Taxes and delivery are calculated before confirmation.</span></div>
             <p class="preview-description" id="productModalDescription">${escapeHtml(product.description)}</p>
@@ -394,6 +408,8 @@
               <button class="buy-now-button" data-buy-now="${escapeHtml(product.id)}" type="button">Buy Now</button>
               <a class="preview-whatsapp-button" href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" aria-label="Chat about this product on WhatsApp"><img class="whatsapp-logo" src="/assets/icons/whatsapp.svg" alt=""><strong>WhatsApp</strong></a>
             </div>
+            <div class="cm-group-offer" data-group-buy data-product-id="${escapeHtml(product.id)}" hidden></div>
+            <div class="cm-parts-offer" data-pay-parts data-product-id="${escapeHtml(product.id)}" hidden></div>
           </div>
         </div>
 
@@ -421,7 +437,7 @@
               <dl class="preview-buying-grid">
                 <div><dt>Product ID</dt><dd>${escapeHtml(product.id)}</dd></div>
                 <div><dt>Product media</dt><dd>${escapeHtml(mediaSummary)}</dd></div>
-                <div><dt>Seller verification</dt><dd>${escapeHtml(sellerVerifiedLabel)}</dd></div>
+                ${product.seller?.documentsChecked ? `<div><dt>Seller verification</dt><dd>${escapeHtml(sellerVerifiedLabel)}</dd></div>` : ''}${product.seller?.trust ? `<div><dt>Seller trust</dt><dd>${product.seller.trust.score === null || product.seller.trust.score === undefined ? 'New seller' : `${escapeHtml(product.seller.trust.score)} of 100 · ${escapeHtml(product.seller.trust.label || '')}`}</dd></div>` : ''}
                 ${Number(product.qualityScore) > 0 ? `<div><dt>Listing completeness</dt><dd>${Math.round(Number(product.qualityScore))}%</dd></div>` : ''}
                 ${product.policyVersion ? `<div><dt>Marketplace policy</dt><dd>${escapeHtml(product.policyVersion)}</dd></div>` : ''}
               </dl>
@@ -445,7 +461,7 @@
             <dl class="spec-list"><div><dt>Brand</dt><dd>${escapeHtml(product.brand)}</dd></div><div><dt>SKU</dt><dd>${escapeHtml(product.sku)}</dd></div>${product.barcode ? `<div><dt>Barcode</dt><dd>${escapeHtml(product.barcode)}</dd></div>` : ''}<div><dt>Category</dt><dd>${escapeHtml(categoryLabel(product.category))}</dd></div><div><dt>Dimensions</dt><dd>${escapeHtml(dimensions)}</dd></div><div><dt>Weight</dt><dd>${escapeHtml(product.weight)}</dd></div><div><dt>Minimum order</dt><dd>${product.minimumOrderQuantity} unit</dd></div><div><dt>Published</dt><dd>${escapeHtml(publishedLabel)}</dd></div>${attributeMarkup}</dl>
           </section>
           <section class="preview-panel seller-panel">
-            <div class="seller-logo">${escapeHtml(product.seller.name.charAt(0).toUpperCase())}</div><div><span>Sold by</span><h3>${escapeHtml(product.seller.name)}</h3><p>${escapeHtml(product.seller.description)}</p><div><b>${escapeHtml(product.seller.country)}</b><b>${product.stock} available</b><b>Verified seller</b></div><div class="seller-panel-links">${product.seller.slug ? `<a href="/sellers/${encodeURIComponent(product.seller.slug)}">Seller profile</a><a href="/products?seller=${encodeURIComponent(product.seller.slug)}">Seller products</a>` : ''}</div></div>
+            <div class="seller-logo">${escapeHtml(product.seller.name.charAt(0).toUpperCase())}</div><div><span>Sold by</span><h3>${escapeHtml(product.seller.name)}</h3><p>${escapeHtml(product.seller.description)}</p><div><b>${escapeHtml(product.seller.country)}</b><b>${product.stock} available</b><b>Verified seller</b></div>${window.ClassicMartCommunity?.sellerTrust(product.seller.trust) || ''}<div class="seller-panel-links">${product.seller.slug ? `<a href="/sellers/${encodeURIComponent(product.seller.slug)}">Seller profile</a><a href="/products?seller=${encodeURIComponent(product.seller.slug)}">Seller products</a>` : ''}</div></div>
           </section>
         </div>
 
@@ -459,6 +475,7 @@
               <div class="rating-breakdown">${ratingRows}</div>
               <div class="rating-highlights">${product.reviews ? `<span><b>${product.rating.toFixed(1)}</b> average</span><span><b>${reviewCount(product.reviews)}</b> reviews</span>` : '<span><b>New</b> No verified reviews yet</span>'}</div>
             </aside>
+            ${product.mediaReviews ? `<button class="outline-button cm-media-filter" type="button" data-media-reviews="${escapeHtml(product.id)}">With photos and videos (${product.mediaReviews})</button>` : ``}
             <div class="preview-review-list">${reviewMarkup}</div>${product.reviewPage?.hasMore ? `<button class="outline-button" type="button" data-load-more-reviews>Load more reviews</button>` : ``}
           </div>
 
@@ -470,13 +487,14 @@
             </div>
             <div class="review-form-grid"><label>Review title<input name="title" type="text" required maxlength="160" placeholder="Summarise your experience"></label></div>
             <label>Your review<textarea name="review" rows="4" required placeholder="What did you like? How was the quality, value and delivery?"></textarea></label>
+            <label class="review-media-field">Add photos or a short video <small>Up to 4 photos and 1 video of up to 60 seconds. Shown with your review.</small><input name="media" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/quicktime,video/webm"></label>
             <div class="review-form-actions"><button class="button button-primary" type="submit">Submit review</button></div>
           </form>
         </section>
 
-        <section class="preview-panel preview-community-panel" aria-labelledby="previewQuestionsTitle">
-          <div class="preview-panel-heading"><span>Questions &amp; alerts</span><h3 id="previewQuestionsTitle">Ask before you buy</h3></div>
-          <div class="preview-question-list">${product.questions.length ? product.questions.map(feedbackQuestionMarkup).join('') : '<p class="empty-preview-copy">No answered questions yet.</p>'}</div>${product.questionPage?.hasMore ? `<button class="outline-button" type="button" data-load-more-questions>Load more questions</button>` : ``}
+        <section class="preview-panel preview-community-panel" aria-labelledby="previewQuestionsTitle" data-community-product="${escapeHtml(product.id)}">
+          <div class="preview-panel-heading"><span>Questions &amp; alerts</span><h3 id="previewQuestionsTitle">Ask people who bought it</h3></div>
+          <div class="preview-question-list">${product.questions.length ? product.questions.map(feedbackQuestionMarkup).join('') : '<p class="empty-preview-copy">No answers yet. Ask, and people who bought it will be asked to help.</p>'}</div>${product.questionPage?.hasMore ? `<button class="outline-button" type="button" data-load-more-questions>Load more questions</button>` : ``}
           <form id="previewQuestionForm" class="preview-review-form"><label>Your question<textarea name="question" rows="2" minlength="5" maxlength="500" required placeholder="Ask about size, compatibility, warranty or another product detail"></textarea></label><button class="button" type="submit">Submit question</button></form>
           <div class="review-form-actions preview-alert-actions">${Number(product.stock||0)<=0?'<button class="button" type="button" data-product-alert="restock">Notify me when restocked</button>':''}<button class="button" type="button" data-product-alert="price_drop">Watch price drops</button></div>
         </section>
@@ -620,17 +638,18 @@
     }
   }
 
-  async function toggleWishlist(productId) {
+  async function toggleWishlist(productId, source = null) {
     const id = String(productId || '');
     const included = state.wishlist.includes(id);
-    if (!state.csrfToken) {
+    const token = state.csrfToken || window.ClassicMartCart?.getCsrfToken?.() || '';
+    if (!token) {
       window.location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
       return;
     }
     const response = await fetch(`/api/v1/storefront/wishlist/${encodeURIComponent(id)}`, {
       method: included ? 'DELETE' : 'POST',
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', 'x-csrf-token': state.csrfToken },
+      headers: { Accept: 'application/json', 'x-csrf-token': token },
     });
     if (response.status === 401) {
       window.location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
@@ -641,6 +660,8 @@
       showToast(payload.error?.message || 'Wishlist could not be updated.');
       return;
     }
+    if (!included && source) window.ClassicMartCart?.flyToWishlist?.(source);
+    if (document.body.dataset.storefrontAuthenticated !== 'true') markGuestLists();
     state.wishlist = payload.wishlist || [];
     document.querySelectorAll('[data-wishlist-count]').forEach((badge) => { badge.textContent = String(state.wishlist.length); });
     configureToolbar(productById(id));
@@ -684,7 +705,13 @@
       showToast(payload.error?.message || 'Review could not be submitted.');
       return;
     }
-    showToast('Review submitted for moderation.');
+    // Photos and a short video go with the review.
+    const files = form.querySelector('input[name="media"]')?.files;
+    if (files?.length && payload.review?.publicId && window.ClassicMartCommunity) {
+      showToast('Adding your photos and video…');
+      await window.ClassicMartCommunity.uploadReviewFiles(payload.review.publicId, files, state.csrfToken);
+    }
+    showToast(payload.review?.status === 'published' ? 'Thank you. Your review is live.' : 'Thank you. Your review will show after a quick check.');
     await openProduct(product.id);
   }
 
@@ -706,11 +733,17 @@
       return;
     }
     form.reset();
-    showToast('Question submitted to the seller.');
+    showToast('Question sent. The seller and people who bought it will be asked.');
   }
 
-  async function saveAlert(type) {
+  async function saveAlert(type, opener) {
     const product = selectedProduct();
+    // Guests can follow a product by email too; signed-in shoppers keep their account alerts.
+    if (window.ClassicMartAlerts) {
+      const message = await window.ClassicMartAlerts.follow(product.id, type, { opener, name: product.name });
+      if (message) showToast(message);
+      return;
+    }
     if (!state.csrfToken) {
       window.location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
       return;
@@ -798,7 +831,7 @@
 
     const wishlistButton = event.target.closest('#productModalWishlist');
     if (wishlistButton) {
-      await toggleWishlist(wishlistButton.dataset.wishlist);
+      await toggleWishlist(wishlistButton.dataset.wishlist, wishlistButton);
       return;
     }
 
@@ -822,7 +855,7 @@
 
     const alert = event.target.closest('[data-product-alert]');
     if (alert) {
-      await saveAlert(alert.dataset.productAlert);
+      await saveAlert(alert.dataset.productAlert, alert);
       return;
     }
 
@@ -882,5 +915,5 @@
     state.products = [...existing.values()];
   });
 
-  window.ClassicMartProductPreview = { open: openProduct, close: closeModal };
+  window.ClassicMartProductPreview = { open: openProduct, close: closeModal, current: () => (modal && !modal.hidden ? state.productId : '') };
 })();

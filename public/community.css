@@ -1,0 +1,29 @@
+/* Ask people who bought it, and photo and video reviews. */
+.cm-question { display: grid; gap: 6px; }
+.cm-answer { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: #3d4652; }
+.cm-answer-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; background: #eef8f1; color: #1f5134; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.cm-answer-tag.is-seller { background: #fff1e6; color: #8a3a00; }
+.cm-answer-report { border: 0; background: none; color: #6b7480; font-size: 11px; text-decoration: underline; cursor: pointer; padding: 0; }
+.cm-waiting { border: 1px dashed #b9d8c3; border-radius: 16px; padding: 12px; background: #f5fbf7; display: grid; gap: 10px; margin-bottom: 12px; }
+.cm-waiting h4 { margin: 0; font-size: 14px; color: #1f5134; }
+.cm-answer-form { display: grid; gap: 6px; }
+.cm-answer-form label { display: grid; gap: 4px; font-size: 13px; }
+.cm-answer-form label > span { font-weight: 600; }
+.cm-answer-thanks { margin: 0; color: #1f5134; font-weight: 600; }
+.cm-review-media { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.cm-review-media img { width: 76px; height: 76px; object-fit: cover; border-radius: 10px; border: 1px solid #e2e6ec; }
+.cm-review-media video { width: 180px; max-width: 100%; border-radius: 10px; background: #111; }
+.review-media-field { display: grid; gap: 4px; font-size: 13px; }
+.review-media-field small { color: #6b7480; }
+.cm-media-filter { margin-bottom: 10px; }
+
+/* Seller trust score on each product and seller profile. */
+.cm-trust { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid #e2e6ec; border-radius: 14px; background: #fbfcfd; }
+.cm-trust-score { display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; font-weight: 800; font-size: 17px; color: #fff; background: #1f5134; }
+.cm-trust-score.is-very_good { background: #2c6e47; }
+.cm-trust-score.is-good { background: #3b6b8f; }
+.cm-trust-score.is-fair { background: #8a5a00; }
+.cm-trust-score.is-new { background: #5b6470; font-size: 12px; }
+.cm-trust-head { display: grid; gap: 2px; }
+.cm-trust-head small { color: #5b6470; }
+.cm-trust-facts { grid-column: 1 / -1; margin: 2px 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; color: #3d4652; }

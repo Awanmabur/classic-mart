@@ -20,13 +20,13 @@ for(const [slug,pageId] of [['returns','support-returns'],['escalations','suppor
   router.get('/support/'+slug+'/export.csv',...supportPageGates(),exportLimit,asyncHandler(async(req,res)=>streamSupportCaseCsv(req,res,pageId)));
 }
 for(const [path,operation,message] of [
-  ['decision',decideSupportReturn,'Return decision saved.'],['receive',receiveSupportReturn,'Verified return receipt saved; warehouse inspection is pending.'],
-  ['inspect',inspectSupportReturn,'Return outcome saved against completed warehouse inspection.'],['refer-finance',referSupportReturnToFinance,'Inspected refund referred to Finance. No disbursement has been confirmed.'],
-  ['exchange',exchangeSupportReturn,'Exchange replacement committed against real stock and sent for seller fulfilment.']]){
+  ['decision',decideSupportReturn,'Return decision saved.'],['receive',receiveSupportReturn,'Item received. The warehouse checks it next.'],
+  ['inspect',inspectSupportReturn,'Inspection result saved.'],['refer-finance',referSupportReturnToFinance,'Sent to Finance, who will check it and pay the refund.'],
+  ['exchange',exchangeSupportReturn,'Replacement order created and sent to the seller.']]){
   router.post('/support/returns/:id/'+path,...supportPageGates(),mutateLimit,asyncHandler(async(req,res)=>{verifyDeferredCsrf(req);const result=await operation(req,req.params.id,req.body||{});
     if(req.accepts(['html','json'])==='json')return res.json(result);setFlash(req,'success',message);res.redirect('/support/returns?record='+encodeURIComponent(result.publicId));}));
 }
-for(const [path,operation,message] of [['assign',assignSupportDispute,'Case assignment saved.'],['review',reviewSupportDispute,'Private review and customer update saved.'],['escalate',escalateSupportDispute,'Departmental referral and customer update saved.'],['resolve',resolveSupportDispute,'Case decision and customer update saved.']]){
+for(const [path,operation,message] of [['assign',assignSupportDispute,'Case assignment saved.'],['review',reviewSupportDispute,'Review saved and the customer was updated.'],['escalate',escalateSupportDispute,'Passed to the other team and the customer was updated.'],['resolve',resolveSupportDispute,'Case decision and customer update saved.']]){
   router.post('/support/escalations/:id/'+path,...supportPageGates(),mutateLimit,asyncHandler(async(req,res)=>{verifyDeferredCsrf(req);const result=await operation(req,req.params.id,req.body||{});
     if(req.accepts(['html','json'])==='json')return res.json(result);setFlash(req,'success',message);res.redirect('/support/escalations?record='+encodeURIComponent(result.publicId));}));
 }

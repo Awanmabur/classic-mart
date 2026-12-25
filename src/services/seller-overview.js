@@ -170,14 +170,14 @@ export async function loadSellerOverview(request, { period = '30days', now = new
       href: '/seller/orders/' + encodeURIComponent(row.publicId), icon: 'i-clipboard' })),
     ...latestProducts.map(row => ({ text: `${row.title}: ${row.status.replaceAll('_', ' ')}`, at: row.updatedAt,
       href: '/seller/products/' + encodeURIComponent(row.publicId), icon: 'i-box' })),
-    ...(verification ? [{ text: `Store verification: ${verification.status}`, at: verification.updatedAt, href: '/seller/onboarding', icon: 'i-shield' }] : []),
+    ...(verification && !store.autoApproved ? [{ text: `Store verification: ${verification.status}`, at: verification.updatedAt, href: '/seller/onboarding', icon: 'i-shield' }] : []),
   ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 3);
   const team = { total: integer(members[0]?.total[0]?.count || 0), roles: integer(members[0]?.roles[0]?.count || 0),
     people: members[0]?.people || [] };
   const current = await overviewAccess(request);
   await assertSellerAnalytics(current.store, { from: window.start, to: now, export: exporting });
   return {
-    store: { publicId: store.publicId, name: store.name, country: store.country, currency: store.currency, status: store.status },
+    store: { publicId: store.publicId, name: store.name, country: store.country, currency: store.currency, status: store.status, autoApproved: Boolean(store.autoApproved) },
     period, timeZone: window.timeZone, range: { start: window.start, end: window.end }, entitlements,
     metrics: { paidMinor, refundMinor, netSalesMinor: integer(paidMinor - refundMinor),
       orders: integer(orders?.period[0]?.count || 0), publishedProducts: integer(productCounts.published || 0),

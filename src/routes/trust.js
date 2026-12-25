@@ -30,15 +30,18 @@ import {
   createVerifiedReview, disputeReview, reportTrustIssue, submitSatisfaction,
 } from '../services/trust.js';
 import { setFlash } from '../middleware/view.js';
+import { addReviewMedia, publicReviewView, reviewMediaFile, sendReviewMedia, uploadReviewMedia } from '../services/review-media.js';
 import { assertOperationalCountry } from '../services/authorization.js';
 import { cursorScope, cursorSort, pageResult } from '../services/pagination.js';
 import { smsMfaAllowed } from '../services/mfa-policy.js';
 import { hasCurrentStrongSessionMfa } from '../services/mfa-assurance.js';
+import { requestWith } from '../core/request-view.js';
 
 const router=Router();
 router.use(['/api/v1/returns','/api/v1/disputes','/api/v1/trust','/api/v1/reviews','/account/trust-cases','/api/v1/support/tickets','/api/v1/finance/returns','/account/returns','/account/support','/account/disputes','/evidence'],(_req,res,next)=>{res.set({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow, noarchive'});next();});
+const reviewMediaLimitRead=rateLimit({ scope: 'trust:review-media-read',windowMs:60_000,limit:300,standardHeaders:'draft-8',legacyHeaders:false});
 const customerReplyLimit=rateLimit({ scope: 'trust:1',windowMs:15*60_000,limit:30,standardHeaders:'draft-8',legacyHeaders:false});
-function customerTrustReturn(request){const value=String(request.body?.returnTo||'');if (['/returns','/support'].includes(value)) return value;return {'/dashboard/returns':'/returns','/dashboard/support':'/support'}[value] || '/account/returns';}
+function customerTrustReturn(request){const value=String(request.body?.returnTo||'');if (['/returns','/support','/orders'].includes(value)) return value;return {'/dashboard/returns':'/returns','/dashboard/support':'/support'}[value] || '/account/returns';}
 const publicSupportLimit=rateLimit({ scope: 'trust:2',windowMs:15*60_000,limit:8,standardHeaders:'draft-8',legacyHeaders:false});
 const publicTicketSchema=z.object({context:z.enum(['help','contact']).default('help'),name:z.string().trim().min(2).max(120),email:z.string().trim().email().max(254),topic:z.string().trim().min(2).max(100),orderId:z.string().trim().max(100).optional().default(''),message:z.string().trim().min(10).max(2000)});
 function publicCategory(topic){const v=String(topic||'').toLowerCase();if(v.includes('order'))return 'order';if(v.includes('return'))return 'return';if(v.includes('payment'))return 'payment';if(v.includes('seller'))return 'seller';if(v.includes('privacy')||v.includes('account'))return 'account';return 'other';}
@@ -93,7 +96,7 @@ router.get('/account/returns',requireAuth,requireVerified,async(req,res,next)=>{
 
 router.post('/api/v1/returns',requireAuth,requireVerified,async(req,res,next)=>{try{const result=await createReturnRequest(req,returnSchema.parse(req.body));res.status(201).json({...result,returnRequest:customerReturnDto(result.returnRequest)});}catch(e){next(e);}});
 
-router.post('/account/returns',requireAuth,requireVerified,async(req,res,next)=>{try{const [orderId,orderLineId]=String(req.body.returnLine||'').split('::');const input=returnSchema.parse({orderId,reason:req.body.reason,details:req.body.details,resolution:req.body.resolution,returnMethod:req.body.returnMethod,dropoffPointId:req.body.dropoffPointId,items:[{orderLineId,quantity:req.body.quantity}]});await createReturnRequest(req,input);res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
+router.post('/account/returns',requireAuth,requireVerified,async(req,res,next)=>{try{const [orderId,orderLineId]=String(req.body.returnLine||'').split('::');const input=returnSchema.parse({orderId,reason:req.body.reason,details:req.body.details,resolution:req.body.resolution,returnMethod:req.body.returnMethod,dropoffPointId:req.body.dropoffPointId,items:[{orderLineId,quantity:req.body.quantity}]});await createReturnRequest(req,input);setFlash(req,'success','Your return request was sent. We will notify you when it is approved.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 
 router.post('/account/returns/:id/evidence',requireAuth,requireVerified,upload(uploadVerificationImage),async(req,res,next)=>{try{const ret=await ReturnRequest.findOne({publicId:req.params.id,userId:req.user._id});if(!ret)throw new AppError('Return not found.',404,'RETURN_NOT_FOUND');const evidence=await sanitizeAndStoreEvidenceImage({file:req.file,user:req.user,country:ret.country,contextType:'return',contextPublicId:ret.publicId,description:req.body.description});await attachEvidence(ret,evidence);res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 
@@ -102,11 +105,11 @@ router.post('/account/evidence/:contextType/:id',requireAuth,requireVerified,upl
 router.get('/api/v1/returns/:id/pickup-code',requireAuth,requireVerified,(req,res)=>res.set('Cache-Control','private, no-store').redirect(307,'/api/v1/customer/returns/'+encodeURIComponent(req.params.id)+'/pickup-code'));
 
 
-router.post('/account/disputes',requireAuth,requireVerified,async(req,res,next)=>{try{await createDispute(req,disputeSchema.parse(req.body));res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
+router.post('/account/disputes',requireAuth,requireVerified,async(req,res,next)=>{try{await createDispute(req,disputeSchema.parse(req.body));setFlash(req,'success','Your dispute was sent. We will notify you when it is reviewed.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 
 router.post('/account/disputes/:id/appeal',requireAuth,requireVerified,customerReplyLimit,async(req,res,next)=>{try{verifyDeferredCsrf(req);await appealOwnedDispute(req,req.params.id,req.body);res.redirect(303,customerTrustReturn(req));}catch(e){next(e);}});
 
-router.post('/account/support',requireAuth,requireVerified,async(req,res,next)=>{try{await createTicket(req,ticketSchema.parse(req.body));res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
+router.post('/account/support',requireAuth,requireVerified,async(req,res,next)=>{try{await createTicket(req,ticketSchema.parse(req.body));setFlash(req,'success','Your message was sent. We will reply here and notify you.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 
 for(const [path,operation,key] of [['support','customer','ticket'],['disputes','dispute','dispute']]){
   const reply=operation==='customer'?customerReplySupportTicket:replyToOwnedDispute;
@@ -119,13 +122,13 @@ router.post('/account/support/:id/csat',requireAuth,requireVerified,async(req,re
 
 router.post('/account/support/:id/reopen',requireAuth,requireVerified,async(req,res,next)=>{try{verifyDeferredCsrf(req);await customerReopenSupportTicket(req,req.params.id,{...req.body,message:req.body.message||'Customer requested more help.'});setFlash(req,'success','Support ticket reopened.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 
-router.post('/account/reviews',requireAuth,requireVerified,async(req,res,next)=>{try{const [orderId,productId]=String(req.body.reviewLine||'').split('::');await createVerifiedReview(req,reviewSchema.parse({orderId,productId,rating:req.body.rating,title:req.body.title,body:req.body.body}));res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
+router.post('/account/reviews',requireAuth,requireVerified,async(req,res,next)=>{try{const [orderId,productId]=String(req.body.reviewLine||'').split('::');const review=await createVerifiedReview(req,reviewSchema.parse({orderId,productId,rating:req.body.rating,title:req.body.title,body:req.body.body}));setFlash(req,'success',review.status==='published'?'Thank you. Your review is live.':'Thank you. Your review will show after a quick check.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 
-router.post('/account/trust-report',requireAuth,requireVerified,async(req,res,next)=>{try{await reportTrustIssue(req,trustSchema.parse(req.body));res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
+router.post('/account/trust-report',requireAuth,requireVerified,async(req,res,next)=>{try{await reportTrustIssue(req,trustSchema.parse(req.body));setFlash(req,'success','Thank you. Your report was sent to our team.');res.redirect(customerTrustReturn(req));}catch(e){next(e);}});
 
 router.post('/account/trust-cases/:id/reply',requireAuth,requireVerified,customerReplyLimit,async(req,res,next)=>{try{verifyDeferredCsrf(req);await customerReplyTrustCase(req,req.params.id,req.body);setFlash(req,'success','Your report reply has been saved.');res.redirect(303,customerTrustReturn(req));}catch(e){next(e);}});
 for(const [path,operation] of [['reply',customerReplyTrustCase],['appeal',appealOwnedTrustCase]])router.post('/api/v1/trust/cases/:id/'+path,requireAuth,requireVerified,customerReplyLimit,async(req,res,next)=>{try{verifyDeferredCsrf(req);res.set('Cache-Control','private, no-store').json({case:customerTrustCaseDto(await operation(req,req.params.id,req.body))});}catch(e){next(e);}});
-router.post('/account/trust-cases/:id/appeal',requireAuth,requireVerified,customerReplyLimit,async(req,res,next)=>{try{verifyDeferredCsrf(req);await appealOwnedTrustCase(req,req.params.id,req.body);setFlash(req,'success','Your report appeal has been saved for independent review.');res.redirect(303,customerTrustReturn(req));}catch(e){next(e);}});
+router.post('/account/trust-cases/:id/appeal',requireAuth,requireVerified,customerReplyLimit,async(req,res,next)=>{try{verifyDeferredCsrf(req);await appealOwnedTrustCase(req,req.params.id,req.body);setFlash(req,'success','Your appeal was sent. A different person will review it.');res.redirect(303,customerTrustReturn(req));}catch(e){next(e);}});
 
 router.post('/api/v1/disputes',requireAuth,requireVerified,async(req,res,next)=>{try{res.status(201).json({dispute:customerDisputeDto(await createDispute(req,disputeSchema.parse(req.body)))});}catch(e){next(e);}});
 
@@ -133,6 +136,12 @@ router.post('/api/v1/support/tickets',requireAuth,requireVerified,async(req,res,
 
 router.post('/api/v1/support/tickets/:id/csat',requireAuth,requireVerified,async(req,res,next)=>{try{const input=z.object({rating:z.coerce.number().int().min(1).max(5),comment:z.string().trim().max(1000).default('')}).parse(req.body);res.status(201).json({survey:customerSatisfactionDto(await submitSatisfaction(req,req.params.id,input))});}catch(e){next(e);}});
 
+// Photo and video reviews: the buyer adds files to their own review while
+// it waits for moderation; files are public only once it is published.
+const reviewMediaLimit=rateLimit({ scope: 'trust:review-media',windowMs:60*60_000,limit:40,standardHeaders:'draft-8',legacyHeaders:false});
+const reviewMediaUpload=(req,res,next)=>uploadReviewMedia(req,res,error=>{if(error)return next(error.code==='LIMIT_FILE_SIZE'?new AppError('Videos can be up to 30 MB and photos up to 8 MB.',413,'REVIEW_MEDIA_TOO_LARGE'):error);try{verifyDeferredCsrf(req);next();}catch(failure){next(failure);}});
+router.post('/api/v1/reviews/:id/media',requireAuth,requireVerified,reviewMediaLimit,reviewMediaUpload,async(req,res,next)=>{try{res.status(201).json({media:await addReviewMedia(req,req.params.id,req.file)});}catch(e){next(e);}});
+router.get('/reviews/:id/media/:mediaId',reviewMediaLimitRead,async(req,res,next)=>{try{const file=await reviewMediaFile(req,req.params.id,req.params.mediaId,{thumb:req.query.size==='thumb'});sendReviewMedia(req,res,file);}catch(e){next(e);}});
 router.post('/api/v1/reviews',requireAuth,requireVerified,async(req,res,next)=>{try{res.status(201).json({review:customerReviewDto(await createVerifiedReview(req,reviewSchema.parse(req.body)))});}catch(e){next(e);}});
 
 router.post('/api/v1/trust/reports',requireAuth,requireVerified,async(req,res,next)=>{try{res.status(201).json({case:customerTrustCaseDto(await reportTrustIssue(req,trustSchema.parse(req.body)))});}catch(e){next(e);}});
@@ -142,7 +151,7 @@ router.get('/evidence/:id',requireAuth,requireVerified,async(req,res,next)=>{try
   const actor=await User.findById(req.user._id).select('+operationalCountries');
   if(!actor||actor.status!=='active'||actor.security.tokenVersion!==req.user.security.tokenVersion||actor.security.tokenVersion!==req.session.tokenVersion)throw new AppError('Your account or session is unavailable.',403,'ACCOUNT_UNAVAILABLE');
   await hydratePlatformAuthorization(actor);
-  const currentRequest={...req,user:actor,session:req.session,query:{}};
+  const currentRequest=requestWith(req,{user:actor,query:{}});
   if(primaryWorkspaceFor(actor)==='support'){
     const evidence=await supportEvidenceRecord(currentRequest,req.params.id);
     return sendStoredMedia(res,evidence.storageKey,{cacheControl:'private, no-store',contentType:'image/webp',contentDisposition:'inline'});
@@ -210,6 +219,6 @@ router.post('/api/v1/disputes/:id/appeal',requireAuth,requireVerified,customerRe
 
 router.get('/api/v1/support/knowledge',async(req,res,next)=>{try{const limit=Math.max(1,Math.min(100,Number(req.query.limit)||50)),base={country:req.country.code,status:'published'};const [rows,total]=await Promise.all([SupportKnowledge.find(cursorScope(base,req.query.after,{field:'publishedAt'})).select('publicId title slug body category publishedAt').sort(cursorSort('publishedAt')).limit(limit+1).lean(),SupportKnowledge.countDocuments(base)]);const page=pageResult(rows,{field:'publishedAt',limit,total});res.json({articles:page.items,page:page.page});}catch(e){next(e);}});
 
-router.get('/api/v1/reviews/product/:productId',async(req,res,next)=>{try{const limit=Math.max(1,Math.min(100,Number(req.query.limit)||50)),base={productPublicId:req.params.productId,status:'published',country:req.country.code};const [rows,total]=await Promise.all([Review.find(cursorScope(base,req.query.after,{field:'publishedAt'})).select('publicId rating title body verifiedPurchase publishedAt createdAt').sort(cursorSort('publishedAt')).limit(limit+1).lean(),Review.countDocuments(base)]);const page=pageResult(rows,{field:'publishedAt',limit,total});res.set('Cache-Control','public, max-age=30').json({reviews:page.items,page:page.page});}catch(e){next(e);}});
+router.get('/api/v1/reviews/product/:productId',async(req,res,next)=>{try{const limit=Math.max(1,Math.min(100,Number(req.query.limit)||50)),base={productPublicId:req.params.productId,status:'published',country:req.country.code,...(req.query.media==='1'?{'media.0':{$exists:true}}:{})};const [rows,total]=await Promise.all([Review.find(cursorScope(base,req.query.after,{field:'publishedAt'})).select('publicId rating title body verifiedPurchase publishedAt createdAt media').sort(cursorSort('publishedAt')).limit(limit+1).lean(),Review.countDocuments(base)]);const page=pageResult(rows,{field:'publishedAt',limit,total});res.set('Cache-Control','public, max-age=30').json({reviews:page.items.map(publicReviewView),page:page.page});}catch(e){next(e);}});
 
 export default router;

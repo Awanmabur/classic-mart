@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<%
+  const fmt = (minor, currency) => {
+    const zero = ['UGX', 'RWF', 'BIF', 'KMF', 'DJF', 'GNF', 'XAF', 'XOF'].includes(currency);
+    try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'UGX', maximumFractionDigits: zero ? 0 : 2 }).format(zero ? Number(minor || 0) : Number(minor || 0) / 100); }
+    catch { return `${currency} ${minor}`; }
+  };
+  const who = shared?.requesterName || 'Someone';
+  const channel = ['whatsapp', 'sms'].includes(shared?.source) ? shared.source : '';
+%>
+<html lang="en" data-low-data="<%= user?.preferences?.lowData ? 'true' : 'false' %>"><head>
+<%- include('partials/brand-icons') %><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/><meta content="noindex, nofollow" name="robots"/><meta content="A Classic Mart cart that someone asked you to pay for." name="description"/><meta content="#ff6200" name="theme-color"/><title><%= channel ? 'Your cart — Classic Mart' : shared ? `${who} asked you to pay — Classic Mart` : 'Shared cart — Classic Mart' %></title><link href="/styles.css" rel="stylesheet"/><link href="/storefront-pages.css" rel="stylesheet"/><link href="/shared-shell.css" rel="stylesheet"/><link href="/marketplace-pages.css" rel="stylesheet"/><link href="/info-pages.css" rel="stylesheet"/><%- include('partials/flash-assets') %>
+</head><body class="info-body"><a class="skip-link" href="#mainContent">Skip to content</a><%- include("partials/storefront-header") %>
+<main class="info-main" id="mainContent">
+<section class="info-hero"><div class="container"><nav aria-label="Breadcrumb" class="catalog-breadcrumb"><a href="/">Home</a><span>›</span><strong>Shared cart</strong></nav>
+<% if (shared) { %>
+<% if (channel) { %>
+<span class="info-kicker"><%= channel === 'sms' ? 'Your cart from SMS' : 'Your cart from WhatsApp' %></span><h1>Check your cart and pay</h1><p>Check the items, add where to deliver, then pay with Mobile Money or card. No account is needed.</p>
+<% } else { %>
+<span class="info-kicker">Pay for someone</span><h1><%= who %> asked you to pay for this cart</h1><p>Check the items, then pay. No account is needed.<% if (shared.deliverTo?.fullName) { %> It will be delivered to <strong><%= shared.deliverTo.fullName %></strong><% if (shared.deliverTo.city) { %> in <%= shared.deliverTo.city %><% } %>.<% } %></p>
+<% } %>
+<% } else { %>
+<span class="info-kicker">Shared cart</span><h1>This link no longer works</h1><p><%= problem || 'The shared cart could not be found.' %></p>
+<% } %>
+</div></section>
+<div class="container info-content">
+<% if (shared) { %>
+<div class="shared-cart-layout">
+<section class="info-section shared-cart-items" aria-labelledby="sharedItemsTitle">
+<h2 id="sharedItemsTitle"><%= shared.items.length %> item<%= shared.items.length === 1 ? '' : 's' %></h2>
+<% if (shared.message) { %><blockquote class="shared-cart-message"><span>Message from <%= who %>:</span> <%= shared.message %></blockquote><% } %>
+<ul class="shared-cart-list">
+<% shared.items.forEach(item => { %>
+<li><img alt="" loading="lazy" src="<%= item.image || '/assets/product-placeholder.svg' %>"/><div><strong><%= item.name %></strong><small><%= item.variant && item.variant !== 'Default' ? item.variant + ' · ' : '' %>Qty <%= item.quantity %><%= item.available < item.quantity ? (item.available > 0 ? ` · only ${item.available} left` : ' · sold out') : '' %></small></div><b><%= fmt(item.priceMinor * item.quantity, item.currency) %></b></li>
+<% }) %>
+</ul>
+<% if (!shared.items.length) { %><p>Everything in this cart has sold out or is no longer for sale.</p><% } %>
+</section>
+<aside class="info-form shared-cart-pay" aria-labelledby="sharedPayTitle">
+<h2 id="sharedPayTitle">Total <%= fmt(shared.totals.totalMinor, shared.totals.currency) %></h2>
+<p class="shared-cart-note">Delivery is added at checkout. Prices are checked again before you pay.</p>
+<% if (!shared.sameCountry) { %><p class="shared-cart-warning">This cart was made for the <%= shared.country %> store. Switch your country to <%= shared.country %> to pay for it.</p><% } %>
+<input id="sharedCartCsrf" type="hidden" value="<%= csrfToken %>"/>
+<button data-shared-cart-claim="<%= token %>" type="button" <%= !shared.items.length || !shared.sameCountry ? 'disabled' : '' %>><%= channel ? 'Continue to pay' : 'Pay for this cart' %></button>
+<p class="form-status platform-flash" id="sharedCartStatus" role="status"></p>
+<small>Link expires <%= new Date(shared.expiresAt).toUTCString().slice(0, 16) %>.</small>
+</aside>
+</div>
+<% } else { %>
+<section class="info-section"><p>Ask the person who sent it for a new link, or <a href="/">keep shopping</a>.</p></section>
+<% } %>
+</div></main>
+<%- include("partials/storefront-footer") %><div aria-live="polite" class="page-toast" id="pageToast" role="status"></div><script src="/cart-store.js"></script>
+<script src="/shared-shell.js"></script><script src="/image-fallback.js"></script><script src="/shared-cart.js"></script><script src="/country-switcher.js"></script><script src="/search-tools.js"></script></body></html>

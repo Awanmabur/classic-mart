@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import rateLimit from '../middleware/rate-limit.js';
 import { AppError,asyncHandler } from '../core/errors.js';
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
+import { plainAmounts } from '../core/plain-amounts.js';
 import { setFlash } from '../middleware/view.js';
 import { businessPageGates,renderBusinessPage } from '../dashboard/business-page-view.js';
 import { BUSINESS_LIVE_ROUTES,BUSINESS_LEGACY_ROUTES } from '../dashboard/business-routes.js';
@@ -21,8 +22,14 @@ const router=Router();
 const mutateLimiter=rateLimit({scope:'business-actions:1',windowMs:15*60_000,limit:90,standardHeaders:'draft-8',legacyHeaders:false});
 router.use('/business',...businessPageGates());
 function body(request){const{_csrf,...data}=request.body||{};return data;}
+// People type everyday amounts; the company's own currency decides their saved scale.
+async function typedBody(request){const data=body(request);if(!Object.keys(data).some(key=>key.endsWith('Amount')))return data;const{org}=await businessAccess(request);return plainAmounts(data,org.currency);}
 function itemsBody(request){const data=body(request);if(!data.items&&data.variantPublicId){const{variantPublicId,quantity,note,...rest}=data;return{...rest,items:[{variantPublicId,quantity,note:note||''}]};}return data;}
-function done(request,response,result,path,message='Business changes saved.'){if(request.accepts(['html','json'])==='json')return response.json(result);setFlash(request,'success',message);return response.redirect(303,path);}
+const SAVED={'/business/organizations':'Your company is ready. Invite the people who will buy or approve.','/business/profile':'Company details saved.','/business/members':'Invitation sent.','/business/budgets':'Budget created.',
+  '/business/credit-terms':'Credit request sent. We will tell you when it is decided.','/business/requests':'Request sent for approval.','/business/requests/import':'Request sent for approval.','/business/quotes':'Quotation requested. The supplier can now answer.','/business/templates':'Template saved.',
+  '/business/invitations/:id/accept':'You have joined the company.','/business/members/:id':'Member updated.','/business/requests/:id/decision':'Decision saved.','/business/requests/:id/cancel':'Request cancelled.',
+  '/business/quotes/:id/reply':'Message sent to the supplier.','/business/quotes/:id/accept':'Offer accepted. Your purchase order was sent to the supplier.','/business/templates/:id/actions':'Template updated.'};
+function done(request,response,result,path,message=SAVED[request.route?.path]||'Saved.'){if(request.accepts(['html','json'])==='json')return response.json(result);setFlash(request,'success',message);return response.redirect(303,path);}
 for(const[pageId,path]of Object.entries(BUSINESS_LIVE_ROUTES))router.get(path,asyncHandler(async(request,response)=>renderBusinessPage(request,response,pageId,await loadBusinessPage(request,pageId.slice(9)))));
 for(const[pageId,path]of Object.entries(BUSINESS_LEGACY_ROUTES))router.get('/dashboard/'+pageId,...businessPageGates(),asyncHandler(async(request,response)=>{await businessAccess(request,{allowEmpty:true});return response.redirect(308,path+new URL(request.originalUrl,'http://localhost').search);}));
 router.get('/business',asyncHandler(async(request,response)=>{await businessAccess(request,{allowEmpty:true});return response.redirect(308,'/business/overview'+new URL(request.originalUrl,'http://localhost').search);}));
@@ -38,7 +45,7 @@ const actions=[
   ['/business/quotes',requestBusinessQuotation,'/business/quotes'],
   ['/business/templates',saveBusinessTemplate,'/business/templates',true],
 ];
-for(const[path,operation,redirect,items]of actions)router.post(path,mutateLimiter,asyncHandler(async(request,response)=>{verifyDeferredCsrf(request);const result=await operation(request,items?itemsBody(request):body(request));if(path==='/business/organizations')request.session.activeBusinessPublicId=result.publicId;return done(request,response,result,redirect);}));
+for(const[path,operation,redirect,items]of actions)router.post(path,mutateLimiter,asyncHandler(async(request,response)=>{verifyDeferredCsrf(request);const result=await operation(request,items?itemsBody(request):await typedBody(request));if(path==='/business/organizations')request.session.activeBusinessPublicId=result.publicId;return done(request,response,result,redirect);}));
 for(const[path,operation,redirect]of [
   ['/business/invitations/:id/accept',acceptBusinessInvitation,'/business/overview'],
   ['/business/members/:id',changeBusinessMember,'/business/settings'],
@@ -47,7 +54,7 @@ for(const[path,operation,redirect]of [
   ['/business/quotes/:id/reply',replyBusinessQuotation,'/business/quotes'],
   ['/business/quotes/:id/accept',acceptBusinessQuotation,'/business/orders'],
   ['/business/templates/:id/actions',actBusinessTemplate,'/business/templates'],
-])router.post(path,mutateLimiter,asyncHandler(async(request,response)=>{verifyDeferredCsrf(request);const result=await operation(request,request.params.id,body(request));return done(request,response,result,redirect);}));
+])router.post(path,mutateLimiter,asyncHandler(async(request,response)=>{verifyDeferredCsrf(request);const result=await operation(request,request.params.id,await typedBody(request));return done(request,response,result,redirect);}));
 router.post('/business/invoices/:id/pay',mutateLimiter,asyncHandler(async(request,response)=>{verifyDeferredCsrf(request);const result=await startBusinessInvoicePayment(request,request.params.id,body(request));if(request.accepts(['html','json'])==='json')return response.json(result);if(result.checkoutUrl)return response.redirect(303,result.checkoutUrl);return response.redirect(303,'/business/invoices');}));
 const csvUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:500_000,files:1,fields:8},fileFilter(_request,file,next){if(!file.originalname.toLowerCase().endsWith('.csv'))return next(new AppError('Upload the procurement CSV template.',422,'BUSINESS_CSV_INVALID'));return next(null,true);}}).single('csv');
 router.get('/business/requests/import/template.csv',asyncHandler(async(request,response)=>{await businessAccess(request,{capability:'buy'});response.attachment('classic-mart-procurement-template.csv');return response.type('text/csv').send('variantPublicId,quantity,note\r\n');}));

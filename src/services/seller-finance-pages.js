@@ -74,12 +74,12 @@ export async function loadSellerFinancePage(request, pageId) {
     kind: 'finance', pageId, store: publicStore(store), currency: store.currency, availableMinor, finance, payoutAccounts, payouts,
     idempotencyKey: payoutPage ? randomUUID() : '',
     metrics: [
-      { label: 'Available balance', value: money(availableMinor), detail: 'Store payable ledger after payout reservations' },
+      { label: 'Available balance', value: money(availableMinor), detail: 'Ready to withdraw' },
       { label: 'Payouts in progress', value: money(finance.inFlightPayoutMinor), detail: 'Requested through submitted and unknown payouts' },
-      { label: 'Completed payouts', value: money(finance.paidPayoutMinor), detail: 'Payouts recorded as paid' },
+      { label: 'Completed payouts', value: money(finance.paidPayoutMinor), detail: 'Paid to you' },
       { label: 'Refund reversals', value: money(finance.completedRefundSellerMinor), detail: 'Completed store receivable reversals' },
     ],
-    columns: payoutPage ? ['Payout', 'Requested', 'Amount', 'Currency', 'Status'] : ['Transaction', 'Recorded', 'Reference', 'Payable change', 'Status'],
+    columns: payoutPage ? ['Payout', 'Requested', 'Amount', 'Currency', 'Status'] : ['Entry', 'Date', 'For', 'Balance change', 'Status'],
     rows: payoutPage ? payouts.map(row => ({ id: row.publicId, cells: [row.publicId, date(row.requestedAt || row.createdAt), money(row.amountMinor), row.currency, statusLabel(row.status)] }))
       : finance.activity.items.map(row => ({ id: row.publicId, cells: [row.publicId, date(row.createdAt), row.referencePublicId || row.referenceType, money(row.deltaMinor), 'Recorded'] })),
     insights: [
@@ -91,10 +91,10 @@ export async function loadSellerFinancePage(request, pageId) {
       { label: payoutPage ? 'Verified destinations' : 'Ledger transactions', value: String(payoutPage ? verified : finance.activity.page.total) },
     ] },
     workflow: [
-      { title: 'Review earnings', text: 'Download recorded changes to your store payable balance.', href: '/seller/earnings/ledger.csv', label: 'Download ledger' },
+      { title: 'Review earnings', text: 'Download everything that changed your balance.', href: '/seller/earnings/ledger.csv', label: 'Download records' },
       { title: 'Manage payouts', text: 'Add a destination for verification, then request an amount within the available balance.', href: '/seller/payouts#seller-payout-request', label: 'Request payout' },
     ],
-    create: { label: payoutPage ? 'Add payout destination' : 'Download ledger', href: payoutPage ? '#seller-payout-destination' : '/seller/earnings/ledger.csv' },
+    create: { label: payoutPage ? 'Add payout destination' : 'Download records', href: payoutPage ? '#seller-payout-destination' : '/seller/earnings/ledger.csv' },
     exportHref: '/seller/earnings/ledger.csv',
     filters: { search: query.q, after: query.after, status: query.status, statuses: payoutPage ? [{ value: 'all', label: 'All payouts' }, ...PAYOUT_STATUSES.map(value => ({ value, label: statusLabel(value) }))] : [] },
     pagination: { ...pagination, nextHref: pagination.hasMore ? `${base}?${nextQuery}` : '' },

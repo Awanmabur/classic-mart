@@ -72,6 +72,9 @@ const publicRegistrationTypes = openRegistrationTypes({ production: nodeEnv === 
 if (nodeEnv === 'production' && boolean(process.env.SIMPLE_LOGIN, false)) {
   throw new Error('SIMPLE_LOGIN cannot bypass verification or MFA in production.');
 }
+// Temporary owner switch: sign-in and staff pages stop asking for a second factor.
+// Enrolled factors stay saved, so removing the setting restores every check.
+const mfaPaused = boolean(process.env.MFA_PAUSED, false);
 const simpleLoginMode = nodeEnv !== 'production' && boolean(process.env.SIMPLE_LOGIN, false);
 const mediaStorageDriver = String(process.env.MEDIA_STORAGE_DRIVER || (nodeEnv === 'production' ? '' : 'filesystem')).trim().toLowerCase();
 const storagePersistence = String(process.env.STORAGE_PERSISTENCE || '').trim().toLowerCase();
@@ -222,6 +225,10 @@ export const env = Object.freeze({
   trustedProxyCidrs,
   geolocationTrustedProxyCidrs,
   metricsToken: process.env.METRICS_TOKEN || '',
+  approvals: Object.freeze({
+    // Off: stores, listings, promoters, campaigns, riders and reviews go live at once.
+    manual: boolean(process.env.MANUAL_APPROVALS, false),
+  }),
   auth: Object.freeze({
     simpleLogin: simpleLoginMode,
     publicRegistrationTypes: Object.freeze(publicRegistrationTypes),
@@ -256,6 +263,8 @@ export const env = Object.freeze({
   clamavPath: process.env.CLAMAV_PATH || 'clamscan',
   clamavHost: process.env.CLAMAV_HOST || '127.0.0.1',
   clamavPort: integer(process.env.CLAMAV_PORT, 3310),
+  // ClamAV itself warns at 7 days, so that is the most this allows.
+  clamavMaxSignatureAgeDays: Math.min(7, Math.max(1, integer(process.env.CLAMAV_MAX_SIGNATURE_AGE_DAYS, 2))),
   smtp: Object.freeze({
     host: process.env.SMTP_HOST || '',
     port: integer(process.env.SMTP_PORT, 587),
@@ -271,6 +280,33 @@ export const env = Object.freeze({
     yoolaApiKey: process.env.YOOLA_API_KEY?.trim() || '',
     yoolaSenderId,
   }),
+  // Shop on WhatsApp through the WhatsApp Business Cloud API. Off until the
+  // access token, phone number ID, app secret and verify token are all set.
+  whatsapp: Object.freeze({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN?.trim() || '',
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() || '',
+    appSecret: process.env.WHATSAPP_APP_SECRET?.trim() || '',
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN?.trim() || '',
+    displayNumber: (process.env.WHATSAPP_DISPLAY_NUMBER || '').replace(/[^\d]/g, ''),
+    graphBaseUrl: (process.env.WHATSAPP_GRAPH_BASE_URL || 'https://graph.facebook.com').replace(/\/+$/, ''),
+    graphVersion: process.env.WHATSAPP_GRAPH_VERSION?.trim() || 'v26.0',
+    orderTemplate: process.env.WHATSAPP_ORDER_TEMPLATE?.trim() || 'order_update',
+    templateLanguage: process.env.WHATSAPP_TEMPLATE_LANGUAGE?.trim() || 'en',
+    timeoutMs: Math.max(2000, integer(process.env.WHATSAPP_TIMEOUT_MS, 10000)),
+  }),
+  // Order by SMS and USSD through Africa's Talking. Off until the username,
+  // API key and callback token are set. The callback token is the secret last
+  // part of the two callback URLs given to Africa's Talking.
+  africasTalking: Object.freeze({
+    username: process.env.AFRICASTALKING_USERNAME?.trim() || '',
+    apiKey: process.env.AFRICASTALKING_API_KEY?.trim() || '',
+    callbackToken: process.env.AFRICASTALKING_CALLBACK_TOKEN?.trim() || '',
+    senderId: process.env.AFRICASTALKING_SENDER_ID?.trim() || '',
+    smsNumber: (process.env.AFRICASTALKING_SMS_NUMBER || '').replace(/[^\d]/g, '').slice(0, 15),
+    ussdCode: /^\*[\d*]{1,20}#$/.test(process.env.AFRICASTALKING_USSD_CODE?.trim() || '') ? process.env.AFRICASTALKING_USSD_CODE.trim() : '',
+    baseUrl: (process.env.AFRICASTALKING_BASE_URL || 'https://api.africastalking.com').replace(/\/+$/, ''),
+    timeoutMs: Math.max(2000, integer(process.env.AFRICASTALKING_TIMEOUT_MS, 10000)),
+  }),
   pesapal: Object.freeze({
     baseUrl: process.env.PESAPAL_BASE_URL || (boolean(process.env.PESAPAL_SANDBOX, true) ? 'https://cybqa.pesapal.com/pesapalv3' : 'https://pay.pesapal.com/v3'),
     consumerKey: process.env.PESAPAL_CONSUMER_KEY || '',
@@ -282,6 +318,9 @@ export const env = Object.freeze({
   stage11: Object.freeze({
     pushGatewayUrl: process.env.PUSH_GATEWAY_URL || '',
     pushGatewaySecret: process.env.PUSH_GATEWAY_SECRET || '',
+    webPushPublicKey: process.env.WEB_PUSH_PUBLIC_KEY || '',
+    webPushPrivateKey: process.env.WEB_PUSH_PRIVATE_KEY || '',
+    webPushSubject: process.env.WEB_PUSH_SUBJECT || '',
     androidPackage: process.env.ANDROID_APP_PACKAGE || '',
     androidSha256CertFingerprint: process.env.ANDROID_SHA256_CERT_FINGERPRINT || '',
     appleAppId: process.env.APPLE_APP_ID || '',
@@ -303,7 +342,8 @@ export const env = Object.freeze({
     cspStyleReportOnly: boolean(process.env.CSP_STYLE_REPORT_ONLY, false),
     idsEnabled: boolean(process.env.IDS_ENABLED, true),
     ipsEnabled: boolean(process.env.IPS_ENABLED, true),
-    privilegedMfaRequired: simpleLoginMode ? false : boolean(process.env.PRIVILEGED_MFA_REQUIRED, nodeEnv === 'production'),
+    mfaPaused,
+    privilegedMfaRequired: simpleLoginMode || mfaPaused ? false : boolean(process.env.PRIVILEGED_MFA_REQUIRED, nodeEnv === 'production'),
     integrityKey: secret('SECURITY_INTEGRITY_KEY', 'development-only-security-integrity-key-change-before-production'),
     eventRetentionDays: Math.max(30, integer(process.env.SECURITY_EVENT_RETENTION_DAYS, 180)),
     highEventRetentionDays: Math.max(180, integer(process.env.SECURITY_HIGH_EVENT_RETENTION_DAYS, 730)),
