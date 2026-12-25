@@ -261,7 +261,7 @@ async function askAssistant(command, request, input, assistant) {
   try { return await command(request, input, assistant); }
   catch (error) {
     if (!['AI_QUOTA_EXCEEDED', 'AI_BUDGET_EXCEEDED'].includes(error.code)) throw error;
-    return command(request, input, { ...assistant, understand: async () => null });
+    return command(request, input, { ...assistant, understand: async () => null, agent: async () => null });
   }
 }
 
@@ -321,8 +321,13 @@ async function understand(chat, market, typed, phone, { command = handleCommand,
     }
     case 'answer': {
       const products = (result.products || []).slice(0, RESULT_PAGE);
-      if (!written) return { replies: [menu(language, chatPhrase(language, 'help'))] };
-      return { replies: products.length ? resultReply(chat, market, chatPhrase(language, 'see_products'), products, language, { say: written }) : [text(written)] };
+      // Said by the AI, or by the assistant asking the shopper to try again.
+      const said = String(result.say || '').trim().slice(0, 1000);
+      if (!said) return { replies: [menu(language, chatPhrase(language, 'help'))] };
+      if (products.length) return { replies: resultReply(chat, market, chatPhrase(language, 'see_products'), products, language, { say: said }) };
+      // Short replies the shopper may want next; a tap counts as typing it.
+      const next = (result.suggestions || []).map(row => String(row || '').trim()).filter(row => row && row.length <= 20).slice(0, 3);
+      return { replies: [next.length && chat.channel === 'whatsapp' ? options(said, [...new Set(next)].map(row => ({ id: `t:${row}`, title: row }))) : text(said)] };
     }
     case 'open_result': {
       const row = action.productId ? { productId: action.productId } : pick(action.index);
@@ -360,7 +365,7 @@ async function reply(chat, market, typed, phone, { profileName, dependencies }) 
   if (answered) return { ...answered, private: true };
   const outcome = await understand(chat, market, typed, phone, { ...dependencies, profileName });
   // A question ("how long does it take?") goes straight back to the order.
-  if (outcome.replies.every(row => row.type === 'text') && checkoutStep(chat) === step) {
+  if (outcome.replies.every(row => row.type === 'text' || row.options?.[0]?.id.startsWith('t:')) && checkoutStep(chat) === step) {
     outcome.replies.push(...await repeatQuestion(checkoutContext({ chat, market, phone, profileName, request: chatRequest(chat, market) })));
   } else if (checkoutStep(chat) === step) pauseCheckout(chat);
   return outcome;
@@ -403,6 +408,7 @@ export async function chatTurn({ channel, phone, phoneCountry = '', profileName 
     if (seen.failed) { await chat.save(); return { replies: [text(chatPhrase(chat.language, seen.failed))], language: chat.language }; }
     typed = heard = seen.heard || '';
   }
+  if (choice.startsWith('t:')) { typed = choice.slice(2); choice = ''; }
   const number = /^\s*(\d{1,2})\s*$/.exec(typed);
   if (!choice && number && chat.choices?.[Number(number[1]) - 1]) choice = chat.choices[Number(number[1]) - 1];
   let outcome;

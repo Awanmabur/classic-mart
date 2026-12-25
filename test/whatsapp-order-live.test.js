@@ -254,8 +254,14 @@ test('a whole order inside WhatsApp, with the website\'s own rules', { skip: !ur
       assert.deepEqual((await chatOf(cat)).cart.map(line => [line.productId, line.quantity]), [[beans.product.publicId, 3]]);
       const answer = await turn('are they dry?', { intent: 'answer', aiGenerated: true, say: 'Yes, they are dry beans.' });
       assert.equal(answer.replies[0].text, 'Yes, they are dry beans.');
+      const failed = await turn('is it good?', { intent: 'answer', aiFailed: true, say: 'Please ask me again in a moment.' });
+      assert.equal(failed.replies[0].text, 'Please ask me again in a moment.');
+      const hinted = await turn('which is best?', { intent: 'answer', aiGenerated: true, say: 'The beans.', suggestions: ['Add the beans', 'a suggestion far too long for a button'] });
+      assert.deepEqual(hinted.replies[0].options, [{ id: 't:Add the beans', title: 'Add the beans' }]);
       assert.equal(seen.context.cart[0].productId, beans.product.publicId);
       assert.ok(seen.context.history.some(line => line.role === 'shopper' && /remove the rice/.test(line.text)));
+      const tapped = await chatTurn({ channel: 'whatsapp', phone: `+${cat}`, phoneCountry: 'UG', choice: 't:Add the beans' }, { command: async (_request, input) => ({ language: 'en', intent: 'answer', say: input.text, actions: [] }) });
+      assert.equal(tapped.replies[0].text, 'Add the beans');
     });
   } finally {
     await mongoose.connection.dropDatabase().catch(() => {});
