@@ -171,3 +171,118 @@ test('without speech support the assistant still works by typing', { timeout: 30
     await ctx.close();
   });
 });
+
+// A page whose assistant answers in pieces, the way the server streams them.
+function streamedAnswers() {
+  const real = window.fetch;
+  window.asked = [];
+  window.fetch = (url, options = {}) => {
+    if (!String(url).endsWith('/assistant/command')) return real(url, options);
+    const body = JSON.parse(options.body), encoder = new TextEncoder();
+    window.asked.push(body);
+    const stream = new ReadableStream({
+      start(controller) {
+        const send = value => controller.enqueue(encoder.encode(JSON.stringify(value) + '\n'));
+        options.signal?.addEventListener('abort', () => { window.stopped = (window.stopped || 0) + 1; controller.error(new DOMException('stopped', 'AbortError')); });
+        const product = { id: 'prd_a', name: 'Leather office shoes', price: 95000, currency: 'UGX', stock: 4, image: '', variantId: 'var_a', options: 2, href: '/products/prd_a' };
+        window.next = { send, product, done: reply => { send({ type: 'done', reply: { intent: 'answer', language: 'en', products: [], actions: [], templates: {}, ...reply } }); controller.close(); } };
+      },
+    });
+    return Promise.resolve(new Response(stream, { headers: { 'content-type': 'application/x-ndjson' } }));
+  };
+}
+
+test('answers appear as they are written, a new message interrupts, and the talk carries on across pages', { timeout: 40_000 }, async () => {
+  await withBrowser(async browser => {
+    const { ctx } = await context(browser, 'https://stream.example', { html: page('<h1>Classic Mart</h1>') });
+    await ctx.addInitScript(streamedAnswers);
+    const tab = await ctx.newPage(), errors = [];
+    tab.on('pageerror', error => errors.push(error.message));
+    await tab.goto('https://stream.example/');
+    await tab.evaluate(() => { window.ClassicMartCart.getItems = () => [{ id: 'var_z', quantity: 2, product: { id: 'prd_z', name: 'Rice 25kg' } }]; window.ClassicMartCart.remove = async id => { window.removed = id; }; });
+    await tab.getByRole('button', { name: launcherName }).click();
+    await expect(tab.locator('.cm-assistant-suggestion').first()).toBeVisible();
+    const type = async text => { await tab.getByLabel('Message Classic').fill(text); await tab.keyboard.press('Enter'); };
+    await type('shoes for a wedding');
+    await expect(tab.locator('.cm-assistant-typing')).toBeVisible();
+    const spokenBefore = await tab.evaluate(() => window.spoken.length);
+    await tab.evaluate(() => { window.next.send({ type: 'products', products: [window.next.product] }); window.next.send({ type: 'text', text: 'These leather ' }); });
+    await expect(tab.locator('.cm-assistant-card')).toHaveCount(1);
+    await expect(tab.locator('.cm-assistant-card-add')).toHaveText('Choose');
+    await expect(tab.locator('.cm-assistant-bubble.is-classic').last()).toHaveText('These leather');
+    // A new message does not wait for the old answer.
+    await type('no, take the rice out of my cart');
+    await expect.poll(() => tab.evaluate(() => window.stopped)).toBe(1);
+    await expect.poll(() => tab.evaluate(() => window.asked.length)).toBe(2);
+    const second = await tab.evaluate(() => window.asked[1].context);
+    assert.deepEqual(second.cart, [{ name: 'Rice 25kg', quantity: 2, productId: 'prd_z', variantId: 'var_z' }]);
+    assert.deepEqual(second.results.map(row => [row.id, row.options]), [['prd_a', 2]]);
+    assert.ok(second.history.some(row => row.role === 'shopper' && row.text === 'shoes for a wedding'));
+    await tab.evaluate(() => window.next.done({ say: '', actions: [{ type: 'remove_from_cart', index: 1, productId: 'prd_z', variantId: 'var_z', name: 'Rice 25kg', quantity: 0 }], templates: { removed: '{name} is out of your cart.' }, suggestions: ['Show me more'] }));
+    await expect(tab.locator('.cm-assistant-bubble').last()).toHaveText('Rice 25kg is out of your cart.');
+    assert.equal(await tab.evaluate(() => window.removed), 'var_z');
+    assert.equal(await tab.evaluate(() => window.spoken.length), spokenBefore, 'a typed message gets a written answer');
+    await tab.getByRole('button', { name: 'Show me more' }).click();
+    await expect.poll(() => tab.evaluate(() => window.asked.length)).toBe(3);
+    await tab.evaluate(() => { window.next.send({ type: 'text', text: 'Opening your cart.' }); window.next.done({ say: 'Opening your cart.', actions: [{ type: 'navigate', href: '/cart' }] }); });
+    await tab.waitForURL('https://stream.example/cart');
+    await expect(tab.locator('#cmAssistantPanel')).toBeVisible();
+    await expect(tab.locator('.cm-assistant-bubble').last()).toHaveText('Opening your cart.');
+    await expect(tab.locator('.cm-assistant-bubble').first()).toHaveText('shoes for a wedding');
+    const axe = await new AxeBuilder({ page: tab }).include('#cmAssistantPanel').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    assert.deepEqual(axe.violations.map(row => row.id), []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+});
+
+test('half way through a form a question is answered, then the form goes on, and personal details stay on the page', { timeout: 40_000 }, async () => {
+  await withBrowser(async browser => {
+    const { ctx, calls } = await context(browser, 'https://form.example', { html: page(signup), command: () => ({ intent: 'answer', language: 'en', say: 'It is free to sell.', actions: [], products: [] }) });
+    const tab = await ctx.newPage();
+    await tab.goto('https://form.example/');
+    await tab.evaluate(() => sessionStorage.setItem('classic-mart:assistant:v1', JSON.stringify({ mode: 'seller_signup', modeStarted: Date.now(), conversation: true, updatedAt: Date.now() })));
+    await tab.goto('https://form.example/signup');
+    const answer = async text => { await expect(tab.locator('.cm-assistant-panel')).toHaveAttribute('data-state', 'listening'); await tab.evaluate(value => window.hear(value), text); };
+    const lastSaid = () => tab.evaluate(() => window.spoken.at(-1));
+    await answer('My name is Grace Nakato.');
+    await expect(tab.locator('#signUpName')).toHaveValue('Grace Nakato');
+    await expect.poll(lastSaid).toBe(phrases.ask_email);
+    await answer('how much does it cost to sell?');
+    await expect.poll(() => tab.evaluate(() => window.spoken.slice(-2).join(' '))).toBe(`It is free to sell. ${phrases.ask_email}`);
+    assert.equal(calls.commands[0].context.asking, phrases.ask_email);
+    assert.ok(!JSON.stringify(calls.commands).includes('Grace'), 'form answers are not sent with the conversation');
+    await answer('hmm');
+    await expect.poll(lastSaid).toContain('What is your email address?');
+    await expect(tab.locator('#signUpEmail')).toHaveValue('');
+    await answer('grace at example dot com');
+    await expect(tab.locator('#signUpEmail')).toHaveValue('grace@example.com');
+    await ctx.close();
+  });
+});
+
+test('a browser that cannot hear speech records one sentence and sends it to be understood', { timeout: 40_000 }, async () => {
+  await withBrowser(async browser => {
+    const { ctx, calls } = await context(browser, 'https://record.example', { command: () => ({ intent: 'answer', language: 'en', say: 'Here are shoes.', actions: [], products: [] }) });
+    let heard = null;
+    await ctx.route('https://record.example/api/v1/assistant/session**', route => route.fulfill({ json: { csrfToken: 'assistant-csrf', country: { code: 'UG', currency: 'UGX' }, language: 'en', phrases, canHear: true } }));
+    await ctx.route('https://record.example/api/v1/assistant/listen', route => { heard = { type: route.request().headers()['content-type'], token: route.request().headers()['x-csrf-token'] }; return route.fulfill({ json: { text: 'nataka viatu' } }); });
+    await ctx.addInitScript(() => {
+      window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined;
+      window.AudioContext = undefined; window.webkitAudioContext = undefined;
+      window.tracks = 0;
+      navigator.mediaDevices.getUserMedia = async () => { window.tracks++; return { getTracks: () => [{ stop() { window.tracks--; } }] }; };
+      window.MediaRecorder = class { constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm;codecs=opus'; } start() { this.state = 'recording'; } stop() { this.state = 'inactive'; this.ondataavailable({ data: new Blob(['sound']) }); this.onstop(); } static isTypeSupported() { return true; } };
+    });
+    const tab = await ctx.newPage();
+    await tab.goto('https://record.example/');
+    await tab.getByRole('button', { name: launcherName }).click();
+    await expect(tab.locator('.cm-assistant-panel')).toHaveAttribute('data-state', 'listening');
+    await tab.getByRole('button', { name: 'Speak to Classic' }).click();
+    await expect.poll(() => calls.commands[0]?.text).toBe('nataka viatu');
+    assert.match(heard.type, /multipart\/form-data/);
+    assert.equal(heard.token, 'assistant-csrf');
+    await expect.poll(() => tab.evaluate(() => window.spoken.at(-1))).toBe('Here are shoes.');
+    await ctx.close();
+  });
+});

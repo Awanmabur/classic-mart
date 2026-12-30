@@ -5,6 +5,7 @@ import http from 'node:http';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { chromium } from '@playwright/test';
+import { previousTotpCode } from './helpers/totp.js';
 
 process.env.NODE_ENV = 'test';
 process.env.SIMPLE_LOGIN = 'false';
@@ -56,7 +57,7 @@ test('all ten Finance destinations use current grants, real MFA and the approved
         const enrollment = await beginMfaEnrollment(user._id, password); secret = enrollment.secret;
         // Enrollment accepts the immediately previous authenticator window. The real
         // login below consumes the current code, exercising replay protection without sleeps.
-        const confirmed = await confirmMfaEnrollment(user._id, totpCode(secret, { time: Date.now() - 30000 })); codes = confirmed.codes;
+        const confirmed = await confirmMfaEnrollment(user._id, await previousTotpCode(secret)); codes = confirmed.codes;
       }
       return { user, grant, secret, codes };
     }
@@ -94,7 +95,7 @@ test('all ten Finance destinations use current grants, real MFA and the approved
       await client.post('/account/mfa/confirm').type('form').send({ code: 'invalid', next: '/finance/overview', _csrf: csrf(page.text) }).expect(302).expect('location', securityPath);
       assert.equal((await User.findById(owner.user._id)).security.mfaEnabled, false);
       page = await client.get(securityPath).expect(200);
-      owner.enrollmentCode = totpCode(owner.secret, { time: Date.now() - 30000 });
+      owner.enrollmentCode = await previousTotpCode(owner.secret);
       await client.post('/account/mfa/confirm').type('form').send({ code: owner.enrollmentCode, next: '/finance/overview', _csrf: csrf(page.text) })
         .expect(302).expect('location', securityPath);
       page = await client.get(securityPath).expect(200);

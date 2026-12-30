@@ -5,6 +5,7 @@ import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import mongoose from 'mongoose';
 import request from 'supertest';
+import { previousTotpCode } from './helpers/totp.js';
 
 const suffix = crypto.randomBytes(8).toString('hex');
 process.env.NODE_ENV = 'test';
@@ -65,7 +66,7 @@ test('Country Admin Support uses genuine country grants, browser sessions and sa
         let secret;
         if (mfa) {
           secret = (await beginMfaEnrollment(user._id, password)).secret;
-          await confirmMfaEnrollment(user._id, totpCode(secret, { time: Date.now() - 30_000 }));
+          await confirmMfaEnrollment(user._id, await previousTotpCode(secret));
           const enrolled = await User.findById(user._id).select('+security.mfaSecretEncrypted');
           assert.ok(enrolled.security.mfaEnabled);
           assert.match(enrolled.security.mfaSecretEncrypted, /^v1:/);
