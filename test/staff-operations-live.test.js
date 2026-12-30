@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import mongoose from 'mongoose';
+import { previousTotpCode } from './helpers/totp.js';
 
 process.env.NODE_ENV = 'test';
 process.env.SIMPLE_LOGIN = 'false';
@@ -26,7 +27,7 @@ test('staff operations use real step-up authentication, independent approval and
   try {
     const { User, PlatformGrant, CountrySetting, Warehouse, PlatformStaffInvitation, OutboxEvent, AuditLog, ApprovalRequest } = await import('../src/models/index.js');
     const { hashPassword } = await import('../src/core/crypto.js');
-    const { beginMfaEnrollment, confirmMfaEnrollment, totpCode } = await import('../src/services/mfa.js');
+    const { beginMfaEnrollment, confirmMfaEnrollment } = await import('../src/services/mfa.js');
     const { runStaffOperation } = await import('../src/services/staff-operations.js');
     const { acceptPlatformStaffInvitation } = await import('../src/services/staff-access.js');
     const { applyApproval, createApproval } = await import('../src/services/stage9.js');
@@ -46,7 +47,7 @@ test('staff operations use real step-up authentication, independent approval and
         platformAccessManagedAt: role === 'customer' ? undefined : new Date(), consents: { terms: true, privacy: true, recordedAt: new Date() } });
       const grant = role === 'customer' ? null : await PlatformGrant.create({ publicId: id('pgr'), userId: user._id, role, operationalCountries: countries, status: 'active', startsAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() + 86_400_000), reason: 'Isolated staff operations authorization.', approvalPublicId: id('apr'), approvedByUserId: new mongoose.Types.ObjectId() });
       const enrollment = await beginMfaEnrollment(user._id, password);
-      const confirmed = await confirmMfaEnrollment(user._id, totpCode(enrollment.secret, { time: Date.now() - 30_000 }));
+      const confirmed = await confirmMfaEnrollment(user._id, await previousTotpCode(enrollment.secret));
       return { user: confirmed.user, grant, codes: confirmed.codes, secret: enrollment.secret };
     }
     const requester = await actor(), decider = await actor(), countryAdmin = await actor('country_admin'), recipient = await actor('customer');

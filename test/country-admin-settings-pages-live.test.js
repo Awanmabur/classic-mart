@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import mongoose from 'mongoose';
 import request from 'supertest';
+import { previousTotpCode } from './helpers/totp.js';
 
 process.env.NODE_ENV = 'test';
 process.env.SIMPLE_LOGIN = 'false';
@@ -52,7 +53,7 @@ test('Country Admin settings use actual staff identity, devices, grant scope and
       let enrollment;
       if (mfa) {
         enrollment = await beginMfaEnrollment(user._id, password);
-        await confirmMfaEnrollment(user._id, totpCode(enrollment.secret, { time: Date.now() - 30_000 }));
+        await confirmMfaEnrollment(user._id, await previousTotpCode(enrollment.secret));
         user = await User.findById(user._id).select('+security.mfaSecretEncrypted +security.mfaRecoveryCodeHashes');
         assert.notEqual(user.security.mfaSecretEncrypted, enrollment.secret);
         assert.equal(decryptSensitive(user.security.mfaSecretEncrypted), enrollment.secret);
