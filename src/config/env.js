@@ -332,6 +332,7 @@ export const env = Object.freeze({
     chatModel: process.env.AI_CHAT_MODEL || '',
     embeddingModel: process.env.AI_EMBEDDING_MODEL || '',
     moderationModel: process.env.AI_MODERATION_MODEL || 'omni-moderation-latest',
+    transcribeModel: process.env.AI_TRANSCRIBE_MODEL || 'gpt-transcribe',
     timeoutMs: integer(process.env.AI_TIMEOUT_MS, 12000),
     maxContextChars: integer(process.env.AI_MAX_CONTEXT_CHARS, 24000),
     dailyBudgetMicros: integer(process.env.AI_DAILY_BUDGET_MICROS, 5_000_000),

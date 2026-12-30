@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import mongoose from 'mongoose';
 import request from 'supertest';
+import { previousTotpCode } from './helpers/totp.js';
 
 process.env.NODE_ENV = 'test';
 process.env.SIMPLE_LOGIN = 'false';
@@ -85,7 +86,7 @@ test('MFA enrollment cannot replace an active factor or revive stale account aut
       const entry = await actor();
       const enrollment = await beginMfaEnrollment(entry.user._id, password);
       assert.equal((await pendingMfaEnrollment(entry.user._id)).secret, enrollment.secret);
-      const { user, codes } = await confirmMfaEnrollment(entry.user._id, totpCode(enrollment.secret, { time: Date.now() - 30_000 }));
+      const { user, codes } = await confirmMfaEnrollment(entry.user._id, await previousTotpCode(enrollment.secret));
       assert.equal(user.security.mfaEnabled, true);
       assert.equal(user.security.tokenVersion, 1);
       assert.equal(codes.length, 10);

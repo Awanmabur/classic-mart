@@ -7,6 +7,7 @@ import { EventEmitter } from 'node:events';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import sharp from 'sharp';
+import { previousTotpCode } from './helpers/totp.js';
 
 const suffix = crypto.randomBytes(8).toString('hex');
 process.env.NODE_ENV = 'test';
@@ -79,7 +80,7 @@ test('Moderation catalogue uses real grants, evidence, independent review and se
       let secret;
       if (mfa) {
         const enrollment = await beginMfaEnrollment(user._id, password); secret = enrollment.secret;
-        await confirmMfaEnrollment(user._id, totpCode(secret, { time: Date.now() - 30_000 }));
+        await confirmMfaEnrollment(user._id, await previousTotpCode(secret));
         const enrolled = await User.findById(user._id).select('+security.mfaSecretEncrypted +security.mfaRecoveryCodeHashes');
         assert.equal(enrolled.security.mfaEnabled, true);
         assert.match(enrolled.security.mfaSecretEncrypted, /^v1:/);
