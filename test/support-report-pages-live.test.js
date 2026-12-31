@@ -155,6 +155,8 @@ test('Support overview and reports aggregate complete scoped evidence and stream
       await owner.client.get('/support/reports').set('Accept', 'application/json').expect(403); await PlatformGrant.updateOne({ _id: owner.grant._id }, { $set: { status: 'active' } });
     });
     await t.test('saved defaults use the authorized operational calendar independently of shopping currency', async () => {
+      // The fixtures are two days old, so in the first days of January they belong to last year. Date them now, straight in the collection because createdAt is immutable.
+      await SupportTicket.collection.updateMany({ country: 'UG' }, { $set: { createdAt: new Date() } });
       await User.updateOne({ _id: owner.user._id }, { $set: { 'preferences.supportReportingPeriod': 'year', 'preferences.supportDefaultCountry': 'UG', currency: 'TZS' } });
       const flow = await loadSupportReportPage(scoped(), 'support-overview'); assert.equal(flow.period, 'year'); assert.equal(flow.timeZone, 'Africa/Kampala'); assert.equal(flow.country, 'UG'); assert.equal(flow.summary.createdCount, 64);
     });
