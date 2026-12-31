@@ -2,8 +2,8 @@
 
 Shoppers message the Classic Mart WhatsApp number and shop in a normal chat:
 they type what they want in their own words (English, Kiswahili, Luganda,
-French or Arabic), pick a product from a list, add it to a cart and get a
-private link to pay on the site with Mobile Money or card. No account is needed.
+French or Arabic), send a voice note or a photo, pick a product, and place the
+whole order in the chat. No account is needed.
 Buyers who tick "Send my order updates on WhatsApp" at checkout get a WhatsApp
 message when their order is confirmed, paid, being prepared, on the way,
 delivered, cancelled or refunded.
@@ -81,23 +81,45 @@ message. After that, order updates use the approved template. Create it in
   Messages older than 24 hours are ignored.
 - One phone number can send up to 60 messages an hour; after that it gets one
   "please wait" reply and further messages are ignored until the hour passes.
-- Voice notes, photos and stickers get a reply asking the shopper to type.
+- Voice notes are turned into text and answered like typed messages; the reply
+  starts with what was heard. This needs the AI provider (`AI_PROVIDER=openai`
+  and its key). `AI_TRANSCRIBE_MODEL` changes the model (default
+  `gpt-transcribe`). Without AI, the shopper is asked to type instead.
+- A photo finds products that look like it. Photos and voice notes are read once
+  and never stored. Stickers and documents get a reply asking the shopper to type.
+- Products are shown with their picture when they have one.
 - The shopper's market comes from their phone number's country code (Uganda
   when that market is not open). Prices and stock are the live site prices.
-- Payment never happens inside WhatsApp. The cart becomes a private link
-  (valid 7 days) to the site's normal checkout, with the phone number filled in
-  and the WhatsApp updates box already ticked.
-- "My orders" lists orders placed with that phone number in the last 180 days,
-  status only. Gift orders are never shown, so a surprise stays a surprise.
+- The order is placed in the chat: full name, town, address (typed, or a location
+  pin), delivery, payment and email, then a summary to confirm. The cart, prices,
+  stock, delivery fees, discount codes, tax, order and payment come from the same
+  services as the website's checkout, so the same rules apply. If a price or fee
+  changes before the shopper confirms, they see the new total and confirm again.
+- Cash on delivery is confirmed at once. For Mobile Money and card, the shopper
+  gets a button that opens the normal Pesapal page. No PIN or card number is ever
+  typed in the chat. They have 15 minutes to pay, like on the website.
+- "Use the website" is offered at the start. It gives a private link (valid 7
+  days) to the site's checkout with the same cart. Markets with no delivery area
+  or pickup point set up always get this link.
+- The name, address and email are kept encrypted so the next order can go to the
+  same place. They go with the chat after 30 days, or when the shopper types
+  "forget me". The last few chat lines are kept too, so the assistant can follow
+  the conversation, but never what was typed as an address or email.
+- "My orders" opens orders placed in this chat: items, status, the delivery or
+  collection code, pay, cancel and order again. Orders placed elsewhere with the
+  same phone number show their status only. Gift orders are never shown.
+- One number can place up to 12 orders an hour, the same as a guest on the site.
 
 ## Check it is working
 
 1. Message the number "Hi". You should get the welcome and three buttons.
 2. Type "phone" (or any product you sell). You should get a list.
-3. Pick one, tap **Buy now** and open the link. The cart page should say
-   "Your cart from WhatsApp".
-4. Place a test order with the WhatsApp box ticked and move it to processing
-   in the seller dashboard. Within a maintenance cycle the buyer gets an update.
+3. Pick one, tap **Buy now** and answer the questions. Check the summary and tap
+   **Place order** with cash on delivery. The order appears in the seller
+   dashboard like any other.
+4. Move it to processing in the seller dashboard. Within a maintenance cycle the
+   chat gets an update. Then cancel it from **My orders** if it was only a test.
+5. Send a voice note with a product name, and a photo of a product.
 
 If nothing arrives, check the web logs for `WhatsApp message was not accepted`
 (token, phone number ID or template problem) and the webhook's recent deliveries

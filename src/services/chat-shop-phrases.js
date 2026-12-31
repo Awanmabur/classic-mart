@@ -1,3 +1,5 @@
+import { CHAT_ORDER_PHRASES } from './chat-order-phrases.js';
+
 // What Classic says when people shop by WhatsApp or SMS, in the five site
 // languages. {name}-style slots are filled in by chat-shop.js. Button labels
 // stay within WhatsApp's 20 characters.
@@ -50,7 +52,7 @@ export const CHAT_SHOP_PHRASES = Object.freeze({
     status_refunded: 'refunded',
     update: 'Classic Mart order {id} is {status}.',
     update_track: 'Track it: {link}',
-    typed_only: 'I can read typed messages only for now. Type what you are looking for, like "rice 5kg".',
+    typed_only: 'I could not read that message. Type what you are looking for, like "rice 5kg".',
     slow_down: 'You have sent many messages in a short time. Please wait a few minutes and try again.',
     ussd_title: 'Classic Mart: shop with no account.',
     ussd_sms_sent: 'We sent you an SMS with a secure link. Open it to add where to deliver and pay.',
@@ -104,7 +106,7 @@ export const CHAT_SHOP_PHRASES = Object.freeze({
     status_refunded: 'pesa imerudishwa',
     update: 'Oda ya Classic Mart {id}: {status}.',
     update_track: 'Ifuatilie: {link}',
-    typed_only: 'Kwa sasa ninasoma ujumbe wa maandishi tu. Andika unachotafuta, kama "mchele kilo 5".',
+    typed_only: 'Sikuweza kusoma ujumbe huo. Andika unachotafuta, kama "mchele kilo 5".',
     slow_down: 'Umetuma ujumbe mwingi kwa muda mfupi. Tafadhali subiri dakika chache kisha ujaribu tena.',
     ussd_title: 'Classic Mart: nunua bila akaunti.',
     ussd_sms_sent: 'Tumekutumia SMS yenye kiungo salama. Kifungue uweke mahali pa kupeleka na ulipe.',
@@ -158,7 +160,7 @@ export const CHAT_SHOP_PHRASES = Object.freeze({
     status_refunded: 'ssente zizziddwayo',
     update: 'Oda ya Classic Mart {id}: {status}.',
     update_track: 'Giggoberere: {link}',
-    typed_only: 'Kati nsobola kusoma bubaka obuwandiike bwokka. Wandiika ky\'onoonya, nga "omuceere kilo 5".',
+    typed_only: 'Sisobodde kusoma bubaka obwo. Wandiika ky\'onoonya, nga "omuceere kilo 5".',
     slow_down: 'Oweerezza obubaka bungi mu bbanga ttono. Lindako eddakiika ntono olyoke ogezeeko nate.',
     ussd_title: 'Classic Mart: gula awatali akawunti.',
     ussd_sms_sent: 'Tukuweerezza SMS erimu ekiyungo ekikuumi. Kiggule owandiike gye tukusindikira osasule.',
@@ -212,7 +214,7 @@ export const CHAT_SHOP_PHRASES = Object.freeze({
     status_refunded: 'remboursée',
     update: 'Commande Classic Mart {id} : {status}.',
     update_track: 'Suivez-la : {link}',
-    typed_only: 'Pour le moment, je lis seulement les messages écrits. Écrivez ce que vous cherchez, comme « riz 5 kg ».',
+    typed_only: 'Je n\'ai pas pu lire ce message. Écrivez ce que vous cherchez, comme « riz 5 kg ».',
     slow_down: 'Vous avez envoyé beaucoup de messages en peu de temps. Attendez quelques minutes puis réessayez.',
     ussd_title: 'Classic Mart : achetez sans compte.',
     ussd_sms_sent: 'Nous vous avons envoyé un SMS avec un lien sécurisé. Ouvrez-le pour indiquer où livrer et payer.',
@@ -266,7 +268,7 @@ export const CHAT_SHOP_PHRASES = Object.freeze({
     status_refunded: 'تم استرداد المبلغ',
     update: 'طلب Classic Mart رقم {id}: {status}.',
     update_track: 'تتبعه: {link}',
-    typed_only: 'أستطيع قراءة الرسائل المكتوبة فقط حاليا. اكتب ما تبحث عنه، مثل "أرز 5 كغ".',
+    typed_only: 'لم أستطع قراءة هذه الرسالة. اكتب ما تبحث عنه، مثل "أرز 5 كغ".',
     slow_down: 'أرسلت رسائل كثيرة في وقت قصير. انتظر بضع دقائق ثم حاول مرة أخرى.',
     ussd_title: 'Classic Mart: تسوّق بدون حساب.',
     ussd_sms_sent: 'أرسلنا إليك رسالة قصيرة فيها رابط آمن. افتحه لإضافة عنوان التوصيل والدفع.',
@@ -277,7 +279,7 @@ export const CHAT_SHOP_PHRASES = Object.freeze({
 export const CHAT_SHOP_LANGUAGES = Object.freeze({ en: 'English', sw: 'Kiswahili', lg: 'Luganda', fr: 'Français', ar: 'العربية' });
 
 export function chatPhrase(language, key, values = {}) {
-  const table = CHAT_SHOP_PHRASES[language] || CHAT_SHOP_PHRASES.en;
-  const template = table[key] ?? CHAT_SHOP_PHRASES.en[key] ?? '';
+  const code = CHAT_SHOP_PHRASES[language] ? language : 'en';
+  const template = CHAT_SHOP_PHRASES[code][key] ?? CHAT_ORDER_PHRASES[code][key] ?? CHAT_SHOP_PHRASES.en[key] ?? CHAT_ORDER_PHRASES.en[key] ?? '';
   return template.replace(/\{([a-z]+)\}/g, (_, name) => (values[name] ?? '') + '');
 }
