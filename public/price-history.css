@@ -1,0 +1,14 @@
+/* Fair price badge and 30-day price history on product previews. */
+.cm-price-history { margin: -6px 0 12px; display: grid; gap: 7px; justify-items: start; font-size: 9.5px; color: #4f5967; }
+.cm-price-history[hidden] { display: none; }
+.cm-fair-badge { min-height: 26px; border-radius: 999px; padding: 0 11px; display: inline-flex; align-items: center; gap: 6px; font-weight: 800; }
+.cm-fair-badge img { width: 12px; }
+.cm-fair-badge.is-good { background: #e8f6ee; color: #166534; }
+.cm-fair-badge.is-fair { background: #eef2f7; color: #334155; }
+.cm-fair-badge.is-high { background: #fff4e5; color: #8a4b00; }
+.cm-fair-note { margin: 0; color: #6f7885; }
+.cm-price-details { width: 100%; border: 1px solid #e6e9ed; border-radius: 14px; padding: 7px 11px; background: #fafbfc; }
+.cm-price-details summary { cursor: pointer; color: #122033; font-weight: 800; }
+.cm-price-details summary:focus-visible { outline: 3px solid rgba(255,101,0,.25); outline-offset: 2px; border-radius: 6px; }
+.cm-price-chart { display: block; width: 100%; height: 64px; margin: 8px 0 4px; }
+.cm-price-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #6f7885; }

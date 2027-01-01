@@ -198,7 +198,7 @@ test('reused deletion buttons require a new confirmation for the current item', 
   expect(await page.evaluate(() => window.recordDeleteClicks)).toEqual(['new-line']);
 });
 
-test('one shared flash remains centered and dismissible above nested native dialogs', async ({ page }) => {
+test('one shared flash stays at the top centre and dismissible above nested native dialogs', async ({ page }) => {
   await page.route(`**${previewPath}`, route => route.fulfill({ contentType: 'text/html', body: previewHtml() }));
   await (await addPreviewLink(page)).click();
   const modal = page.locator('.record-modal');
@@ -207,10 +207,12 @@ test('one shared flash remains centered and dismissible above nested native dial
   const flash = page.locator('[data-platform-flash-toast]');
   await expect(flash).toHaveCount(1);
   expect(await flash.evaluate(element => element.parentElement.classList.contains('record-modal'))).toBe(true);
+  await flash.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished.catch(() => null))));
   const box = await flash.boundingBox();
   const viewport = page.viewportSize();
   expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2);
-  expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThanOrEqual(2);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeLessThanOrEqual(60);
   await flash.getByRole('button', { name: 'Dismiss message', exact: true }).click();
   await expect(flash).toBeHidden();
   await page.evaluate(() => {

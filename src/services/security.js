@@ -9,6 +9,11 @@ import { createIpBlockCache } from '../core/ip-block-cache.js';
 import { Incident, IpBlock, SecurityEvent } from '../models/index.js';
 
 const SENSITIVE_PATH=/^\/(login|signup|forgot-password|reset-password|verify-|mfa|account|admin|seller|moderation|payments|webhooks|api\/)/i;
+// Mistyped passwords and codes are ordinary use. These forms have their own
+// attempt limits, so their failures are recorded without shutting the visitor,
+// and everyone sharing that mobile network, out of the whole site.
+const IDENTITY_FORM_PATH=/^\/(login|signup|forgot-password|reset-password|verify-email|verify-phone|mfa)(\/|$)/i;
+const IDENTITY_FORM_FAILURE='identity.form_failure';
 const severityRank={low:0,medium:1,high:2,critical:3};
 const BLOCK_CACHE_LIMIT=10_000;
 const BLOCK_HIT_LOG_TTL_MS=60_000;
@@ -115,7 +120,7 @@ async function thresholdBlock(request,detection,event){
     const since=new Date(Date.now()-10*60_000);
     const minimumRank=severityRank[detection.severity]??1;
     const relevantSeverities=Object.entries(severityRank).filter(([,rank])=>rank>=minimumRank).map(([name])=>name);
-    count=await SecurityEvent.countDocuments({ipHash,occurredAt:{$gte:since},severity:{$in:relevantSeverities},result:{$in:['detected','blocked','failure']}});
+    count=await SecurityEvent.countDocuments({ipHash,type:{$ne:IDENTITY_FORM_FAILURE},occurredAt:{$gte:since},severity:{$in:relevantSeverities},result:{$in:['detected','blocked','failure']}});
   }
   if(count<threshold)return false;
   const minutes=detection.severity==='critical'?240:detection.severity==='high'?90:30;
@@ -162,8 +167,9 @@ export async function securityShield(request,response,next){
     if(detection){const event=await writeSecurityEvent(request,detection.type,{category:detection.category,severity:detection.severity,result:'detected',ipHash,metadata:{reason:detection.reason}});const blocked=env.security.ipsEnabled?await thresholdBlock(request,detection,event):false;if(blocked)return response.status(403).send('Request blocked.');}
     response.on('finish',()=>{
       if(!env.security.idsEnabled||!SENSITIVE_PATH.test(request.path||'')||![401,403,429].includes(response.statusCode))return;
-      const detection={type:'abuse.sensitive_endpoint_failure',category:'abuse',severity:response.statusCode===429?'high':'medium',reason:`Repeated ${response.statusCode} responses on sensitive endpoints`};
-      writeSecurityEvent(request,detection.type,{category:detection.category,severity:detection.severity,result:'failure',statusCode:response.statusCode,ipHash}).then(event=>env.security.ipsEnabled?thresholdBlock(request,detection,event):false).catch(error=>logger.warn({err:error,requestId:request.id},'Security response correlation failed'));
+      const identityForm=IDENTITY_FORM_PATH.test(request.path);
+      const detection={type:identityForm?IDENTITY_FORM_FAILURE:'abuse.sensitive_endpoint_failure',category:'abuse',severity:response.statusCode===429?'high':'medium',reason:`Repeated ${response.statusCode} responses on sensitive endpoints`};
+      writeSecurityEvent(request,detection.type,{category:detection.category,severity:detection.severity,result:'failure',statusCode:response.statusCode,ipHash}).then(event=>env.security.ipsEnabled&&!identityForm?thresholdBlock(request,detection,event):false).catch(error=>logger.warn({err:error,requestId:request.id},'Security response correlation failed'));
     });
     return next();
   }catch(error){logger.error({err:error,requestId:request.id},'Security shield failed');return next();}

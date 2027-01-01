@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import crypto from 'node:crypto';
 import { AppError } from '../core/errors.js';
-import { BusinessBudget, BusinessInvoice, BusinessMember, FinancialDocument, Order, ProcurementRequest, ProcurementRun, ProcurementTemplate, Product, ProductVariant, PurchaseOrder, QuoteRequest } from '../models/index.js';
+import { BusinessBudget, BusinessInvoice, BusinessMember, FinancialDocument, Order, ProcurementRequest, ProcurementRun, ProcurementTemplate, Product, ProductVariant, PurchaseOrder, QuoteRequest, Store } from '../models/index.js';
 import { assertBusinessReadAccess,businessAccess,businessActor,businessCapabilitiesFor } from './business-access.js';
 import { businessDocumentAccess,businessDocumentHistory } from './business-documents.js';
 import { cursorScope,cursorSort,pageResult } from './pagination.js';
@@ -12,13 +12,13 @@ const text=(value,max=100)=>typeof value==='string'?value.trim().slice(0,max):''
 async function businessPageMetrics(context,kind){
   const base={organizationId:context.org._id},count=(Model,scope={})=>Model.countDocuments({...base,...scope});
   let cards;
-  if(kind==='orders')cards=[['Purchase orders',count(PurchaseOrder),'Company purchase orders'],['Awaiting approval',count(ProcurementRequest,{status:'submitted'}),'Independent decision required'],['In fulfilment',count(PurchaseOrder,{status:mongoose.trusted({$in:['accepted','processing']})}),'Accepted supplier orders'],['Fulfilled',count(PurchaseOrder,{status:'fulfilled'}),'Verified delivery completed']];
+  if(kind==='orders')cards=[['Purchase orders',count(PurchaseOrder),'Company purchase orders'],['Awaiting approval',count(ProcurementRequest,{status:'submitted'}),'Waiting for a colleague to decide'],['In fulfilment',count(PurchaseOrder,{status:mongoose.trusted({$in:['accepted','processing']})}),'Accepted supplier orders'],['Fulfilled',count(PurchaseOrder,{status:'fulfilled'}),'Delivered']];
   else if(kind==='quotes')cards=[['Awaiting offer',count(QuoteRequest,{status:mongoose.trusted({$in:['requested','negotiating']})}),'Supplier conversations'],['Current offers',count(QuoteRequest,{status:'responded',validUntil:mongoose.trusted({$gt:new Date()})}),'Available for buyer review'],['Accepted quotations',count(QuoteRequest,{status:'accepted'}),'Purchase orders issued'],['Closed quotations',count(QuoteRequest,{status:mongoose.trusted({$in:['rejected','expired']})}),'Rejected or expired']];
   else if(kind==='templates')cards=[['Active templates',count(ProcurementTemplate,{active:true}),'Available purchasing lists'],['Scheduled templates',count(ProcurementTemplate,{active:true,recurrence:mongoose.trusted({$in:['weekly','monthly']})}),'Create approval requests'],['Completed runs',count(ProcurementRun,{status:'completed'}),'Requests created from schedule'],['Paused after error',count(ProcurementTemplate,{active:false,lastFailureAt:mongoose.trusted({$type:'date'})}),'Review before resuming']];
-  else if(kind==='settings')cards=[['Active members',count(BusinessMember,{status:'active',acceptedAt:mongoose.trusted({$type:'date'})}),'Accepted company memberships'],['Invitations',count(BusinessMember,{status:'invited'}),'Explicit acceptance required'],['Active budgets',count(BusinessBudget,{active:true,periodStart:mongoose.trusted({$lte:new Date()}),periodEnd:mongoose.trusted({$gt:new Date()})}),'Within the current period'],['Credit requests',Promise.resolve(context.org.creditRequestedAt&&(!context.org.creditReviewedAt||context.org.creditReviewedAt<context.org.creditRequestedAt)?1:0),'Awaiting independent review']];
+  else if(kind==='settings')cards=[['Active members',count(BusinessMember,{status:'active',acceptedAt:mongoose.trusted({$type:'date'})}),'People in your company'],['Invitations',count(BusinessMember,{status:'invited'}),'Waiting for a reply'],['Active budgets',count(BusinessBudget,{active:true,periodStart:mongoose.trusted({$lte:new Date()}),periodEnd:mongoose.trusted({$gt:new Date()})}),'Within the current period'],['Credit requests',Promise.resolve(context.org.creditRequestedAt&&(!context.org.creditReviewedAt||context.org.creditReviewedAt<context.org.creditRequestedAt)?1:0),'Waiting for approval']];
   else if(kind==='invoices'){
     const [rows]=await BusinessInvoice.aggregate([{$match:{...base,country:context.org.country,currency:context.org.currency}},{$group:{_id:null,paid:{$sum:'$paidMinor'},outstanding:{$sum:{$cond:[{$in:['$status',['awaiting_payment','credit_pending_delivery','open','overdue']]},{$subtract:['$totalMinor','$paidMinor']},0]}}}}]);
-    return[{label:'Awaiting payment',value:await count(BusinessInvoice,{status:'awaiting_payment'}),detail:'Stock reserved for verified payment'},{label:'Open credit invoices',value:await count(BusinessInvoice,{status:mongoose.trusted({$in:['open','overdue']})}),detail:'Delivered invoice credit'},{label:'Outstanding balance',amountMinor:rows?.outstanding||0,detail:'Company invoices'},{label:'Verified payments',amountMinor:rows?.paid||0,detail:'Recorded paid amounts'}];
+    return[{label:'Awaiting payment',value:await count(BusinessInvoice,{status:'awaiting_payment'}),detail:'Items kept for you until you pay'},{label:'Open credit invoices',value:await count(BusinessInvoice,{status:mongoose.trusted({$in:['open','overdue']})}),detail:'Delivered invoice credit'},{label:'Outstanding balance',amountMinor:rows?.outstanding||0,detail:'Company invoices'},{label:'Verified payments',amountMinor:rows?.paid||0,detail:'Paid so far'}];
   }else return[];
   return Promise.all(cards.map(async([label,value,detail])=>({label,value:await value,detail})));
 }
@@ -31,6 +31,15 @@ export async function businessCataloguePage(context,{search='',after=''}={}){
   pipeline.push({$facet:{count:[{$count:'total'}],rows:[{$match:cursor},{$sort:{sku:1,_id:1}},{$limit:21}]}});
   const[result]=await Product.aggregate(pipeline);const resultPage=pageResult(result?.rows||[],{field:'sku',type:'string',direction:1,limit:20,total:result?.count?.[0]?.total||0});
   return{items:resultPage.items.map(row=>publicRow(row)),page:resultPage.page,search:searchValue};
+}
+const itemNames=row=>(row.items[0]?.title||'Items')+(row.items.length>1?` and ${row.items.length-1} more`:'');
+/** Buyers know a supplier by its shop name, not its reference. */
+async function nameSuppliers(flow){
+  const ids=[...new Set([...(flow.records||[]),...(flow.quoteTargets||[])].map(row=>row.storePublicId))];
+  const names=new Map((await Store.find({publicId:mongoose.trusted({$in:ids})}).select('publicId name').lean()).map(row=>[row.publicId,row.name]));
+  flow.rows.forEach((row,index)=>{row.cells[1]=names.get(flow.records[index].storePublicId)||'Supplier';});
+  for(const row of flow.records)row.supplierName=names.get(row.storePublicId)||'Supplier';
+  for(const target of flow.quoteTargets||[])target.supplierName=names.get(target.storePublicId)||'Supplier';
 }
 export async function loadBusinessPage(request,kind){
   for(const value of Object.values(request.query||{}))if(typeof value!=='string')throw new AppError('Provide one value for each Business filter.',422,'BUSINESS_FILTER_INVALID');
@@ -47,11 +56,13 @@ export async function loadBusinessPage(request,kind){
     const validStatuses=['','issued','payment_pending','processing','fulfilled','rejected','cancelled','expired'];if(!validStatuses.includes(status))throw new AppError('Choose a valid purchase-order status.',422,'BUSINESS_FILTER_INVALID');
     const[orders,requests,catalogue,budgets]=await Promise.all([page(PurchaseOrder,{...base,...(status?{status}:{}),...(search?{poNumber:mongoose.trusted({$regex:RegExp.escape(search),$options:'i'})}:{})},after),page(ProcurementRequest,base,text(query.requestsAfter,512),{actorId:context.actor._id}),can('buy')?businessCataloguePage(context,{search:text(query.catalogueSearch),after:text(query.catalogueAfter,512)}):null,page(BusinessBudget,{...base,active:true},text(query.budgetsAfter,512))]);
     Object.assign(flow,{records:orders.items,page:orders.page,requests:requests.items,requestPage:requests.page,catalogue,budgets:budgets.items,columns:['Purchase order','Supplier','Amount','Status'],rows:orders.items.map(row=>({id:row.publicId,cells:[row.poNumber,row.storePublicId,{amountMinor:row.totalMinor},row.status],href:'#'+row.publicId})),statuses:validStatuses});
+    await nameSuppliers(flow);
   }else if(kind==='quotes'){
     const[quotes,requests]=await Promise.all([page(QuoteRequest,base,after),page(ProcurementRequest,{...base,status:mongoose.trusted({$in:['approved','partially_ordered']}),closedAt:null},text(query.requestsAfter,512))]);
     flow.quoteTargets=[];
     for(const row of requests.items){const suppliers=[...new Set(row.items.map(item=>item.storePublicId))];for(const storePublicId of suppliers)flow.quoteTargets.push({requestPublicId:row.publicId,requestTitle:row.title,requestVersion:row.version,storePublicId});}
-    Object.assign(flow,{records:quotes.items,page:quotes.page,columns:['Quotation','Supplier','Offer','Status'],rows:quotes.items.map(row=>({id:row.publicId,cells:[row.publicId,row.storePublicId,{amountMinor:row.offeredTotalMinor},row.status],href:'#'+row.publicId})),requestPage:requests.page});
+    Object.assign(flow,{records:quotes.items,page:quotes.page,columns:['Quotation','Supplier','Offer','Status'],rows:quotes.items.map(row=>({id:row.publicId,cells:[itemNames(row),row.storePublicId,{amountMinor:row.offeredTotalMinor},row.status],href:'#'+row.publicId})),requestPage:requests.page});
+    await nameSuppliers(flow);
   }else if(kind==='invoices'){
     const[invoices,documents]=await Promise.all([page(BusinessInvoice,base,after),businessDocumentHistory(org._id,{businessAfter:text(query.documentsAfter,512),financialAfter:text(query.financialAfter,512),limit:20})]);
     Object.assign(flow,{records:invoices.items,page:invoices.page,documents:{business:documents.business.map(row=>publicRow(row)),financial:documents.financial.map(row=>publicRow(row)),pages:documents.pages},columns:['Invoice','Terms','Outstanding','Status'],rows:invoices.items.map(row=>({id:row.publicId,cells:[row.invoiceNumber,row.paymentTerms,{amountMinor:Math.max(0,row.totalMinor-row.paidMinor)},row.status],href:'#'+row.publicId})),exportHref:'/business/statement.csv'});

@@ -19,6 +19,7 @@ import { currentRequestDevice } from './country-admin-workspace-access.js';
 import { strongMfaFence } from './mfa-policy.js';
 import { hasCurrentStrongSessionMfa } from './mfa-assurance.js';
 import { overlappedRead } from '../core/overlapped-read.js';
+import { alertOrderProgress } from './web-push.js';
 
 const ROLES = ['warehouse', 'country_admin', 'super_admin'];
 const same = (left, right) => String(left || '') === String(right || '');
@@ -266,6 +267,7 @@ async function syncFulfilment(task, access, session) {
     'Warehouse completed preparation; parcel is ready for carrier pickup.' : 'Warehouse completed parcel ' + task.type + '.', at: new Date() });
   await seller.save({ session });
   await refreshOrderLifecycle(root._id, { session });
+  if (task.type === 'dispatch') await alertOrderProgress(root._id, 'ready', { session, notify: false });
   if (task.type === 'dispatch' && root.userId) {
     const buyer = await User.findOne({ _id: root.userId, status: 'active' }).select('publicId email emailVerifiedAt preferences.notifications').session(session);
     if (buyer) {
@@ -325,7 +327,7 @@ export async function mutateWarehouse(request, action) {
       }
       if (action === 'execute') {
         if ((input.quantity !== undefined && input.quantity !== row.quantity) || (input.binCode !== undefined && input.binCode !== (row.binCode || ''))) {
-          invalid('Task quantities and destination bins are authoritative. Reload this task before completing it.');
+          invalid('This task changed. Reload it before finishing it.');
         }
         if (row.type === 'transfer') {
           const destination = await warehouseById(access, row.destinationWarehouseId, session);

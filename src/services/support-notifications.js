@@ -1,5 +1,6 @@
 import { strongMfaFence } from './mfa-policy.js';
 import { AppError } from '../core/errors.js';
+import { alertOwnerOfUnstaffedWork } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { env } from '../config/env.js';
 import { Notification, PlatformGrant, User } from '../models/index.js';
@@ -22,9 +23,12 @@ export async function queueSupportAlert({ country, kind = 'priority', href }, se
     ] } } },
     { $project: { _id: 1 } },
   ]).session(session);
-  if (!recipients.length) return 0;
+  if (!recipients.length) {
+    await alertOwnerOfUnstaffedWork({ country, href }, session);
+    return 0;
+  }
   await Notification.create(recipients.map(actor => ({ publicId: publicId('ntf'), userId: actor._id, country,
     type: 'support_work', title: kind === 'priority' ? 'Support work awaiting review' : 'Support exception awaiting review',
-    body: kind === 'priority' ? 'Recorded Support work is ready for independent review.' : 'A recorded Support exception needs review and supporting evidence.', href })), { session, ordered: true });
+    body: kind === 'priority' ? 'Support work is waiting for you.' : 'A recorded Support exception needs review and supporting evidence.', href })), { session, ordered: true });
   return recipients.length;
 }

@@ -32,13 +32,13 @@
         <div class="auth-form-head">
           <span class="auth-kicker">Verify email</span>
           <h2>Enter your six-digit code.</h2>
-          <p>The code was prepared for <strong><%= user.email %></strong>.</p>
+          <p>We sent a code to <strong><%= user.email %></strong>. If it is not there in a minute, check your spam folder.</p>
         </div>
         <form action="/verify-email" class="auth-form" method="post">
           <input name="_csrf" type="hidden" value="<%= csrfToken %>"/>
           <label class="auth-field">
             <span>Verification code</span>
-            <span class="auth-input-wrap"><img alt="" src="/assets/icons/circle-check.svg"/><input autocomplete="one-time-code" inputmode="numeric" maxlength="6" name="code" pattern="\d{6}" placeholder="Six-digit code" required type="text"/></span>
+            <span class="auth-input-wrap"><img alt="" src="/assets/icons/circle-check.svg"/><input autocomplete="one-time-code" inputmode="numeric" maxlength="12" name="code" pattern="[\d\s\-]{6,12}" placeholder="Six-digit code" required type="text"/></span>
           </label>
           <p aria-live="polite" class="auth-message<%= pageError ? ' error' : '' %> platform-flash" role="status"><%= pageError || flash?.message || '' %><% if (flash?.details) { %><small><%= flash.details %></small><% } %></p>
           <button class="auth-submit" type="submit">Verify My Email</button>
@@ -47,6 +47,17 @@
           <input name="_csrf" type="hidden" value="<%= csrfToken %>"/>
           <button class="auth-social-button full-server-button" type="submit">Send a New Code</button>
         </form>
+        <details class="auth-form compact-server-form">
+          <summary class="auth-text-button">Wrong email address?</summary>
+          <form action="/verify-email/change" class="auth-form" method="post">
+            <input name="_csrf" type="hidden" value="<%= csrfToken %>"/>
+            <label class="auth-field">
+              <span>Correct email address</span>
+              <span class="auth-input-wrap"><img alt="" src="/assets/icons/envelope.svg"/><input autocomplete="email" maxlength="254" name="email" placeholder="you@example.com" required type="email" value="<%= values?.email || '' %>"/></span>
+            </label>
+            <button class="auth-social-button full-server-button" type="submit">Update and Send Code</button>
+          </form>
+        </details>
         <form action="/logout" class="auth-form compact-server-form" method="post">
           <input name="_csrf" type="hidden" value="<%= csrfToken %>"/>
           <button class="auth-text-button" type="submit">Use another account</button>

@@ -4,7 +4,7 @@ import { hasPermission } from '../core/roles.js';
 import { env } from '../config/env.js';
 import { hashToken } from '../core/crypto.js';
 import { CountrySetting, Device, PlatformGrant, User } from '../models/index.js';
-import { primaryWorkspaceFor } from '../dashboard/access.js';
+import { operatesWorkspace } from '../dashboard/access.js';
 import { strongMfaFence } from './mfa-policy.js';
 import { hasCurrentStrongSessionMfa } from './mfa-assurance.js';
 import { staffAccessReads } from './staff-access-reads.js';
@@ -48,8 +48,8 @@ export async function countryAdminAccess(request, { session = null, write = fals
     actor.role = grant.role; actor.operationalCountries = [...grant.operationalCountries];
   }
   if (!hasPermission(actor, 'country:manage')) throw new AppError('Country Admin permission is required.', 403, 'COUNTRY_ADMIN_FORBIDDEN');
-  if (request.requiredOperationalWorkspace && primaryWorkspaceFor(actor) !== request.requiredOperationalWorkspace) throw new AppError('Your operational workspace changed. Sign in to your current workspace.', 403, 'OPERATIONAL_WORKSPACE_CHANGED');
-  if (workspace && (primaryWorkspaceFor(actor) !== 'admin' || actor.role !== 'country_admin')) throw new AppError('A Country Admin account is required for this workspace.', 403, 'COUNTRY_ADMIN_WORKSPACE_FORBIDDEN');
+  if (request.requiredOperationalWorkspace && !operatesWorkspace(actor, request.requiredOperationalWorkspace)) throw new AppError('Your operational workspace changed. Sign in to your current workspace.', 403, 'OPERATIONAL_WORKSPACE_CHANGED');
+  if (workspace && !operatesWorkspace(actor, 'admin')) throw new AppError('A Country Admin account is required for this workspace.', 403, 'COUNTRY_ADMIN_WORKSPACE_FORBIDDEN');
   if (workspace && !grant) throw new AppError('An active Country Admin staff grant is required.', 403, 'COUNTRY_ADMIN_GRANT_UNAVAILABLE');
   if (!env.auth.simpleLogin) {
     if (!actor.emailVerifiedAt || !actor.onboardingCompletedAt) throw new AppError('Complete identity verification and onboarding first.', 403, 'ACCOUNT_UNAVAILABLE');
@@ -108,6 +108,7 @@ export async function fenceCountryAdminAccess(context, session, { allMarkets = f
 
 export function countryAdminPublicContext(context) {
   return { country: context.country, currency: context.currency, timeZone: context.timeZone,
+    ...(context.scopes.includes('*') ? { platformWide: true } : {}),
     countries: context.countries.map(({ code, name, currency, timeZone, locale }) => ({ code, name, currency, timeZone, locale })) };
 }
 

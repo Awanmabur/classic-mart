@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<%
+  const today = new Date().toISOString().slice(0, 10);
+  const latest = new Date(Date.now() + 60 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const form = gift?.form || {};
+  const windows = [['morning', 'Morning (8 am to 12 noon)'], ['afternoon', 'Afternoon (12 noon to 4 pm)'], ['evening', 'Evening (4 pm to 8 pm)'], ['any', 'Any time of day']];
+%>
+<html lang="en" data-low-data="<%= user?.preferences?.lowData ? 'true' : 'false' %>"><head>
+<%- include('partials/brand-icons') %><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/><meta content="noindex, nofollow" name="robots"/><meta content="A gift is on its way to you from Classic Mart." name="description"/><meta content="#ff6200" name="theme-color"/><title><%= gift ? `A gift from ${gift.from} — Classic Mart` : 'Gift not found — Classic Mart' %></title><link href="/styles.css" rel="stylesheet"/><link href="/storefront-pages.css" rel="stylesheet"/><link href="/shared-shell.css" rel="stylesheet"/><link href="/marketplace-pages.css" rel="stylesheet"/><link href="/info-pages.css" rel="stylesheet"/><link href="/gift.css" rel="stylesheet"/><%- include('partials/flash-assets') %>
+</head><body class="info-body"><a class="skip-link" href="#mainContent">Skip to content</a><%- include("partials/storefront-header") %>
+<main class="info-main" id="mainContent">
+<section class="info-hero"><div class="container"><nav aria-label="Breadcrumb" class="catalog-breadcrumb"><a href="/">Home</a><span>›</span><strong>Your gift</strong></nav>
+<% if (gift) { %>
+<span class="info-kicker">A gift for <%= gift.firstName %></span><h1><%= gift.from %> sent you a gift</h1>
+<% if (gift.message) { %><blockquote class="cm-gift-message"><%= gift.message %></blockquote><% } %>
+<% } else { %>
+<span class="info-kicker">Your gift</span><h1>This gift link does not work</h1><p><%= problem || 'Ask the person who sent it for a new link.' %></p>
+<% } %>
+</div></section>
+<div class="container info-content">
+<% if (gift) { %>
+<div class="cm-gift-page">
+<section class="info-section cm-gift-items" aria-labelledby="giftItemsTitle">
+<h2 id="giftItemsTitle">What is coming</h2>
+<ul>
+<% for (const item of gift.items) { %>
+<li><img alt="" src="<%= item.image || '/assets/product-placeholder.svg' %>" loading="lazy" data-fallback-src="/assets/product-placeholder.svg"/><span><strong><%= item.title %></strong><% if (item.variant) { %><small><%= item.variant %></small><% } %></span><b>× <%= item.quantity %></b></li>
+<% } %>
+</ul>
+<p class="cm-gift-stage" data-stage="<%= gift.stage %>"><% if (gift.stage === 'unpaid') { %>The gift is still being paid for. Check back soon.<% } else if (gift.stage === 'on_the_way') { %>Your gift is on the way.<% } else if (gift.stage === 'delivered') { %>Your gift was delivered. Enjoy it!<% } else if (gift.stage === 'cancelled') { %>This gift was cancelled.<% } else if (gift.status === 'confirmed') { %>The seller is preparing your gift.<% } else { %>Tell us where and when, and the seller sends it.<% } %></p>
+<% if (gift.when) { %><p class="cm-gift-when">You chose: <strong><%= gift.when %></strong></p><% } %>
+</section>
+<aside class="info-form cm-gift-actions">
+<% if (gift.editable) { %>
+<form id="giftForm" data-gift-form data-token="<%= giftToken %>" novalidate>
+<input id="giftCsrf" type="hidden" value="<%= csrfToken %>"/>
+<h2><%= gift.status === 'confirmed' ? 'Change where and when' : 'Where and when?' %></h2>
+<p class="cm-gift-city">Delivery in <strong><%= gift.city %></strong></p>
+<label>Address<input name="address" maxlength="240" autocomplete="street-address" value="<%= form.address %>" placeholder="Building, street or area"/></label>
+<label>Nearest landmark <small>(helps the rider find you)</small><input name="landmark" maxlength="120" value="<%= form.landmark %>" placeholder="e.g. opposite the church, blue gate"/></label>
+<div class="cm-gift-locate"><button type="button" data-gift-locate><span><%= form.pinned ? 'Share my location again' : 'Share my location' %></span></button><small data-gift-location role="status"></small></div>
+<label>Best day to receive it<input name="day" type="date" required min="<%= today %>" max="<%= latest %>" value="<%= form.day %>"/></label>
+<label>Best time<select name="window" required><% for (const [value, label] of windows) { %><option value="<%= value %>" <%= (form.window || 'any') === value ? 'selected' : '' %>><%= label %></option><% } %></select></label>
+<label>Another number the rider can call <small>(optional)</small><input name="otherPhone" type="tel" maxlength="32" autocomplete="tel" value="<%= form.otherPhone %>" placeholder="0772 123 456"/></label>
+<label>Note for the rider <small>(optional)</small><input name="riderNote" maxlength="200" value="<%= form.riderNote %>" placeholder="e.g. call when you reach the gate"/></label>
+<label>Want a different size or colour? <small>(optional)</small><input name="optionRequest" maxlength="160" value="<%= form.optionRequest %>" placeholder="e.g. size M instead of L"/></label>
+<small>We ask the seller. A change is not guaranteed.</small>
+<button type="submit"><%= gift.status === 'confirmed' ? 'Save changes' : 'Confirm delivery' %></button>
+<p class="form-status platform-flash" data-gift-status role="status"></p>
+</form>
+<% } else if (gift.stage === 'unpaid') { %>
+<h2>Almost ready</h2><p>Once the payment is confirmed you can choose where and when to receive it.</p>
+<% } else { %>
+<h2>Thank you</h2><p>Questions about the delivery? Call the rider when they ring you, or <a href="/help">ask for help</a>.</p>
+<% } %>
+</aside>
+</div>
+<% } else { %>
+<section class="info-section"><p>Ask the person who sent it for a new link, or <a href="/">keep shopping</a>.</p></section>
+<% } %>
+</div></main>
+<%- include("partials/storefront-footer") %><div aria-live="polite" class="page-toast" id="pageToast" role="status"></div><script src="/cart-store.js"></script>
+<script src="/shared-shell.js"></script><script defer src="/gift.js"></script><script src="/image-fallback.js"></script><script src="/country-switcher.js"></script><script src="/search-tools.js"></script></body></html>

@@ -139,7 +139,7 @@ router.get('/warehouse/reports/measured.csv', ...access, exportLimit, asyncHandl
   const prepared = await prepareWarehouseMeasuredExport(request);
   response.set('Content-Disposition', 'attachment; filename="classic-mart-warehouse-' + prepared.context.filters.kind + '.csv"');
   response.type('text/csv; charset=utf-8');
-  const columns = ['Reference', 'Country', 'Warehouse', 'Type', 'Status', 'Recorded at', 'Claimed at', 'Completed at', 'Due at', 'Task minutes', 'On time', 'Parcel', 'Carrier custody at', 'Handover minutes', 'Expected count', 'Physical count', 'Variance', 'Count measured'];
+  const columns = ['Reference', 'Country', 'Warehouse', 'Type', 'Status', 'Recorded at', 'Claimed at', 'Completed at', 'Due at', 'Task minutes', 'On time', 'Parcel', 'With the rider since', 'Handover minutes', 'Expected count', 'Physical count', 'Variance', 'Count measured'];
   response.write(columns.map(csvCell).join(',') + '\r\n');
   const date = value => value ? new Date(value).toISOString() : '';
   for await (const row of warehouseMeasuredExportRows(request, prepared)) {

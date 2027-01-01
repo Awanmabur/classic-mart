@@ -88,7 +88,7 @@ test('seller store settings persist through authenticated forms, reject stale ed
     assert.equal(await Store.countDocuments({ ownerUserId: owner.user._id }), 1);
     let page = await owner.agent.get('/seller/store').expect(200);
     const store = await Store.findOne({ ownerUserId: owner.user._id });
-    assert.equal(store.status, 'pending_verification');
+    assert.equal(store.status, 'verified');
     const ownerMembership = await StoreMember.findOne({ storeId: store._id, userId: owner.user._id }).lean();
     assert.ok(ownerMembership);
     await getOrCreateStore(owner.user);
@@ -128,7 +128,7 @@ test('seller store settings persist through authenticated forms, reject stale ed
     assert.equal(saved.operations.supportPhone, '+256781977217');
     assert.equal(saved.operations.supportEmail, 'support@example.com');
     assert.equal(saved.country, 'UG'); assert.equal(saved.currency, 'UGX');
-    assert.equal(saved.status, 'pending_verification'); assert.equal(String(saved.ownerUserId), String(owner.user._id));
+    assert.equal(saved.status, 'verified'); assert.equal(String(saved.ownerUserId), String(owner.user._id));
     assert.equal(saved.__v, store.__v + 1);
     const operations = { version: store.__v, primaryCategory: 'Electronics', pickupCity: 'Kampala', fulfillmentMode: 'hybrid', _csrf: csrf(page.text) };
     await owner.agent.post('/seller/store/operations').type('form').send(operations).expect(409);

@@ -32,6 +32,10 @@ const orderItemSchema = new Schema(
     returnReservedQuantity: { type: Number, min: 0, default: 0 },
     returnedQuantity: { type: Number, min: 0, default: 0 },
     refundedQuantity: { type: Number, min: 0, default: 0 },
+    // Try at the door: fixed when the order is placed. Items the buyer gives
+    // back to the rider are counted here and never as delivered.
+    doorTrial: { type: Boolean, default: false, immutable: true },
+    doorReturnedQuantity: { type: Number, min: 0, default: 0 },
     unitPriceMinor: { type: Number, required: true, min: 0 },
     unitCostMinor: { type: Number, min: 0, default: null, immutable: true },
     costSnapshotStatus: { type: String, enum: ['captured', 'legacy_unknown'], default: 'legacy_unknown', immutable: true },
@@ -95,6 +99,41 @@ const orderSchema = new Schema(
     returnState: { type: String, enum: ['none','requested','partial_return','returned'], default: 'none', index: true },
     refundState: { type: String, enum: ['none','pending','processing','partial','complete'], default: 'none', index: true },
     contact: { type: addressSchema, required: true },
+    // Shared delivery with neighbours: the day of the shared trip and the
+    // lower fee fixed when the order was placed. Empty for other deliveries.
+    sharedDelivery: {
+      type: new Schema({
+        runDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/, required: true },
+        feeMinor: { type: Number, min: 0, required: true },
+        standardFeeMinor: { type: Number, min: 0, required: true },
+      }, { _id: false }),
+      default: undefined,
+      immutable: true,
+    },
+    // Pickup at a neighbourhood agent: once the parcel reaches the shop the
+    // buyer gets a collection code, and the agent enters it when they hand
+    // the parcel over.
+    pickupCollection: {
+      type: new Schema({
+        codeHash: { type: String, required: true, select: false },
+        codeEncrypted: { type: String, required: true, select: false },
+        readyAt: { type: Date, required: true },
+        collectedAt: Date,
+        collectedByUserId: { type: Schema.Types.ObjectId, ref: 'User' },
+        attempts: { type: Number, min: 0, default: 0 },
+        lockedUntil: Date,
+      }, { _id: false }),
+      default: undefined,
+    },
+    // Order updates on WhatsApp, only when the shopper asked for them.
+    whatsappUpdates: {
+      optIn: { type: Boolean, default: false },
+      // True until the last update (delivered, cancelled or refunded) is sent.
+      open: { type: Boolean, default: false },
+      lastState: { type: String, maxlength: 40, default: '' },
+      lastSentAt: Date,
+      failures: { type: Number, min: 0, default: 0 },
+    },
     totals: { type: moneySchema, required: true },
     fundingSnapshot: { type: new Schema({ rewardPublicId:{type:String,default:''},rewardGoodsMinor:{type:Number,min:0,default:0},rewardShippingMinor:{type:Number,min:0,default:0},clubShippingMinor:{type:Number,min:0,default:0},totalMinor:{type:Number,min:0,default:0},grossShippingMinor:{type:Number,min:0,default:0} },{_id:false}), default:undefined, immutable:true },
     loyaltySnapshot: { type:new Schema({enabled:{type:Boolean,default:false},pointsPer1000Minor:{type:Number,min:0,default:0},multiplierBps:{type:Number,min:10000,default:10000},eligibleMinor:{type:Number,min:0,default:0},tier:{type:String,default:'classic'},trialRewardPublicId:{type:String,default:''}},{_id:false}), default:undefined, immutable:true },
@@ -113,6 +152,8 @@ const orderSchema = new Schema(
 orderSchema.index({ sessionKey: 1, idempotencyKey: 1 }, { unique: true });
 orderSchema.index({ sessionKey: 1, createdAt: -1 });
 orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ 'contact.phone': 1, createdAt: -1 });
+orderSchema.index({ updatedAt: 1 }, { partialFilterExpression: { 'whatsappUpdates.open': true } });
 
 orderSchema.index({ userId: 1, paymentState: 1, createdAt: -1 });
 orderSchema.index({ userId: 1, fulfillmentState: 1, createdAt: -1 });
@@ -120,6 +161,8 @@ orderSchema.index({ userId: 1, fulfillmentState: 1, createdAt: -1 });
 orderSchema.index({ 'items.reservationPublicId': 1 }, { partialFilterExpression: { status: 'pending_payment' } });
 // Public sales metrics first narrow to the displayed products before unwinding.
 orderSchema.index({ country: 1, status: 1, 'items.productId': 1 });
+orderSchema.index({ pickupPointPublicId: 1, 'pickupCollection.readyAt': 1 }, { partialFilterExpression: { 'pickupCollection.readyAt': { $exists: true } } });
+orderSchema.index({ shippingZonePublicId: 1, 'sharedDelivery.runDate': 1 }, { partialFilterExpression: { 'sharedDelivery.runDate': { $exists: true } } });
 
 orderSchema.add({ moderationEvidenceReadRevision: { type: Number, min: 0, select: false } });
 

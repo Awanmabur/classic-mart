@@ -1,3 +1,24 @@
+/* The way back to the shop from every workspace. */
+.topbar .top-actions .back-to-shop {
+  display: inline-flex;
+  width: auto;
+  height: 40px;
+  padding: 0 14px;
+  gap: 8px;
+  align-items: center;
+  border-radius: 20px;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.topbar .top-actions .back-to-shop svg { flex: 0 0 18px; width: 18px; height: 18px; }
+@media (max-width: 1280px) {
+  .topbar .top-actions .back-to-shop { width: 40px; padding: 0; justify-content: center; border-radius: 50%; }
+  .topbar .top-actions .back-to-shop span { display: none; }
+}
+
 /* Shared phone header for every approved role workspace.
    Keep the existing logo on the left and the functional AI/menu controls
    on the right. Desktop and tablet layouts above 760px stay untouched. */
@@ -65,7 +86,7 @@
     padding-right: 0;
     min-width: 0;
   }
-  body[data-dashboard-workspace] .topbar .top-actions > :not(.ai-button):not(.mobile-menu) {
+  body[data-dashboard-workspace] .topbar .top-actions > :not(.ai-button):not(.mobile-menu):not(.back-to-shop) {
     display: none !important;
   }
   body[data-dashboard-workspace] .topbar .top-actions .ai-button {

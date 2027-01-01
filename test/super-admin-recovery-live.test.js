@@ -285,7 +285,7 @@ test('Super Admin uses current global grants, genuine MFA, source records and in
       const seller=await identity('seller');const store=await Store.create({publicId:id('str'),ownerUserId:seller.user._id,name:'Subscription fixture',slug:id('seller'),country:'UG',currency:'UGX',status:'verified'});await StoreMember.create({publicId:id('stm'),storeId:store._id,userId:seller.user._id,role:'owner',status:'active',invitedByUserId:seller.user._id});
       const sellerRequest=seller.scoped();delete sellerRequest.requiredOperationalWorkspace;sellerRequest.store=store;sellerRequest.session.activeStorePublicId=store.publicId;
       const change=await requestReviewedSellerSubscription(sellerRequest,{planPublicId:plan.publicId,note:'Actual seller requests the published terms.'});
-      const shown=await author.client.get('/super/subscriptions?tab=requests&id='+change.publicId).expect(200);assert.match(shown.text,/Approval alone does not activate entitlements/);
+      const shown=await author.client.get('/super/subscriptions?tab=requests&id='+change.publicId).expect(200);assert.match(shown.text,/The plan starts after the seller pays/);
       await post(reviewer,'/super/subscriptions/requests/'+change.publicId+'/decision',{version:change.__v||0,decision:'approve',reason:reviewReason});
       assert.equal(await SubscriptionEnrollment.countDocuments({storeId:store._id}),0);
     });
@@ -446,7 +446,7 @@ test('Super Admin uses current global grants, genuine MFA, source records and in
       const owner=await identity('business');
       const org=await BusinessOrganization.create({publicId:id('biz'),ownerUserId:owner.user._id,companyName:'Verified credit fixture',country:'UG',currency:'UGX',creditRequestedAt:new Date(),creditRequestedByUserId:owner.user._id,creditRequesterTokenVersion:owner.user.security.tokenVersion,creditRequestedLimitMinor:5000,creditRequestedTermsDays:30});
       await BusinessMember.create({publicId:id('bmem'),organizationId:org._id,userId:owner.user._id,role:'owner',status:'active',acceptedAt:new Date(),invitedByUserId:owner.user._id});
-      const shown=await author.client.get('/super/settings?tab=business-credit&id='+org.publicId).expect(200);assert.match(shown.text,/Verified credit fixture/);assert.match(shown.text,/Independent business credit review/);
+      const shown=await author.client.get('/super/settings?tab=business-credit&id='+org.publicId).expect(200);assert.match(shown.text,/Verified credit fixture/);assert.match(shown.text,/Business credit decision/);
       await post(reviewer,'/super/settings/business-credit/'+org.publicId+'/decision',{version:0,decision:'approve',limitMinor:6000,termsDays:30,reason:reviewReason},422);
       await post(reviewer,'/super/settings/business-credit/'+org.publicId+'/decision',{version:0,decision:'approve',limitMinor:4000,termsDays:20,reason:reviewReason});const approved=await BusinessOrganization.findById(org._id);assert.equal(approved.creditLimitMinor,4000);assert.equal(approved.invoiceTermsDays,20);assert.equal(String(approved.creditApprovedByUserId),String(reviewer.user._id));
       assert.ok(await AuditLog.exists({action:'business.credit.approve',targetPublicId:org.publicId}));

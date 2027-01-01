@@ -4,7 +4,7 @@ import { hasPermission } from '../core/roles.js';
 import { env } from '../config/env.js';
 import { CountrySetting, Device, PlatformGrant, User } from '../models/index.js';
 import { currentRequestDevice } from './moderation-workspace-access.js';
-import { primaryWorkspaceFor } from '../dashboard/access.js';
+import { operatesWorkspace } from '../dashboard/access.js';
 import { countryAdminAccess } from './country-admin-workspace-access.js';
 import { staffAccessReads } from './staff-access-reads.js';
 import { strongMfaFence } from './mfa-policy.js';
@@ -36,8 +36,8 @@ export async function financeAccess(request, { session = null, write = false, wo
     actor.role = grant.role; actor.operationalCountries = [...grant.operationalCountries];
   }
   if (!hasPermission(actor, 'finance:manage') && !hasPermission(actor, 'finance:country')) throw new AppError('Finance permission is required.', 403, 'FINANCE_FORBIDDEN');
-  if (request.requiredOperationalWorkspace && primaryWorkspaceFor(actor) !== request.requiredOperationalWorkspace) throw new AppError('Your operational workspace changed. Reload before continuing.', 403, 'OPERATIONAL_WORKSPACE_CHANGED');
-  if (workspace && primaryWorkspaceFor(actor) !== 'finance') throw new AppError('A Finance account is required for this workspace.', 403, 'FINANCE_WORKSPACE_FORBIDDEN');
+  if (request.requiredOperationalWorkspace && !operatesWorkspace(actor, request.requiredOperationalWorkspace)) throw new AppError('Your operational workspace changed. Reload before continuing.', 403, 'OPERATIONAL_WORKSPACE_CHANGED');
+  if (workspace && !operatesWorkspace(actor, 'finance')) throw new AppError('A Finance account is required for this workspace.', 403, 'FINANCE_WORKSPACE_FORBIDDEN');
   if (!env.auth.simpleLogin) {
     if (!actor.emailVerifiedAt || !actor.onboardingCompletedAt) throw new AppError('Complete identity verification and onboarding first.', 403, 'ACCOUNT_UNAVAILABLE');
     if (env.security.privilegedMfaRequired && !await hasCurrentStrongSessionMfa(request, actor, { session })) throw new AppError('Use a passkey or authenticator before accessing Finance operations.', 403, 'MFA_ENROLLMENT_REQUIRED');

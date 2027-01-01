@@ -1,5 +1,6 @@
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/flash-messages.css') : '/flash-messages.css' %>">
 <script src="<%= typeof assetUrl === 'function' ? assetUrl('/flash-messages.js') : '/flash-messages.js' %>"></script>
+<script src="<%= typeof assetUrl === 'function' ? assetUrl('/site-language.js') : '/site-language.js' %>"></script>
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/form-submission.js') : '/form-submission.js' %>"></script>
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/image-upload-controls.css') : '/image-upload-controls.css' %>">
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/record-actions.css') : '/record-actions.css' %>">
@@ -13,6 +14,22 @@
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/record-actions.js') : '/record-actions.js' %>"></script>
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/platform-polish.css') : '/platform-polish.css' %>">
 <link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/platform-motion.css') : '/platform-motion.css' %>">
-<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/platform-guide.css') : '/platform-guide.css' %>">
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/voice-concierge.css') : '/voice-concierge.css' %>">
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/easy-shopping.css') : '/easy-shopping.css' %>">
+<script src="<%= typeof assetUrl === 'function' ? assetUrl('/easy-shopping.js') : '/easy-shopping.js' %>"></script>
 <script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/platform-motion.js') : '/platform-motion.js' %>"></script>
-<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/platform-guide.js') : '/platform-guide.js' %>"></script>
+<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/voice-concierge.js') : '/voice-concierge.js' %>"></script>
+<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/floating-drag.js') : '/floating-drag.js' %>"></script>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/app-alerts.css') : '/app-alerts.css' %>">
+<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/app-alerts.js') : '/app-alerts.js' %>"></script>
+<% const ownPageScripts = typeof pageScripts !== 'undefined' && Array.isArray(pageScripts) ? pageScripts : []; %>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/group-buy.css') : '/group-buy.css' %>">
+<% if (!ownPageScripts.includes('group-buy')) { %><script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/group-buy.js') : '/group-buy.js' %>"></script><% } %>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/pay-in-parts.css') : '/pay-in-parts.css' %>">
+<% if (!ownPageScripts.includes('pay-in-parts')) { %><script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/pay-in-parts.js') : '/pay-in-parts.js' %>"></script><% } %>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/delivery-estimate.css') : '/delivery-estimate.css' %>">
+<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/delivery-estimate.js') : '/delivery-estimate.js' %>"></script>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/price-history.css') : '/price-history.css' %>">
+<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/price-history.js') : '/price-history.js' %>"></script>
+<link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/community.css') : '/community.css' %>">
+<script defer src="<%= typeof assetUrl === 'function' ? assetUrl('/community.js') : '/community.js' %>"></script>

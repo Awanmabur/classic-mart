@@ -1,0 +1,14 @@
+/* Neighbourhood pickup agents. */
+.pickup-agent-how ol { display: grid; gap: 8px; padding-left: 20px; }
+.pickup-agent-form { display: grid; gap: 12px; max-width: 560px; }
+.pickup-agent-form label { display: grid; gap: 4px; font-weight: 600; }
+.pickup-agent-form input { min-height: 44px; border: 1px solid #d8dde4; border-radius: 12px; padding: 0 12px; font: inherit; }
+.pickup-agent-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.pickup-agent-parcel { display: grid; gap: 8px; border: 1px solid #e2e6ec; border-radius: 16px; padding: 12px; margin-bottom: 10px; }
+.pickup-agent-parcel div { display: grid; gap: 2px; }
+.pickup-agent-parcel small { color: #5b6470; }
+.pickup-agent-parcel label { display: grid; gap: 4px; font-size: 13px; }
+.pickup-agent-parcel input { min-height: 44px; border: 1px solid #d8dde4; border-radius: 12px; padding: 0 12px; font: inherit; letter-spacing: .2em; }
+.pickup-agent-list { display: grid; gap: 10px; padding-left: 18px; }
+.pickup-agent-code { font-size: 18px; letter-spacing: .15em; color: #8a3a00; }
+.pickup-agent-earned { font-size: 28px; font-weight: 800; color: #1f5134; margin: 0; }

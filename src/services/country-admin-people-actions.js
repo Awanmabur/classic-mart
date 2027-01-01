@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../core/errors.js';
+import { queueOwnerAlert } from './owner-alerts.js';
 import { publicId } from '../core/ids.js';
 import { env } from '../config/env.js';
 import { BusinessMember, BusinessOrganization, CountrySetting, Device, MobileSession, Notification, Order,
@@ -255,6 +256,7 @@ export async function appealCountryAdminPromoterVerification(request) {
     await writeAudit(request, 'promoter.verification_appealed', { session, actor: owner, country: row.country,
       targetType: 'promoter_verification', targetPublicId: row.publicId, metadata: { version: row.__v } });
     await queueCountryAdminAlert({country:row.country,kind:'escalation',sourceType:'promoter_verification',sourcePublicId:row.publicId},session);
+    await queueOwnerAlert({ country: row.country, title: 'A promoter appealed a decision', body: 'Read the appeal and the original application.', href: '/admin/promoter-approvals/' + row.publicId }, session);
     return { publicId: row.publicId, status: row.status, version: row.__v, __v: row.__v };
   });
 }

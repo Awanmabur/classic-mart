@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import mongoose from 'mongoose';
 import request from 'supertest';
+import { previousTotpCode } from './helpers/totp.js';
 
 const suffix = crypto.randomBytes(8).toString('hex');
 process.env.NODE_ENV = 'test';
@@ -57,7 +58,7 @@ test('Country Admin promoter review, genuine independent owner appeals and custo
       let secret;
       if (mfa) {
         secret = (await beginMfaEnrollment(user._id, password)).secret;
-        await confirmMfaEnrollment(user._id, totpCode(secret, { time: Date.now() - 30_000 }));
+        await confirmMfaEnrollment(user._id, await previousTotpCode(secret));
         const enrolled = await User.findById(user._id).select('+security.mfaSecretEncrypted');
         assert.ok(enrolled.security.mfaEnabled); assert.match(enrolled.security.mfaSecretEncrypted, /^v1:/);
       }
@@ -108,7 +109,7 @@ test('Country Admin promoter review, genuine independent owner appeals and custo
       for (const forbidden of ['passwordHash', 'security', 'tokenVersion', 'sessionHash', 'storageKey', String(owner.user._id), owner.user.email, owner.user.phone]) assert.ok(!json.includes(forbidden), forbidden);
       await assert.rejects(people.loadCountryAdminPromoterDetail(await core(foreign), verification.publicId), error => error.status === 404);
       await assert.rejects(people.loadCountryAdminPromoterDetail(await core(admin, { country: 'KE' }), verification.publicId), error => [403, 404].includes(error.status));
-      await assert.rejects(people.loadCountryAdminPromoterDetail(await core(superAdmin), verification.publicId), error => error.code === 'COUNTRY_ADMIN_WORKSPACE_FORBIDDEN');
+      assert.equal((await people.loadCountryAdminPromoterDetail(await core(superAdmin), verification.publicId)).record.publicId, verification.publicId, 'The platform owner works the same queue.');
       const customers = await people.loadCountryAdminCustomerDetail(await core(admin), customer.user.publicId);
       assert.equal(customers.record.country, 'UG'); assert.equal(customer.user.shoppingCountry, 'TZ');
       const managedCustomer = await actor({ grantRole: 'support' });

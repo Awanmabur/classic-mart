@@ -66,6 +66,8 @@ const productSchema = new Schema(
       default: () => new Map(),
     },
     videoUrl: { type: String, trim: true, maxlength: 800, default: '' },
+    // Buyers may try it at the door and give it back to the rider unpaid.
+    doorTrial: { type: Boolean, default: false },
     status: {
       type: String,
       enum: [
@@ -91,6 +93,8 @@ const productSchema = new Schema(
       riskLevel: { type: String, enum: ['standard', 'high'], default: 'standard' },
       secondReviewRequired: { type: Boolean, default: false },
       firstApprovalByUserId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      // Both checks were made by the platform's only Super Admin.
+      soleAdministratorReview: { type: Boolean },
       firstApprovalAt: Date,
       firstApprovalReason: { type: String, trim: true, maxlength: 1_000, default: '' },
       reviewedAt: Date,

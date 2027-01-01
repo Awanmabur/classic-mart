@@ -20,6 +20,7 @@ import { env } from '../config/env.js';
 import { countryAdminAccess, fenceCountryAdminAccess } from './country-admin-workspace-access.js';
 import { superAdminAccess } from './super-admin-access.js';
 import { applyCountryCmsApproval } from './country-admin-growth-pages.js';
+import { maySelfApprove } from './sole-administrator.js';
 import { writeAudit } from './audit.js';
 import { scanMaintenanceBatch } from './maintenance-scan.js';
 import { hasCurrentStrongMfa } from './mfa-assurance.js';
@@ -140,7 +141,8 @@ export async function applyApproval(approval,decider,{request,beforeApply,dryRun
       if(!requester)throw new AppError('The requesting administrator is unavailable.',403,'APPROVAL_REQUESTER_UNAVAILABLE');
       const requesterContext=await currentAdministrativeAuthority(requester,{country:freshApproval.country,session});
       if((freshApproval.requesterTokenVersion!==undefined&&freshApproval.requesterTokenVersion!==requester.security.tokenVersion)||(freshApproval.requesterGrantPublicId&&freshApproval.requesterGrantPublicId!==requesterContext.grant?.publicId))throw new AppError('The requesting administrator authorization changed.',403,'APPROVAL_REQUESTER_UNAVAILABLE');
-      if(freshApproval.requestedByUserId.equals(decider._id))throw new AppError('A different administrator must approve this change.',403,'FOUR_EYES_REQUIRED');
+      const ownRequest=freshApproval.requestedByUserId.equals(decider._id),soleAdministrator=await maySelfApprove(freshApproval,decider,session);
+      if(ownRequest&&!soleAdministrator)throw new AppError('A different administrator must approve this change.',403,'FOUR_EYES_REQUIRED');
       if(freshApproval.country)ensureAdminScope(decider,freshApproval.country);
       if(freshApproval.type==='country_settings'){
         const setting=await CountrySetting.findOne({code:freshApproval.country}).session(session);if(!setting)throw new AppError('Country configuration not found.',404,'COUNTRY_NOT_FOUND');
@@ -158,14 +160,14 @@ export async function applyApproval(approval,decider,{request,beforeApply,dryRun
         Object.assign(flag,p,{version:Number(flag.version||0)+1,lastReason:freshApproval.reason,updatedByUserId:decider._id});await flag.save({session});result={featureFlag:flag.publicId};invalidateFeatureFlags=true;
       }else if(freshApproval.type==='cms_publish'||freshApproval.type==='cms_rollback'){
         if(request?.requiredOperationalWorkspace==='admin') {
-          result=await applyCountryCmsApproval({request:administrativeRequest(decider,request,freshApproval.country),context,approval:freshApproval,session});
+          result=await applyCountryCmsApproval({request:administrativeRequest(decider,request,freshApproval.country),context,approval:freshApproval,session,soleAdministrator});
         } else {
         const content=await CmsContent.findOne({publicId:freshApproval.targetPublicId}).session(session);if(!content)throw new AppError('CMS content not found.',404,'CMS_NOT_FOUND');
         if(content.country!==freshApproval.country)throw new AppError('CMS approval country does not match its source.',403,'COUNTRY_SCOPE');
         if(content.country)ensureAdminScope(decider,content.country);
         const version=Number(freshApproval.payload.version);const revision=content.revisions.find(row=>row.version===version);if(!revision)throw new AppError('CMS revision not found.',404,'CMS_REVISION_NOT_FOUND');
         if(freshApproval.payload.digest){const {cmsRevisionDigest}=await import('./country-admin-growth-pages.js');if(Number(content.__v||0)!==freshApproval.payload.sourceVersion||content.activeVersion!==freshApproval.payload.activeVersion||content.scheduledVersion||cmsRevisionDigest(revision)!==freshApproval.payload.digest)throw new AppError('Content changed after publication was requested.',409,'CMS_SOURCE_CHANGED');}
-        if(String(revision.createdByUserId)===String(decider._id))throw new AppError('The revision author cannot approve publication.',403,'FOUR_EYES_REQUIRED');
+        if(String(revision.createdByUserId)===String(decider._id)&&!soleAdministrator)throw new AppError('The revision author cannot approve publication.',403,'FOUR_EYES_REQUIRED');
         revision.approvalPublicId=freshApproval.publicId;revision.approvedByUserId=decider._id;revision.approvedAt=new Date();revision.dispatchGrantPublicId=context.grant?.publicId||`legacy:${context.storedRole}`;revision.dispatchTokenVersion=decider.security.tokenVersion;
         const scheduledFor=freshApproval.payload.scheduledFor?new Date(freshApproval.payload.scheduledFor):null;
         if(scheduledFor&&scheduledFor>Date.now()){content.status='scheduled';content.scheduledVersion=version;revision.scheduledFor=scheduledFor;}else{content.activeVersion=version;content.scheduledVersion=0;content.status='published';revision.publishedAt=new Date();}
@@ -188,7 +190,7 @@ export async function applyApproval(approval,decider,{request,beforeApply,dryRun
         const model=await AiModelRegistry.findOne({publicId:freshApproval.targetPublicId}).session(session);if(!model)throw new AppError('AI model registry entry not found.',404,'AI_MODEL_NOT_FOUND');
         const p=freshApproval.payload||{};model.enabled=Boolean(p.enabled);model.priority=Math.min(10000,Math.max(0,Math.floor(Number(p.priority)||0)));model.maxInputChars=Math.min(500000,Math.max(1000,Math.floor(Number(p.maxInputChars)||24000)));model.inputCostMicrosPerMillion=Math.max(0,Math.floor(Number(p.inputCostMicrosPerMillion)||0));model.outputCostMicrosPerMillion=Math.max(0,Math.floor(Number(p.outputCostMicrosPerMillion)||0));model.embeddingCostMicrosPerMillion=Math.max(0,Math.floor(Number(p.embeddingCostMicrosPerMillion)||0));model.updatedByUserId=decider._id;await model.save({session});result={aiModel:model.publicId};
       }else if(freshApproval.type==='subscription_plan'){
-        const {applySuperPlanApproval}=await import('./super-admin-operations.js');result=await applySuperPlanApproval({approval:freshApproval,context,session});
+        const {applySuperPlanApproval}=await import('./super-admin-operations.js');result=await applySuperPlanApproval({approval:freshApproval,context,session,soleAdministrator});
       }else if(freshApproval.type==='personal_account_status'){
         if(decider.role!=='super_admin'||!context.grant||context.grant.role!=='super_admin'||!context.grant.operationalCountries.includes('*'))throw new AppError('A global Super Admin grant is required.',403,'SUPER_ADMIN_GRANT_REQUIRED');
         const target=await User.findOne({publicId:freshApproval.targetPublicId,country:freshApproval.country}).session(session),payload=freshApproval.payload||{};
@@ -245,7 +247,7 @@ export async function applyApproval(approval,decider,{request,beforeApply,dryRun
         }else throw new AppError('Staff access action is invalid.',422,'STAFF_ACTION_INVALID');
       }else throw new AppError('Unsupported approval type.',422,'APPROVAL_TYPE');
       freshApproval.status='applied';freshApproval.decidedByUserId=decider._id;freshApproval.decisionReason=String(decisionReason).trim().slice(0,1000);freshApproval.decidedAt=new Date();freshApproval.appliedAt=new Date();freshApproval.increment();await freshApproval.save({session});
-      await writeAudit(administrativeRequest(decider,request,freshApproval.country),'country_admin.approval_applied',{actor:decider,targetType:'approval',targetPublicId:freshApproval.publicId,country:freshApproval.country,session,metadata:{type:freshApproval.type}});
+      await writeAudit(administrativeRequest(decider,request,freshApproval.country),'country_admin.approval_applied',{actor:decider,targetType:'approval',targetPublicId:freshApproval.publicId,country:freshApproval.country,session,metadata:{type:freshApproval.type,...(ownRequest?{soleAdministrator:true}:{})}});
       if(dryRun)throw dryRunRollback;
     });
   }catch(error){if(error!==dryRunRollback)throw error;}finally{await session.endSession();}

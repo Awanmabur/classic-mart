@@ -27,6 +27,7 @@
       qualityScore: Math.max(0, Math.min(100, Number(product.qualityScore) || 0)),
       policyVersion: String(product.policyVersion || ''),
       deliveryOptions: product.deliveryOptions && typeof product.deliveryOptions === 'object' ? product.deliveryOptions : {},
+      doorTrial: product.doorTrial === true,
       ratingDistribution: product.ratingDistribution && typeof product.ratingDistribution === 'object' ? product.ratingDistribution : { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
       availabilityStatus: product.stock > 0 ? "In stock" : "Out of stock",
       warrantyInformation: product.attributes?.warranty || "Seller warranty terms were not provided",
@@ -38,6 +39,7 @@
       minimumOrderQuantity: 1,
       paymentMethods: Array.isArray(product.paymentMethods) ? product.paymentMethods : [],
       reviewItems: Array.isArray(product.reviewItems) ? product.reviewItems : [],
+      mediaReviews: Math.max(0, Number(product.mediaReviews) || 0),
       questions: Array.isArray(product.questions) ? product.questions : [],
       reviewPage: product.reviewPage || { count: 0, total: 0, hasMore: false, next: '' },
       questionPage: product.questionPage || { count: 0, total: 0, hasMore: false, next: '' },
@@ -62,6 +64,11 @@
   const serverCatalogue = readInitialStorefront();
   const initialStorefront = serverCatalogue || {};
   const authenticatedStorefront = document.body.dataset.storefrontAuthenticated === 'true';
+  // A guest's wishlist and comparison live in their session; this flag only
+  // says there is something to load, so other guests skip the request.
+  const guestLists = () => { try { return localStorage.getItem('classic-mart:guest-lists') === '1'; } catch { return false; } };
+  const markGuestLists = () => { try { localStorage.setItem('classic-mart:guest-lists', '1'); } catch { /* Storage is optional. */ } };
+
   let displayLocale = initialStorefront.country?.locale || "en-UG";
   let displayCurrency = initialStorefront.country?.currency || "UGX";
   let categories = Array.isArray(initialStorefront.categories) ? initialStorefront.categories : [];
@@ -113,17 +120,21 @@
       button.classList.toggle('active', wished);
       button.setAttribute('aria-pressed', String(wished));
       button.setAttribute('aria-label', `${wished ? 'Remove from' : 'Add to'} wishlist`);
+      // The heart is filled once the item is saved.
+      const icon = button.querySelector('img');
+      if (icon) icon.src = wishlistIcon(wished);
     });
     renderRecentlyViewed();
     document.querySelectorAll('[data-wishlist-count]').forEach(badge => { badge.textContent = String(state.wishlist.length); });
   }
 
   async function hydrateOnlineCatalog() {
+    loadBuyAgain();
     try {
       if (serverCatalogue) {
         // The server has already read and serialized this public catalogue,
         // including a legitimately empty market. Do not download it again.
-        if (authenticatedStorefront) {
+        if (authenticatedStorefront || guestLists()) {
           const response = await fetch('/api/v1/storefront/state?summary=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
           const payload = await response.json();
           if (!response.ok) throw new Error(payload.error?.message || 'Saved shopping state could not be loaded.');
@@ -184,10 +195,11 @@
   }
 
   function feedbackReviewMarkup(review) {
-    return `<article class="preview-review" data-review-id="${escapeHtml(review.publicId || '')}"><div class="review-avatar">V</div><div class="review-content"><div class="review-head"><div><strong>Verified buyer</strong><small>${review.verifiedPurchase ? 'Verified purchase' : 'Published review'}</small></div><span aria-label="${Number(review.rating) || 5} out of 5 stars">${starMarkup(Number(review.rating) || 5)}</span></div><p>${escapeHtml(review.body || review.title || 'Verified purchase review.')}</p><div class="review-meta"><span>${review.publishedAt ? new Date(review.publishedAt).toLocaleDateString() : 'Published review'}</span></div></div></article>`;
+    return `<article class="preview-review" data-review-id="${escapeHtml(review.publicId || '')}"><div class="review-avatar">V</div><div class="review-content"><div class="review-head"><div><strong>Verified buyer</strong><small>${review.verifiedPurchase ? 'Verified purchase' : 'Published review'}</small></div><span aria-label="${Number(review.rating) || 5} out of 5 stars">${starMarkup(Number(review.rating) || 5)}</span></div><p>${escapeHtml(review.body || review.title || 'Verified purchase review.')}</p>${window.ClassicMartCommunity?.reviewMedia(review) || ''}<div class="review-meta"><span>${review.publishedAt ? new Date(review.publishedAt).toLocaleDateString() : 'Published review'}</span></div></div></article>`;
   }
 
   function feedbackQuestionMarkup(item) {
+    if (window.ClassicMartCommunity) return window.ClassicMartCommunity.question(item);
     return `<article data-question-id="${escapeHtml(item.publicId || '')}"><strong>${escapeHtml(item.question)}</strong><p>${escapeHtml(item.answer?.body || item.answer || '')}</p></article>`;
   }
 
@@ -196,8 +208,10 @@
     return `<span class="rating-star" aria-hidden="true">★</span><strong>${Number(product.rating).toFixed(1)}</strong><span>(${reviewCount(product.reviews)})</span>`;
   }
 
+  // Products shown in personal rows (like Buy Again) that are not in the home catalogue.
+  const personalProducts = new Map();
   function productById(id) {
-    return products.find(product => String(product.id) === String(id));
+    return products.find(product => String(product.id) === String(id)) || personalProducts.get(String(id));
   }
 
   function variantById(product, variantId) {
@@ -349,7 +363,10 @@
             <div class="price"><strong>${money(product.price, product.currency)}</strong></div>
             <div class="rating" aria-label="${product.reviews ? `${product.rating} out of 5 stars` : 'No reviews yet'}">${compactRatingMarkup(product)}</div>
           </div>
-          <button class="add-cart" data-add-cart="${product.id}" type="button">Add to cart</button>
+          <div class="card-buy-row">
+            <button class="add-cart" data-add-cart="${product.id}" type="button">Add to cart</button>
+            <button class="add-cart buy-now-card" data-buy-now-card="${product.id}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
+          </div>
         </div>
       </article>`;
   }
@@ -372,7 +389,10 @@
           <div class="rating" aria-label="${product.reviews ? `${product.rating} out of 5 stars` : 'No reviews yet'}">${compactRatingMarkup(product)}</div>
         </div>
         <div class="sold">Sold: ${product.sold}</div>
-        <button class="compact-add" data-add-cart="${product.id}" type="button">Add to cart</button>
+        <div class="card-buy-row">
+          <button class="compact-add" data-add-cart="${product.id}" type="button">Add to cart</button>
+          <button class="compact-add buy-now-card" data-buy-now-card="${product.id}" type="button" aria-label="Buy ${escapeHtml(product.name)} now">Buy now</button>
+        </div>
       </article>`;
   }
 
@@ -597,6 +617,49 @@
     window.ClassicMartFlash.show(message, options);
   }
 
+  async function loadBuyAgain() {
+    const section = qs('#buyAgainSection');
+    const target = qs('#buyAgainGrid');
+    if (!section || !target || !authenticatedStorefront) return;
+    try {
+      const response = await fetch('/api/v1/account/buy-again?limit=12', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (!response.ok) return;
+      const payload = await response.json();
+      const cards = [];
+      for (const item of Array.isArray(payload.items) ? payload.items : []) {
+        if (!item?.product?.id || cards.some(card => card.id === item.product.id)) continue;
+        const product = normalizeProduct(item.product);
+        personalProducts.set(String(product.id), product);
+        cards.push(product);
+      }
+      section.hidden = cards.length === 0;
+      target.innerHTML = cards.map(productCard).join('');
+    } catch {
+      // Buy Again is a shortcut; the rest of the page works without it.
+    }
+  }
+
+  async function buyLastOrderAgain(button) {
+    button.disabled = true;
+    try {
+      let token = state.csrfToken;
+      if (!token) token = (await fetch('/api/v1/cart', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(response => response.json())).csrfToken;
+      const response = await fetch('/api/v1/account/buy-again/last-order', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': token || '' },
+        body: '{}',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error?.message || 'Your last order could not be added.');
+      showToast(payload.message || 'Added to your cart.', { type: payload.count ? 'success' : 'error' });
+      if (payload.count) window.setTimeout(() => window.location.assign('/cart'), 900);
+    } catch (error) {
+      showToast(error.message || 'Your last order could not be added.', { type: 'error' });
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function addToCart(id, quantity = 1, variantId = '', source = null) {
     const baseProduct = productById(id);
     if (!baseProduct || !window.ClassicMartCart) return null;
@@ -683,8 +746,9 @@
     document.body.classList.remove('no-scroll');
   }
 
-  async function toggleWishlist(id) {
-    if (!state.csrfToken) {
+  async function toggleWishlist(id, source = null) {
+    const token = state.csrfToken || window.ClassicMartCart?.getCsrfToken?.() || '';
+    if (!token) {
       location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
       return;
     }
@@ -696,7 +760,7 @@
       credentials: 'same-origin',
       headers: {
         Accept: 'application/json',
-        'x-csrf-token': state.csrfToken
+        'x-csrf-token': token
       }
     });
     if (response.status === 401) {
@@ -708,6 +772,8 @@
       showToast(payload.error?.message || 'Wishlist could not be updated.');
       return;
     }
+    if (index < 0 && source) window.ClassicMartCart?.flyToWishlist?.(source);
+    if (!authenticatedStorefront) markGuestLists();
     state.wishlist = payload.wishlist || [];
     showToast(index >= 0 ? `${product?.name || 'Product'} removed from wishlist` : `${product?.name || 'Product'} saved to wishlist`);
     document.querySelectorAll('[data-wishlist-count]').forEach(badge => { badge.textContent = String(state.wishlist.length); });
@@ -852,11 +918,14 @@
           </div>
 
           <div class="product-modal-copy">
-            <div class="preview-badges"><span class="product-badge ${badgeClass(product)}">${escapeHtml(product.badge)}</span><span class="verified-badge"><img src="/assets/icons/circle-check.svg" alt=""> Verified listing</span></div>
+            <div class="preview-badges"><span class="product-badge ${badgeClass(product)}">${escapeHtml(product.badge)}</span>${product.seller?.documentsChecked ? '<span class="verified-badge"><img src="/assets/icons/circle-check.svg" alt=""> Verified seller</span>' : ''}</div>
             <h2 id="productModalTitle">${escapeHtml(product.name)}</h2>
             <div class="preview-title-meta"><a href="/products?brand=${encodeURIComponent(product.brandSlug || product.brand)}">${escapeHtml(product.brand)}</a><span>${product.reviews ? `${Number(product.rating || 0).toFixed(1)} ★ · ${reviewCount(product.reviews)} reviews` : 'New · no verified reviews yet'}</span><span>${reviewCount(product.sold || 0)} sold</span></div>
 
             <div class="preview-price-row"><strong id="previewUnitPrice">${money(product.price, product.currency)}</strong><del id="previewOldPrice" ${product.oldPrice > product.price ? '' : 'hidden'}>${product.oldPrice > product.price ? money(product.oldPrice, product.currency) : ''}</del><span id="previewDiscount" ${discount ? '' : 'hidden'}>${discount ? `Save ${discount}%` : ''}</span></div>
+            <div class="cm-price-history" data-price-history data-product-id="${escapeHtml(product.id)}" hidden></div>
+            <div class="cm-delivery-box" data-delivery-box data-price="${escapeHtml(String(product.price))}" hidden></div>
+            ${product.doorTrial ? '<p class="cm-door-trial"><img src="/assets/icons/rotate-left.svg" alt=""> <span><strong>Try it at the door.</strong> Give back what you do not want to the rider and pay only for what you keep.</span></p>' : ''}
             <div class="preview-value-row">${promoterEarning > 0 ? `<span>Promoter earns <strong>${money(promoterEarning, product.currency)}</strong></span>` : ''}<span>Listed ${escapeHtml(publishedLabel)}</span>${videoMarkup}</div>
             <div class="preview-payment-note"><img src="/assets/icons/credit-card.svg" alt=""><span>${paymentMarkup ? `Payment options: ${escapeHtml(paymentMarkup)}. ` : ''}Taxes and delivery are calculated before confirmation.</span></div>
             <p class="preview-description" id="productModalDescription">${escapeHtml(product.description)}</p>
@@ -878,6 +947,8 @@
               <button class="buy-now-button" data-buy-now="${product.id}" type="button">Buy Now</button>
               <a class="preview-whatsapp-button" href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" aria-label="Chat about this product on WhatsApp"><img class="whatsapp-logo" src="/assets/icons/whatsapp.svg" alt=""><strong>WhatsApp</strong></a>
             </div>
+            <div class="cm-group-offer" data-group-buy data-product-id="${escapeHtml(product.id)}" hidden></div>
+            <div class="cm-parts-offer" data-pay-parts data-product-id="${escapeHtml(product.id)}" hidden></div>
           </div>
         </div>
 
@@ -905,7 +976,7 @@
               <dl class="preview-buying-grid">
                 <div><dt>Product ID</dt><dd>${escapeHtml(product.id)}</dd></div>
                 <div><dt>Product media</dt><dd>${escapeHtml(mediaSummary)}</dd></div>
-                <div><dt>Seller verification</dt><dd>${escapeHtml(sellerVerifiedLabel)}</dd></div>
+                ${product.seller?.documentsChecked ? `<div><dt>Seller verification</dt><dd>${escapeHtml(sellerVerifiedLabel)}</dd></div>` : ''}${product.seller?.trust ? `<div><dt>Seller trust</dt><dd>${product.seller.trust.score === null || product.seller.trust.score === undefined ? 'New seller' : `${escapeHtml(product.seller.trust.score)} of 100 · ${escapeHtml(product.seller.trust.label || '')}`}</dd></div>` : ''}
                 ${Number(product.qualityScore) > 0 ? `<div><dt>Listing completeness</dt><dd>${Math.round(Number(product.qualityScore))}%</dd></div>` : ''}
                 ${product.policyVersion ? `<div><dt>Marketplace policy</dt><dd>${escapeHtml(product.policyVersion)}</dd></div>` : ''}
               </dl>
@@ -929,7 +1000,7 @@
             <dl class="spec-list"><div><dt>Brand</dt><dd>${escapeHtml(product.brand)}</dd></div><div><dt>SKU</dt><dd>${escapeHtml(product.sku)}</dd></div>${product.barcode ? `<div><dt>Barcode</dt><dd>${escapeHtml(product.barcode)}</dd></div>` : ''}<div><dt>Category</dt><dd>${escapeHtml(categoryLabel(product.category))}</dd></div><div><dt>Dimensions</dt><dd>${escapeHtml(dimensions)}</dd></div><div><dt>Weight</dt><dd>${escapeHtml(product.weight)}</dd></div><div><dt>Minimum order</dt><dd>${product.minimumOrderQuantity} unit</dd></div><div><dt>Published</dt><dd>${escapeHtml(publishedLabel)}</dd></div>${attributeMarkup}</dl>
           </section>
           <section class="preview-panel seller-panel">
-            <div class="seller-logo">${escapeHtml(product.seller.name.charAt(0).toUpperCase())}</div><div><span>Sold by</span><h3>${escapeHtml(product.seller.name)}</h3><p>${escapeHtml(product.seller.description || 'Verified Classic Mart marketplace seller.')}</p><div><b>${escapeHtml(product.seller.country)}</b><b>${product.stock} available</b><b>Verified seller</b></div><div class="seller-panel-links"><a href="/sellers/${encodeURIComponent(product.seller.slug)}">Seller profile</a><a href="/products?seller=${encodeURIComponent(product.seller.slug)}">Seller products</a></div></div>
+            <div class="seller-logo">${escapeHtml(product.seller.name.charAt(0).toUpperCase())}</div><div><span>Sold by</span><h3>${escapeHtml(product.seller.name)}</h3><p>${escapeHtml(product.seller.description || 'Classic Mart marketplace seller.')}</p><div><b>${escapeHtml(product.seller.country)}</b><b>${product.stock} available</b><b>Verified seller</b></div>${window.ClassicMartCommunity?.sellerTrust(product.seller.trust) || ''}<div class="seller-panel-links"><a href="/sellers/${encodeURIComponent(product.seller.slug)}">Seller profile</a><a href="/products?seller=${encodeURIComponent(product.seller.slug)}">Seller products</a></div></div>
           </section>
         </div>
 
@@ -943,6 +1014,7 @@
               <div class="rating-breakdown">${ratingRows}</div>
               <div class="rating-highlights">${product.reviews ? `<span><b>${product.rating.toFixed(1)}</b> average</span><span><b>${reviewCount(product.reviews)}</b> reviews</span>` : '<span><b>New</b> No verified reviews yet</span>'}</div>
             </aside>
+            ${product.mediaReviews ? `<button class="outline-button cm-media-filter" type="button" data-media-reviews="${escapeHtml(product.id)}">With photos and videos (${product.mediaReviews})</button>` : ``}
             <div class="preview-review-list">${reviewMarkup}</div>${product.reviewPage?.hasMore ? `<button class="outline-button" type="button" data-load-more-reviews>Load more reviews</button>` : ``}
           </div>
 
@@ -954,13 +1026,14 @@
             </div>
             <div class="review-form-grid"><label>Review title<input name="title" type="text" required maxlength="160" placeholder="Summarise your experience"></label></div>
             <label>Your review<textarea name="review" rows="4" required placeholder="What did you like? How was the quality, value and delivery?"></textarea></label>
+            <label class="review-media-field">Add photos or a short video <small>Up to 4 photos and 1 video of up to 60 seconds. Shown after the review is checked.</small><input name="media" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/quicktime,video/webm"></label>
             <div class="review-form-actions"><button class="button button-primary" type="submit">Submit review</button></div>
           </form>
         </section>
 
-        <section class="preview-panel preview-community-panel" aria-labelledby="previewQuestionsTitle">
-          <div class="preview-panel-heading"><span>Questions &amp; alerts</span><h3 id="previewQuestionsTitle">Ask before you buy</h3></div>
-          <div class="preview-question-list">${(product.questions || []).length ? product.questions.map(feedbackQuestionMarkup).join('') : '<p class="empty-preview-copy">No answered questions yet.</p>'}</div>${product.questionPage?.hasMore ? `<button class="outline-button" type="button" data-load-more-questions>Load more questions</button>` : ``}
+        <section class="preview-panel preview-community-panel" aria-labelledby="previewQuestionsTitle" data-community-product="${escapeHtml(product.id)}">
+          <div class="preview-panel-heading"><span>Questions &amp; alerts</span><h3 id="previewQuestionsTitle">Ask people who bought it</h3></div>
+          <div class="preview-question-list">${(product.questions || []).length ? product.questions.map(feedbackQuestionMarkup).join('') : '<p class="empty-preview-copy">No answers yet. Ask, and people who bought it will be asked to help.</p>'}</div>${product.questionPage?.hasMore ? `<button class="outline-button" type="button" data-load-more-questions>Load more questions</button>` : ``}
           <form id="previewQuestionForm" class="preview-review-form"><label>Your question<textarea name="question" rows="2" minlength="5" maxlength="500" required placeholder="Ask about size, compatibility, warranty or another product detail"></textarea></label><button class="button" type="submit">Submit question</button></form>
           <div class="review-form-actions preview-alert-actions">${Number(product.stock||0)<=0?'<button class="button" type="button" data-product-alert="restock">Notify me when restocked</button>':''}<button class="button" type="button" data-product-alert="price_drop">Watch price drops</button></div>
         </section>
@@ -1013,6 +1086,7 @@
         return;
       }
       const form = new FormData(event.currentTarget);
+      const reviewFiles = event.currentTarget.querySelector('input[name="media"]')?.files;
       const response = await fetch('/api/v1/reviews', {
         method: 'POST', credentials: 'same-origin',
         headers: { 'content-type': 'application/json', Accept: 'application/json', 'x-csrf-token': state.csrfToken },
@@ -1021,6 +1095,12 @@
       const payload = await response.json().catch(() => ({}));
       if (response.status === 401) { location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
       if (!response.ok) { showToast(payload.error?.message || 'Review could not be submitted.'); return; }
+      // Photos and a short video go with the review, checked before publishing.
+      const files = event.currentTarget?.querySelector?.('input[name="media"]')?.files || reviewFiles;
+      if (files?.length && payload.review?.publicId && window.ClassicMartCommunity) {
+        showToast('Adding your photos and video…');
+        await window.ClassicMartCommunity.uploadReviewFiles(payload.review.publicId, files, state.csrfToken);
+      }
       showToast('Review submitted for moderation.');
       await openProductModal(product.id);
     });
@@ -1036,9 +1116,11 @@
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) { showToast(payload.error?.message || 'Question could not be submitted.'); return; }
       event.currentTarget.reset();
-      showToast('Question submitted to the seller.');
+      showToast('Question sent. The seller and people who bought it will be asked.');
     });
     qsa('[data-product-alert]', qs('#productModalContent')).forEach(button => button.addEventListener('click', async () => {
+      // Guests can follow a product by email too; signed-in shoppers keep their account alerts.
+      if (window.ClassicMartAlerts) { const message = await window.ClassicMartAlerts.follow(product.id, button.dataset.productAlert, { opener: button, name: product.name }); if (message) showToast(message); return; }
       if (!state.csrfToken) { location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
       const response = await fetch(`/api/v1/storefront/alerts/${encodeURIComponent(product.id)}`, {
         method: 'POST', credentials: 'same-origin',
@@ -1437,6 +1519,22 @@
       return;
     }
 
+    const quickBuy = event.target.closest('[data-buy-now-card]');
+    if (quickBuy) {
+      // One tap from any product card: add one item and go straight to checkout.
+      if (quickBuy.disabled) return;
+      quickBuy.disabled = true;
+      const previousLabel = quickBuy.textContent;
+      quickBuy.textContent = 'Opening checkout…';
+      const added = await addToCart(quickBuy.dataset.buyNowCard, 1, '', quickBuy);
+      if (added) { window.location.assign('/checkout'); return; }
+      quickBuy.disabled = false;
+      quickBuy.textContent = previousLabel;
+      return;
+    }
+
+    const buyAgainButton = event.target.closest('[data-buy-again-last]');
+    if (buyAgainButton) { buyLastOrderAgain(buyAgainButton); return; }
     const addButton = event.target.closest('[data-add-cart]');
     if (addButton) {
       if (addButton.disabled) return;
@@ -1474,7 +1572,7 @@
 
     const wishlist = event.target.closest('[data-wishlist]');
     if (wishlist) {
-      await toggleWishlist(wishlist.dataset.wishlist);
+      await toggleWishlist(wishlist.dataset.wishlist, wishlist);
       if (qs('#productModal.open')) openProductModal(wishlist.dataset.wishlist);
       return;
     }
@@ -1608,48 +1706,6 @@
     }
 
     if (event.target.closest('[data-close-modal]')) closeAllModals();
-  }
-
-  function roundPromoPhotographs() {
-    const photos = qsa('.promo-stack .promo-card > img');
-    if (!photos.length) return;
-    const pending = new Set();
-    let frame = 0;
-    const refresh = () => {
-      frame = 0;
-      const updates = [...pending].map(image => {
-        if (!image.isConnected || !image.naturalWidth || !image.naturalHeight) return [image, ''];
-        const style = getComputedStyle(image);
-        if (style.objectFit !== 'contain' || style.objectPosition !== '50% 50%') return [image, ''];
-        const width = Number.parseFloat(style.width), height = Number.parseFloat(style.height);
-        if (!(width > 0 && height > 0)) return [image, ''];
-        const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
-        const photoWidth = image.naturalWidth * scale, photoHeight = image.naturalHeight * scale;
-        const x = Math.max(0, (width - photoWidth) / 2), y = Math.max(0, (height - photoHeight) / 2);
-        const radius = Math.min(Number.parseFloat(style.borderTopLeftRadius) || 0, photoWidth / 2, photoHeight / 2);
-        return [image, `inset(${y.toFixed(3)}px ${x.toFixed(3)}px round ${radius.toFixed(3)}px)`];
-      });
-      pending.clear();
-      // Round the photograph inside its letterbox; preserve the original box,
-      // positioning and contain fit. Read all geometry before writing clips.
-      for (const [image, clip] of updates) {
-        if (clip) {
-          if (image.style.getPropertyValue('--promo-photo-clip') !== clip) image.style.setProperty('--promo-photo-clip', clip);
-        } else image.style.removeProperty('--promo-photo-clip');
-      }
-    };
-    const queue = image => { pending.add(image); if (!frame) frame = requestAnimationFrame(refresh); };
-    const observer = typeof ResizeObserver === 'function'
-      ? new ResizeObserver(entries => entries.forEach(entry => queue(entry.target))) : null;
-    const observe = () => photos.forEach(image => { observer?.observe(image); queue(image); });
-    photos.forEach(image => {
-      image.addEventListener('load', () => queue(image));
-      image.addEventListener('error', () => queue(image));
-    });
-    observe();
-    if (!observer) window.addEventListener('resize', observe, { passive: true });
-    window.addEventListener('pagehide', () => { observer?.disconnect(); cancelAnimationFrame(frame); frame = 0; pending.clear(); });
-    window.addEventListener('pageshow', event => { if (event.persisted) observe(); });
   }
 
   function startPromoAnimations() {
@@ -2009,7 +2065,6 @@
     bindEvents();
     observeSections();
     goToHero(0);
-    roundPromoPhotographs();
     startPromoAnimations();
     await hydrateOnlineCatalog();
     openProductFromUrl();

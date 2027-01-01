@@ -12,6 +12,20 @@
       const response = await fetch('/api/v1/country-options', { credentials:'same-origin', headers:{ Accept:'application/json' } });
       const payload = await response.json(); if (!response.ok) throw new Error(payload.error?.message || 'Country options unavailable');
       panel = document.createElement('div'); panel.className = 'country-switch-popover'; panel.setAttribute('role','menu');
+      const site = window.ClassicMartLanguage;
+      if (site) {
+        // The site's own language comes first: menus, buttons and pages.
+        const heading = document.createElement('strong'); heading.textContent = 'Language'; panel.appendChild(heading);
+        const row = document.createElement('div'); row.className = 'country-switch-languages';
+        Object.entries(site.languages).forEach(([code, language]) => {
+          const choose = document.createElement('button'); choose.type = 'button'; choose.className = 'country-switch-language';
+          choose.dataset.siteLanguageChoice = code; choose.lang = code; choose.setAttribute('translate', 'no');
+          choose.setAttribute('aria-pressed', String(site.current === code)); choose.textContent = language.name;
+          choose.addEventListener('click', () => setTimeout(close, 0));
+          row.appendChild(choose);
+        });
+        panel.appendChild(row);
+      }
       const title = document.createElement('strong'); title.textContent = 'Country & currency'; panel.appendChild(title);
       payload.countries.forEach((country) => {
         const form = document.createElement('form'); form.method = 'post'; form.action = '/country'; form.className = 'country-switch-form';

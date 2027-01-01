@@ -195,7 +195,7 @@ export async function resolveChargeback(request, chargebackPublicId, { outcome, 
   const before=await Chargeback.findOne({publicId:chargebackPublicId,status:'reviewing'}).lean();
   if(!before)throw new AppError('Reviewed chargeback not found.',404,'CHARGEBACK_NOT_FOUND');
   const preliminary=await financeAccess(request,{workspace:false,country:before.country});
-  if(String(before.reviewedByUserId)===String(preliminary.actor._id))throw new AppError('A different finance operator must resolve a reviewed chargeback.',403,'FOUR_EYES_REQUIRED');
+  if(String(before.reviewedByUserId)===String(preliminary.actor._id))throw new AppError('A different Finance person must resolve a reviewed chargeback.',403,'FOUR_EYES_REQUIRED');
   const source=await PaymentIntent.findById(before.paymentIntentId).lean();
   if(!source||source.provider!=='pesapal'||!source.providerTrackingId)throw new AppError('Verified Pesapal payment reference is required.',409,'CHARGEBACK_SOURCE_MISSING');
   const proof=await getPesapalTransactionStatus(source.providerTrackingId);
@@ -210,7 +210,7 @@ export async function resolveChargeback(request, chargebackPublicId, { outcome, 
       const chargeback = await Chargeback.findOne({ publicId: chargebackPublicId, status: 'reviewing' }).session(session);
       if (!chargeback) throw new AppError('Reviewed chargeback not found.', 404, 'CHARGEBACK_NOT_FOUND');
       const access=await financeAccess(request,{session,write:true,workspace:false,country:chargeback.country});
-      if (chargeback.reviewedByUserId?.equals(access.actor._id)) throw new AppError('A different finance operator must resolve a reviewed chargeback.', 403, 'FOUR_EYES_REQUIRED');
+      if (chargeback.reviewedByUserId?.equals(access.actor._id)) throw new AppError('A different Finance person must resolve a reviewed chargeback.', 403, 'FOUR_EYES_REQUIRED');
       const order = await Order.findById(chargeback.orderId).session(session);
       const intent = await PaymentIntent.findById(chargeback.paymentIntentId).session(session);
       if (!order || !intent) throw new AppError('Chargeback source records are missing.', 409, 'CHARGEBACK_SOURCE_MISSING');

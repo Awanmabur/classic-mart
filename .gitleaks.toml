@@ -13,6 +13,19 @@ paths = [
   '''^UPDATES\.md$''',
   '''^docs/STAGE_12_SECURITY_AND_LAUNCH\.md$''',
   '''^test/(catalogue|sensitive)\.test\.js$''',
+  # The published RFC 8291 (Web Push encryption) Appendix A test vector
+  # (app-alerts-browser used it in one earlier commit).
+  '''^test/(web-push|app-alerts-browser)\.test\.js$''',
+  # A made-up gift link token in a browser test (one commit, 22 December 2026).
+  '''^test/gift-browser\.test\.js$''',
   '''^scripts/(seed|audit-integration)\.js$''',
   '''^src/services/ai\.js$''',
 ]
+
+[[allowlists]]
+# aria-keyshortcuts lists keyboard shortcuts such as "Shift+ArrowUp"; the
+# generic heuristic reads "key...: 'Shift+ArrowUp...'" as a key (22 December 2026).
+description = "Keyboard shortcut lists, not keys"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''aria-keyshortcuts['"]?\s*,\s*['"](?:(?:Shift|Alt|Control|Meta)\+Arrow(?:Up|Down|Left|Right)\s*)+['"]''']

@@ -9,6 +9,14 @@ import { processCustomerAvatarCleanup } from './customer-avatars.js';
 import { sellerSubscriptionMaintenance } from './seller-subscription-operations.js';
 import { applyDuePriceSchedules } from './seller-growth.js';
 import { processNotificationOutbox } from './outbox.js';
+import { processWebPushOutbox } from './web-push.js';
+import { expireGroupBuys } from './group-buy.js';
+import { remindPayPlans } from './pay-in-parts.js';
+import { releaseWaitingApprovals } from './instant-approval.js';
+import { remindGifts } from './gifts.js';
+import { recordPriceHistoryBatch } from './price-history.js';
+import { sendWhatsAppOrderUpdates } from './whatsapp-shop.js';
+import { refreshStaleStoreTrust } from './seller-trust.js';
 import { deliverWebhookBatch, processPushOutbox, queuePushNotification } from './stage11.js';
 import { processSiemQueue, securityRetention } from './security.js';
 import { processPesapalEvents } from './payments.js';
@@ -20,6 +28,8 @@ import { expirePlatformGrants } from './platform-grants.js';
 import { queueWeeklyFinanceReports } from './finance-weekly-reports.js';
 import { queueWeeklySupportReports } from './support-weekly-reports.js';
 import { optionalNotificationRecipient } from './customer-notification-policy.js';
+import { evaluateGuestProductAlerts } from './guest-alerts.js';
+import { sendDueRepeatReminders } from './buy-again.js';
 
 let lastInvariantScanAt=0;
 
@@ -88,7 +98,9 @@ export async function evaluateProductAlerts({ limit = 250 } = {}) {
 
 export async function runMaintenanceCycle() {
   await releaseExpiredReservations();
+  const approvals = await releaseWaitingApprovals();
   const alerts = await evaluateProductAlerts();
+  const guestAlerts = await evaluateGuestProductAlerts();
   const stage9 = await stage9Maintenance();
   const pricing = await applyDuePriceSchedules();
   const recurringProcurement = await processBusinessRecurrence();
@@ -101,13 +113,21 @@ export async function runMaintenanceCycle() {
   const pesapal = await processPesapalEvents();
   const financeReports = await queueWeeklyFinanceReports();
   const supportReports = await queueWeeklySupportReports();
+  const repeatReminders = await sendDueRepeatReminders();
   const notifications = await processNotificationOutbox();
   const stage10 = await stage10Maintenance();
   const webhooks = await deliverWebhookBatch();
   const push = await processPushOutbox();
+  const webPush = await processWebPushOutbox();
+  const groupBuys = await expireGroupBuys();
+  const payPlans = await remindPayPlans();
+  const gifts = await remindGifts();
+  const priceHistory = await recordPriceHistoryBatch();
+  const whatsappUpdates = await sendWhatsAppOrderUpdates();
+  const sellerTrust = await refreshStaleStoreTrust();
   const siem = await processSiemQueue();
   const securityRetentionResult = await securityRetention();
   let invariants=null;
   if(Date.now()-lastInvariantScanAt>=5*60_000){invariants=await scanBusinessInvariants();lastInvariantScanAt=Date.now();}
-  return { alerts, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, siem, securityRetention: securityRetentionResult, invariants };
+  return { approvals, priceHistory, whatsappUpdates, sellerTrust, alerts, guestAlerts, repeatReminders, stage9, pricing, recurringProcurement, businessInvoices, privacy, privacyExpired, customerAvatarCleanup, sellerSubscriptions, platformGrantsExpired, pesapal, financeReports, supportReports, notifications, stage10, webhooks, push, webPush, groupBuys, payPlans, gifts, siem, securityRetention: securityRetentionResult, invariants };
 }

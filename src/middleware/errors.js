@@ -5,6 +5,8 @@ import { ClientClosedError, ClientOfflineError, ConnectionTimeoutError, RootNode
 import { AppError } from '../core/errors.js';
 import { logger } from '../config/logger.js';
 import { env } from '../config/env.js';
+import '../core/validation-messages.js';
+import { sameOriginReturn } from '../services/shopping-country.js';
 import { httpRequestDurationMs, requestErrorLogged } from './http-logging.js';
 
 const parserErrors = Object.freeze({
@@ -118,6 +120,8 @@ export function errorHandler(error, request, response, _next) {
     user: request.user || null,
     status,
     code: normalized.code,
+    // A form that was refused leads back to where it was filled in.
+    backHref: ['GET', 'HEAD'].includes(request.method) ? null : sameOriginReturn(request.get('referer'), null),
     message:
       normalized.expose || !env.isProduction
         ? normalized.message

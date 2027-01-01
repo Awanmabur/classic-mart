@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<%
+  const point = flow?.point || null;
+  const fmt = (minor, currency) => {
+    const zero = ['UGX', 'RWF', 'BIF', 'KMF', 'DJF', 'GNF', 'XAF', 'XOF'].includes(currency);
+    try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'UGX', maximumFractionDigits: zero ? 0 : 2 }).format(zero ? Number(minor || 0) : Number(minor || 0) / 100); }
+    catch { return `${currency} ${minor}`; }
+  };
+  const when = value => { try { return new Date(value).toUTCString().slice(0, 22); } catch { return ''; } };
+  const statusText = { assigned: 'A rider has it', picked_up: 'On its way', in_transit: 'On its way', rescheduled: 'Coming later', ready: 'Being packed', offered: 'Being packed' };
+%>
+<html lang="en" data-low-data="<%= user?.preferences?.lowData ? 'true' : 'false' %>"><head>
+<%- include('partials/brand-icons') %><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/><meta content="noindex, nofollow" name="robots"/><meta content="Hold parcels for buyers near your shop and earn a fee for every parcel they collect." name="description"/><meta content="#ff6200" name="theme-color"/><% if (typeof csrfToken !== 'undefined' && csrfToken) { %><meta name="csrf-token" content="<%= csrfToken %>"/><% } %><title>Pickup agent — Classic Mart</title><link href="/styles.css" rel="stylesheet"/><link href="/storefront-pages.css" rel="stylesheet"/><link href="/shared-shell.css" rel="stylesheet"/><link href="/marketplace-pages.css" rel="stylesheet"/><link href="/info-pages.css" rel="stylesheet"/><link href="/pickup-agent.css" rel="stylesheet"/><%- include('partials/flash-assets') %>
+</head><body class="info-body"><a class="skip-link" href="#mainContent">Skip to content</a><%- include("partials/storefront-header") %>
+<main class="info-main" id="mainContent">
+<section class="info-hero"><div class="container"><nav aria-label="Breadcrumb" class="catalog-breadcrumb"><a href="/">Home</a><span>›</span><strong>Pickup agent</strong></nav>
+<% if (!point) { %>
+<span class="info-kicker">Neighbourhood pickup agents</span><h1>Become a pickup agent</h1><p>Hold Classic Mart parcels at your shop for buyers who live nearby. They collect with a code, you hand the parcel over, and you earn a fee for every parcel.</p>
+<% } else if (point.status === 'pending') { %>
+<span class="info-kicker">Your application</span><h1>We are checking your shop</h1><p>Thank you for applying with <strong><%= point.name %></strong>. We will let you know here and in your notifications once it is checked.</p>
+<% } else if (point.status === 'rejected') { %>
+<span class="info-kicker">Your application</span><h1>Your shop was not approved this time</h1><p><%= point.decisionNote || 'Contact support if you would like to know more.' %></p>
+<% } else { %>
+<span class="info-kicker"><%= point.status === 'suspended' ? 'Paused' : 'Your pickup point' %></span><h1><%= point.name %></h1><p><%= point.address %>, <%= point.city %> · <%= point.openingHours %><% if (point.status === 'approved') { %> · You earn <strong><%= fmt(point.feeMinor, point.currency) %></strong> for each parcel a buyer collects.<% } %></p>
+<% if (point.status === 'suspended') { %><p><strong>Buyers cannot choose your shop right now.</strong> <%= point.decisionNote %></p><% } %>
+<% } %>
+</div></section>
+<div class="container info-content">
+<% if (!point) { %>
+<section class="info-section pickup-agent-how" aria-labelledby="howTitle"><h2 id="howTitle">How it works</h2>
+<ol><li><strong>Apply</strong> with your shop's name, where it is and when it is open.</li><li><strong>We check your shop</strong> and agree your fee per parcel.</li><li><strong>Buyers near you</strong> choose your shop at checkout and pay online or with mobile money.</li><li><strong>The rider brings the parcel.</strong> Give the rider the handover code shown on this page.</li><li><strong>The buyer collects</strong> and shows their collection code. Enter it here, hand the parcel over, and your fee is recorded.</li></ol>
+<p>You never handle cash for Classic Mart. Parcels for cash on delivery do not come to agents.</p></section>
+<% if (signedIn) { %>
+<section class="info-section" aria-labelledby="applyTitle"><h2 id="applyTitle">Apply with your shop</h2>
+<form class="pickup-agent-form" method="post" action="/pickup-agent/apply"><input type="hidden" name="_csrf" value="<%= csrfToken %>"/>
+<label>Shop name<input name="name" required minlength="2" maxlength="140" autocomplete="organization"/></label>
+<label>What kind of shop is it? <small>(optional)</small><input name="shopType" maxlength="80" placeholder="For example: phone shop, kiosk, mobile money agent"/></label>
+<label>Town<input name="city" required minlength="2" maxlength="120" autocomplete="address-level2"/></label>
+<label>Where it is<input name="address" required minlength="5" maxlength="300" placeholder="Street and a landmark buyers know" autocomplete="street-address"/></label>
+<label>Shop phone<input name="phone" type="tel" required minlength="7" maxlength="32" autocomplete="tel"/></label>
+<label>Opening hours<input name="openingHours" required minlength="3" maxlength="300" placeholder="For example: Mon to Sat, 8am to 8pm"/></label>
+<button class="button button-primary" type="submit">Apply</button></form></section>
+<% } else { %>
+<section class="info-section"><p><a class="button button-primary" href="/login?next=%2Fpickup-agent">Sign in to apply</a> <a class="plain-link" href="/signup?next=%2Fpickup-agent">Create an account</a></p></section>
+<% } %>
+<% } else if (point.status === 'approved' || point.status === 'suspended') { %>
+<div class="pickup-agent-grid">
+<section class="info-section" aria-labelledby="waitingTitle"><h2 id="waitingTitle">Waiting for buyers (<%= flow.waiting.length %>)</h2>
+<% if (!flow.waiting.length) { %><p>No parcels are waiting at your shop.</p><% } %>
+<% for (const row of flow.waiting) { %><form class="pickup-agent-parcel" method="post" action="/pickup-agent/collect"><input type="hidden" name="_csrf" value="<%= csrfToken %>"/><input type="hidden" name="orderId" value="<%= row.orderPublicId %>"/>
+<div><strong translate="no"><%= row.orderPublicId %></strong><small><%= row.buyer %> · <%= row.items %> item<%= row.items === 1 ? '' : 's' %> · here since <%= when(row.readyAt) %></small></div>
+<label>Buyer's collection code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"/></label>
+<button class="button button-primary" type="submit">Hand over</button></form><% } %>
+</section>
+<section class="info-section" aria-labelledby="incomingTitle"><h2 id="incomingTitle">On their way to you (<%= flow.incoming.length %>)</h2>
+<% if (!flow.incoming.length) { %><p>No parcels are on their way.</p><% } %>
+<ul class="pickup-agent-list"><% for (const row of flow.incoming) { %><li><strong translate="no"><%= row.orderPublicId %></strong> · <%= statusText[row.status] || 'On its way' %> · <%= row.items %> item<%= row.items === 1 ? '' : 's' %><% if (row.handoverCode) { %><br><span>Give the rider this handover code when you take the parcel: <b translate="no" class="pickup-agent-code"><%= row.handoverCode %></b></span><% } %></li><% } %></ul>
+</section>
+<section class="info-section" aria-labelledby="earnedTitle"><h2 id="earnedTitle">This month</h2><p class="pickup-agent-earned"><%= fmt(flow.earnedMinor, point.currency) %></p><p>From parcels buyers collected at your shop this month.</p>
+<% if (flow.collected.length) { %><ul class="pickup-agent-list"><% for (const row of flow.collected) { %><li><span translate="no"><%= row.orderPublicId %></span> · collected <%= when(row.collectedAt) %></li><% } %></ul><% } %>
+</section>
+</div>
+<% } %>
+</div></main>
+<%- include("partials/storefront-footer") %><div aria-live="polite" class="page-toast" id="pageToast" role="status"></div><script src="/cart-store.js"></script>
+<script src="/shared-shell.js"></script><script src="/image-fallback.js"></script><script src="/country-switcher.js"></script><script src="/search-tools.js"></script></body></html>

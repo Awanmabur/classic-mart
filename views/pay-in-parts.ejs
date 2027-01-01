@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<%
+  const fmt = (minor, currency) => {
+    const zero = ['UGX', 'RWF', 'JPY', 'KRW'].includes(currency);
+    try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'UGX', maximumFractionDigits: zero ? 0 : 2 }).format(zero ? Number(minor || 0) : Number(minor || 0) / 100); }
+    catch { return `${currency} ${minor}`; }
+  };
+  const iso = value => new Date(value).toISOString();
+  const shortDay = value => new Date(value).toUTCString().slice(0, 11);
+  const statusText = { awaiting_deposit: 'Waiting for the first payment', active: 'Paying', ready: 'All paid', completed: 'Bought', cancelled: 'Stopped' };
+  const partName = (number, weeks) => number === 0 ? 'Today: first payment' : `Part ${number} of ${weeks}`;
+%>
+<html lang="en" data-low-data="<%= user?.preferences?.lowData ? 'true' : 'false' %>"><head>
+<%- include('partials/brand-icons') %><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/><meta content="noindex, nofollow" name="robots"/><meta content="Pay for an item bit by bit and get it when it is paid." name="description"/><meta content="#ff6200" name="theme-color"/><title><%= plan ? `Pay in parts: ${plan.title} — Classic Mart` : 'Pay in parts — Classic Mart' %></title><link href="/styles.css" rel="stylesheet"/><link href="/storefront-pages.css" rel="stylesheet"/><link href="/shared-shell.css" rel="stylesheet"/><link href="/marketplace-pages.css" rel="stylesheet"/><link href="/info-pages.css" rel="stylesheet"/><%- include('partials/flash-assets', { pageScripts: ['pay-in-parts'] }) %>
+</head><body class="info-body"><a class="skip-link" href="#mainContent">Skip to content</a><%- include("partials/storefront-header") %>
+<main class="info-main" id="mainContent">
+<section class="info-hero"><div class="container"><nav aria-label="Breadcrumb" class="catalog-breadcrumb"><a href="/">Home</a><span>›</span><% if (plan) { %><a href="/pay-in-parts">Pay in parts</a><span>›</span><strong><%= plan.title %></strong><% } else { %><strong>Pay in parts</strong><% } %></nav>
+<span class="info-kicker">Pay in parts</span>
+<% if (plan) { %>
+<h1><% if (plan.status === 'ready') { %>All paid: it is yours<% } else if (plan.status === 'completed') { %>Bought. Thank you!<% } else if (plan.status === 'cancelled') { %>This plan is stopped<% } else { %>Paying for <%= plan.title %><% } %></h1>
+<p>Every payment goes into your Classic Wallet and is marked for this item. When it is all paid, you choose delivery and get it.</p>
+<% } else { %>
+<h1>Your items paid in parts</h1><p>Pay a quarter today and the rest week by week. Your money is kept safe in your Classic Wallet the whole time.</p>
+<% } %>
+</div></section>
+<div class="container info-content">
+<input id="planCsrf" type="hidden" value="<%= csrfToken %>"/>
+<% if (plan) { %>
+<div class="cm-plan-page" data-plan-page data-plan="<%= plan.id %>" data-status="<%= plan.status %>">
+<section class="info-section cm-plan-product">
+<img alt="" src="<%= plan.image || '/assets/product-placeholder.svg' %>" loading="lazy" data-fallback-src="/assets/product-placeholder.svg"/>
+<div><h2><a href="/products/<%= encodeURIComponent(plan.productPublicId) %>"><%= plan.title %></a></h2>
+<% if (plan.variantTitle && plan.variantTitle !== 'Default') { %><p class="cm-plan-variant"><%= plan.variantTitle %></p><% } %>
+<p class="cm-plan-total"><strong><%= fmt(plan.paidMinor, plan.currency) %></strong> <span>paid of <%= fmt(plan.totalMinor, plan.currency) %></span></p>
+<progress class="cm-plan-bar" max="100" value="<%= plan.percent %>" aria-label="Paid so far"><%= plan.percent %>%</progress>
+<p class="cm-plan-status"><span class="cm-plan-chip <%= plan.status %>"><%= statusText[plan.status] %></span><% if (plan.leftMinor > 0 && !['cancelled', 'completed'].includes(plan.status)) { %> <span><%= fmt(plan.leftMinor, plan.currency) %> still to pay</span><% } %></p>
+</div>
+</section>
+<aside class="info-form cm-plan-actions">
+<% if (['awaiting_deposit', 'active'].includes(plan.status) && plan.next) { %>
+<h2><%= plan.status === 'awaiting_deposit' ? 'Make the first payment' : 'Next payment' %></h2>
+<p class="cm-plan-next"><strong><%= fmt(plan.next.amountMinor, plan.currency) %></strong> <% if (plan.next.number === 0) { %><span>to start</span><% } else { %><span>Due <time datetime="<%= iso(plan.next.dueAt) %>" data-local-date><%= shortDay(plan.next.dueAt) %></time></span><% } %></p>
+<% if (plan.late) { %><p class="cm-plan-late">A payment is late. Pay when you can: nothing is lost, and the item is yours once it is all paid.</p><% } %>
+<button type="button" data-plan-pay="next">Pay <%= fmt(plan.next.amountMinor, plan.currency) %> now</button>
+<% if (plan.status === 'active' && plan.leftMinor > plan.next.amountMinor) { %><button type="button" class="cm-plan-secondary" data-plan-pay="rest">Pay all that is left: <%= fmt(plan.leftMinor, plan.currency) %></button><% } %>
+<small>Card or mobile money. You get a reminder the day before each part.</small>
+<% } %>
+<% if (plan.status === 'ready') { %>
+<h2>Get your item</h2>
+<% if (plan.canBuy) { %><p>Choose where to deliver it. Checkout takes the money from your Classic Wallet.</p><button type="button" data-plan-buy>Choose delivery</button>
+<% } else if (!plan.inStock) { %><p>It is out of stock right now. We will keep your plan ready; your money stays in your Classic Wallet.</p>
+<% } else if (plan.needMinor > 0) { %><p>The price is now <%= fmt(plan.nowPriceMinor, plan.currency) %>. Add <%= fmt(plan.needMinor, plan.currency) %> to your wallet to get it.</p><a class="button" href="/dashboard/wallet">Open my wallet</a><% } %>
+<% if (plan.priceDown) { %><small>Good news: the price went down. What is left over stays in your wallet.</small><% } %>
+<% } %>
+<% if (plan.status === 'completed' && plan.orderPublicId) { %><h2>Your order</h2><a class="button" href="/track-order?order=<%= encodeURIComponent(plan.orderPublicId) %>">Track your order</a><% } %>
+<% if (plan.status === 'cancelled') { %><p>What you paid, <%= fmt(plan.paidMinor, plan.currency) %>, is in your Classic Wallet. You can spend it on anything.</p><a class="button" href="/products/<%= encodeURIComponent(plan.productPublicId) %>">Start again</a><% } %>
+<p class="form-status platform-flash" data-plan-status role="status"></p>
+</aside>
+<section class="info-section cm-plan-schedule">
+<h2>Payment plan</h2>
+<ol>
+<% for (const part of plan.schedule) { %><li class="<%= part.state %>"><span class="cm-plan-dot" aria-hidden="true"></span><div><strong><%= partName(part.number, plan.weeks) %></strong><small><% if (part.number > 0) { %><time datetime="<%= iso(part.dueAt) %>" data-local-date><%= shortDay(part.dueAt) %></time><% } %></small></div><b><%= fmt(part.amountMinor, plan.currency) %></b><em><%= part.state === 'paid' ? 'Paid' : part.state === 'due' ? 'Due' : 'Later' %></em></li><% } %>
+</ol>
+<% if (['awaiting_deposit', 'active', 'ready'].includes(plan.status)) { %><p class="cm-plan-stop"><span>Changed your mind? What you paid stays in your Classic Wallet.</span> <button type="button" data-plan-cancel>Stop this plan</button></p><% } %>
+</section>
+</div>
+<% } else { %>
+<section class="info-section cm-plan-list">
+<% if (!plans.length) { %><p>No items yet. Look for “Pay in parts” on a product to start.</p><a class="button" href="/">Start shopping</a><% } %>
+<% for (const item of plans) { %>
+<a class="cm-plan-row" href="/pay-in-parts/<%= item.id %>"><div><strong><%= item.title %></strong><small><span class="cm-plan-chip <%= item.status %>"><%= statusText[item.status] %></span> <span>Paid <%= fmt(item.paidMinor, item.currency) %> of <%= fmt(item.totalMinor, item.currency) %></span></small></div><progress class="cm-plan-bar" max="100" value="<%= item.percent %>" aria-hidden="true"></progress></a>
+<% } %>
+</section>
+<% } %>
+</div></main>
+<%- include("partials/storefront-footer") %><div aria-live="polite" class="page-toast" id="pageToast" role="status"></div><script src="/cart-store.js"></script>
+<script src="/shared-shell.js"></script><script defer src="/pay-in-parts.js"></script><script src="/image-fallback.js"></script><script src="/country-switcher.js"></script><script src="/search-tools.js"></script></body></html>

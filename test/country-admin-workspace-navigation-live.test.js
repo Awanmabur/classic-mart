@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { chromium } from '@playwright/test';
+import { previousTotpCode } from './helpers/totp.js';
 
 process.env.NODE_ENV = 'test';
 process.env.SIMPLE_LOGIN = 'false';
@@ -88,7 +89,7 @@ test('all 17 Country Admin destinations use current grants, genuine MFA and the 
         const enrollment = await beginMfaEnrollment(user._id, password); secret = enrollment.secret;
         // Keep the current code for a real login; reuse of the enrollment code
         // below must fail without weakening the authenticator replay protection.
-        const confirmed = await confirmMfaEnrollment(user._id, totpCode(secret, { time: Date.now() - 30_000 })); codes = confirmed.codes;
+        const confirmed = await confirmMfaEnrollment(user._id, await previousTotpCode(secret)); codes = confirmed.codes;
       }
       return { user, grant, secret, codes };
     }
@@ -153,7 +154,7 @@ test('all 17 Country Admin destinations use current grants, genuine MFA and the 
         .expect(302).expect('location', securityPath);
       assert.equal((await User.findById(owner.user._id)).security.mfaEnabled, false);
       page = await client.get(securityPath).expect(200);
-      owner.enrollmentCode = totpCode(owner.secret, { time: Date.now() - 30_000 });
+      owner.enrollmentCode = await previousTotpCode(owner.secret);
       await client.post('/account/mfa/confirm').type('form').send({ code: owner.enrollmentCode, next: '/admin/overview', _csrf: csrf(page.text) })
         .expect(302).expect('location', securityPath);
       page = await client.get(securityPath).expect(200);
@@ -380,7 +381,7 @@ test('all 17 Country Admin destinations use current grants, genuine MFA and the 
     await new Promise(resolve => server.once('listening', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
     browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
-    for (const width of [1366, 390]) await t.test(`all 17 actual Country Admin pages, details and five settings sections remain readable at ${width}px`, async () => {
+    for (const width of [1366, 390]) await t.test(`all 17 actual Country Admin pages, details and six settings sections remain readable at ${width}px`, async () => {
       const browserActor = await actor('customer', { managed: true, enroll: true });
       const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
       try {
@@ -412,8 +413,8 @@ test('all 17 Country Admin destinations use current grants, genuine MFA and the 
           assert.equal(await page.locator('body').getAttribute('data-dashboard-page'), id);
           await checkLayout(href);
           if (id === 'admin-settings') {
-            assert.equal(await page.locator('.role-settings-nav a').count(), 5);
-            for (const section of ['profile', 'business', 'payments', 'notifications', 'security']) {
+            assert.equal(await page.locator('.role-settings-nav a').count(), 6);
+            for (const section of ['profile', 'business', 'payments', 'notifications', 'security', 'delivery']) {
               const tab = page.locator(`.role-settings-nav a[href*="section=${section}"]`);
               assert.equal(await tab.count(), 1, 'Real settings section: ' + section);
               await tab.scrollIntoViewIfNeeded();

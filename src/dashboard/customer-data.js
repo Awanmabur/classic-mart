@@ -1,4 +1,4 @@
-import { CountrySetting, CustomerReward, Dispute, LoyaltyEntry, Notification, Order, Product, Refund, ReturnRequest, Shipment, SupportKnowledge, SupportTicket, TrustCase } from '../models/index.js';
+import { CountrySetting, CustomerReward, Dispute, LoyaltyEntry, Notification, Order, Product, Refund, ReturnRequest, Review, Shipment, SupportKnowledge, SupportTicket, TrustCase } from '../models/index.js';
 import { AppError } from '../core/errors.js';
 import { customerHistoryPage, customerHistoryWindow } from '../services/customer-history.js';
 import { listCustomerAddresses } from '../services/customer-addresses.js';
@@ -7,6 +7,7 @@ import { customerLoyalty, customerWallet, customerCatalogue, customerUnread, cus
 import { getCountries } from '../services/country.js';
 import { getStorefront, publishedProductsByPublicIds, publicEligibilityStages } from '../services/storefront.js';
 import { cartView, getOrCreateCart } from '../services/checkout.js';
+import { buyAgainItems } from '../services/buy-again.js';
 import { supportTicketCustomerDto } from '../services/support-ticket-pages.js';
 import { customerReturnDto, customerRefundDto } from '../services/customer-case-projections.js';
 import { customerTrustCaseDto } from '../services/moderation-trust-pages.js';
@@ -38,13 +39,24 @@ async function loadOverview(request){
   ]);
   return {recentOrders,orderCount,loyalty,wallet,wishlist,cart,unread,monthlySavingsMinor:Number(spendRows[0]?.monthlySavings||0),club:customerClubSummary(loyalty,Number(spendRows[0]?.total||0),market)};
 }
+/** Delivered items on this page of orders that the buyer has not reviewed yet. */
+async function reviewableItems(userId,orders){
+  const delivered=orders.filter(order=>order.fulfillmentState==='delivered');if(!delivered.length)return [];
+  const written=await Review.find({userId,orderPublicId:{$in:delivered.map(order=>order.publicId)}}).select('orderPublicId productPublicId').lean();
+  const done=new Set(written.map(row=>row.orderPublicId+'::'+row.productPublicId)),items=[];
+  for(const order of delivered)for(const item of order.items||[]){
+    const key=order.publicId+'::'+item.productPublicId;if(Number(item.deliveredQuantity||0)<1||done.has(key))continue;
+    done.add(key);items.push({key,title:item.title,variantTitle:item.variantTitle});
+  }
+  return items;
+}
 async function loadOrders(request){
   const status=request.query?.status||'all';
   if(typeof status!=='string'||!['all','processing','shipped','delivered'].includes(status))throw new AppError('Choose a valid order status.',422,'ORDER_FILTER_INVALID');
   const processing=['unfulfilled','processing','partially_ready','ready'],shipped=['partially_shipped','shipped','partially_delivered'];
   const scope={userId:request.user._id},filter={...scope,...(status==='processing'?{fulfillmentState:{$in:processing},status:{$nin:['cancelled','expired']}}:status==='shipped'?{fulfillmentState:{$in:shipped}}:status==='delivered'?{fulfillmentState:'delivered'}:{})};
-  const [page,counts]=await Promise.all([
-    customerHistoryPage(Order,filter,request,'ordersCursor',{binding:status,select:'publicId status paymentState fulfillmentState cancellationState returnState refundState totals items paymentMethod deliveryMethod createdAt updatedAt'}),
+  const [page,counts,buyAgain]=await Promise.all([
+    customerHistoryPage(Order,filter,request,'ordersCursor',{binding:status,select:'publicId status paymentState fulfillmentState cancellationState returnState refundState totals items paymentMethod deliveryMethod country createdAt updatedAt'}),
     Order.aggregate([{$match:scope},{$group:{
       _id:null,all:{$sum:1},
       processing: { $sum: { $cond: [
@@ -61,8 +73,11 @@ async function loadOrders(request){
         ] }, 1, 0,
       ] } },
     }}]),
+    // Past purchases are a convenience: a failure here must not hide the orders.
+    buyAgainItems(request,{limit:8}).catch(()=>[]),
   ]);
-  return {orders:page.items,pagination:page.pagination,filter:status,counts:counts[0]||{all:0,processing:0,shipped:0,returns:0}};
+  const reviewable=await reviewableItems(request.user._id,page.items);
+  return {orders:page.items,reviewable,pagination:page.pagination,filter:status,counts:counts[0]||{all:0,processing:0,shipped:0,returns:0},buyAgain};
 }
 async function loadAddresses(request){
   const addresses=await listCustomerAddresses(request.user._id),edit=request.query?.edit;

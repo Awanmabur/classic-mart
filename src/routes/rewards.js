@@ -11,6 +11,7 @@ import { setFlash } from '../middleware/view.js';
 import { writeAudit } from '../services/audit.js';
 import { cursorScope, cursorSort, pageResult } from '../services/pagination.js';
 import { z } from 'zod';
+import { absoluteUrl } from '../services/seo.js';
 import { currentCustomerAccess, customerTransaction } from '../services/customer-access.js';
 import { redeemCustomerReward } from '../services/customer-rewards.js';
 
@@ -30,7 +31,11 @@ router.get('/account/rewards',asyncHandler(async(req,res)=>{
   const shell = primaryWorkspaceFor(req.user) !== 'customer' || req.session?.activeStorePublicId
     ? await accountWorkspaceView(req, 'rewards')
     : { workspace: 'customer', initialPage: 'rewards', allowedWorkspaces: ['customer'], ...await customerView(req, 'rewards'), accountSupplement: 'rewards' };
-  res.render('approved-dashboard', { ...shell,account,entries:entryPage.items,referral,referrals:referralPage.items,queuePages:{entries:entryPage.page,referrals:referralPage.page}});
+  // One link to share: it carries the code, so a friend never has to type it.
+  const inviteLink=absoluteUrl(`/invite/${encodeURIComponent(referral.code)}`);
+  const invitePoints=Number(req.country?.growth?.referralRewardPoints??100);
+  const inviteText=`Shop on Classic Mart with me. No account needed to buy. Join with my link and we both get ${invitePoints} points after your first order: ${inviteLink}`;
+  res.render('approved-dashboard', { ...shell,account,entries:entryPage.items,referral,inviteLink,invitePoints,inviteWhatsApp:`https://wa.me/?text=${encodeURIComponent(inviteText)}`,referrals:referralPage.items,queuePages:{entries:entryPage.page,referrals:referralPage.page}});
 }));
 router.post('/account/rewards/redeem',asyncHandler(async(req,res)=>{
   const input=z.object({rewardKey:z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/),idempotencyKey:z.string().trim().min(8).max(120)}).parse(req.body);

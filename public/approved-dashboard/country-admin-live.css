@@ -219,3 +219,6 @@ body[data-dashboard-workspace="admin"] .country-admin-fidelity-page .role-form-s
   align-items: flex-start;
   gap: 4px;
 }
+/* Neighbourhood pickup agents: decision buttons sit side by side. */
+body[data-dashboard-workspace="admin"] .pickup-agent-decision .role-form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+body[data-dashboard-workspace="admin"] .pickup-agents-block { margin-top: 28px; padding-top: 20px; border-top: 1px solid #e5e8ee; }

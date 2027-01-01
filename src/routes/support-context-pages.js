@@ -5,6 +5,7 @@ import { supportPageGates, renderSupportPage } from '../dashboard/support-page-v
 import { verifyDeferredCsrf } from '../middleware/csrf.js';
 import { setFlash } from '../middleware/view.js';
 import { assertSupportContactDisclosure, createSupportOrderCase, escalateSupportReview, loadSupportContextPage, revealSupportCustomerContact, streamSupportContextCsv } from '../services/support-context-pages.js';
+import { requestWith } from '../core/request-view.js';
 
 const router = Router();
 const mutateLimit = rateLimit({ scope: 'support-context-pages:1', windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false });
@@ -24,7 +25,7 @@ router.post('/support/customers/:id/contact', ...supportPageGates(), mutateLimit
     await assertSupportContactDisclosure(req, req.supportContext, contact);
     return res.json({ contact });
   }
-  const flow = await loadSupportContextPage({ ...req, query: { ...req.query, record: req.params.id } }, 'support-customers');
+  const flow = await loadSupportContextPage(requestWith(req, { query: { ...req.query, record: req.params.id } }), 'support-customers');
   flow.contactDisclosure = contact;
   return renderSupportPage(req, res, 'support-customers', flow);
 }));

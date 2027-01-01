@@ -1,0 +1,50 @@
+/* Buy together: the box on a product and the group page. */
+.cm-group-offer { margin: 14px 0 4px; padding: 14px; border: 1.5px dashed #ff9a4d; border-radius: 18px; background: #fff7f1; display: grid; gap: 10px; }
+.cm-group-offer[hidden] { display: none; }
+.cm-group-offer p { margin: 0; font-size: 13px; color: #4f5965; line-height: 1.45; }
+.cm-group-offer-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cm-group-offer-head strong { font-size: 20px; color: #c2410c; }
+.cm-group-offer-head del { color: #7a8491; font-size: 13px; }
+.cm-group-badge { padding: 3px 10px; border-radius: 999px; background: #ff6500; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .02em; }
+.cm-group-open { display: grid; gap: 8px; }
+.cm-group-join { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 10px; min-height: 46px; padding: 8px 14px; border: 1px solid #ffd2b0; border-radius: 14px; background: #fff; color: #172033; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.cm-group-join small { color: #7a4a24; font-weight: 600; white-space: nowrap; }
+.cm-group-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 18px; border: 0; border-radius: 999px; background: #ff6500; color: #fff; font: inherit; font-weight: 800; text-decoration: none; cursor: pointer; }
+.cm-group-name { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.cm-group-name label { display: grid; gap: 4px; flex: 1 1 180px; font-size: 13px; font-weight: 700; color: #172033; }
+.cm-group-name input { min-height: 44px; padding: 8px 12px; border: 1px solid #cfd5dc; border-radius: 12px; font: inherit; }
+.cm-group-name button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #172033; color: #fff; font-weight: 800; cursor: pointer; }
+.cm-group-error { flex-basis: 100%; color: #b42318 !important; }
+
+.cm-group-page { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.cm-group-product { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 18px; align-items: start; }
+.cm-group-product img { width: 140px; height: 140px; object-fit: cover; border-radius: 16px; background: #f1f3f5; }
+.cm-group-product h2 { margin: 0 0 6px; font-size: 20px; }
+.cm-group-product h2 a { color: inherit; text-decoration: none; }
+.cm-group-prices { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.cm-group-prices strong { font-size: 24px; color: #c2410c; }
+.cm-group-prices del { color: #7a8491; }
+.cm-group-prices span { padding: 2px 10px; border-radius: 999px; background: #16834d; color: #fff; font-size: 12px; font-weight: 800; }
+.cm-group-progress { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.cm-group-progress span { width: 40px; height: 40px; border-radius: 50%; border: 2px dashed #ffb27a; display: grid; place-items: center; font-weight: 800; color: #fff; }
+.cm-group-progress span.filled { border: 0; background: #ff6500; }
+.cm-group-count { margin: 0; font-weight: 800; color: #172033; }
+.cm-group-names, .cm-group-timer { margin: 4px 0 0; color: #4f5965; font-size: 14px; }
+.cm-group-actions { display: grid; gap: 12px; }
+.cm-group-actions h2 { margin: 0; font-size: 18px; }
+.cm-group-actions form { display: grid; gap: 10px; }
+.cm-group-share { display: flex; gap: 10px; flex-wrap: wrap; }
+.cm-group-share a, .cm-group-share button { flex: 1 1 140px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; font-weight: 800; text-decoration: none; cursor: pointer; }
+.cm-group-whatsapp { background: #128c4b; color: #fff; }
+.cm-group-share button { border: 1px solid #cfd5dc; background: #fff; color: #172033; font: inherit; font-weight: 800; }
+[data-group-claim] { min-height: 48px; border: 0; border-radius: 999px; background: #ff6500; color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+@media (max-width: 760px) {
+  .cm-group-page { grid-template-columns: 1fr; }
+  .cm-group-product { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+  .cm-group-product img { width: 96px; height: 96px; }
+}
+/* One place per phone number: the code field and "Send a new code" appear after the text is sent. */
+[data-group-code][hidden], [data-group-resend][hidden] { display: none !important; }
+.cm-group-name small { flex-basis: 100%; color: #4f5965; font-size: 13px; }
+.cm-group-name .cm-group-resend, #groupJoinForm .cm-group-resend { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #172033; font-weight: 700; text-decoration: underline; cursor: pointer; }
+#groupJoinForm small[data-group-sent] { display: block; }

@@ -13,4 +13,19 @@ schema.index({ country: 1, assignedUserId: 1, status: 1, createdAt: -1, _id: -1 
 schema.add({ orderLinePublicId: { type: String, maxlength: 100, immutable: true }, assignedUserId: { type: Schema.Types.ObjectId, ref: 'User' }, moderatedByUserId: { type: Schema.Types.ObjectId, ref: 'User' }, moderatedAt: Date, publicMessages: { type: [publicMessage], default: [] } });
 schema.add({ moderationEvidenceReadRevision: { type: Number, min: 0, select: false } });
 
+// Photos and a short video from the buyer. They are checked by moderation
+// with the review and shown only once it is published.
+const reviewMedia = new Schema({
+  publicId: { type: String, required: true, maxlength: 100 },
+  kind: { type: String, enum: ['image', 'video'], required: true },
+  storageKey: { type: String, required: true, maxlength: 300 },
+  thumbnailStorageKey: { type: String, maxlength: 300, default: '' },
+  mimeType: { type: String, required: true, maxlength: 60 },
+  width: { type: Number, min: 0, default: 0 },
+  height: { type: Number, min: 0, default: 0 },
+  sizeBytes: { type: Number, min: 0, required: true },
+  createdAt: { type: Date, default: Date.now },
+}, { _id: false });
+schema.add({ media: { type: [reviewMedia], default: [] } });
+schema.index({ productId: 1, status: 1, 'media.0.kind': 1 });
 export const Review=mongoose.model('Review',schema);

@@ -1,4 +1,5 @@
 import { PasskeyCredential, User } from '../models/index.js';
+import { env } from '../config/env.js';
 import { strongMfaFence } from './mfa-policy.js';
 
 // A request-local, bounded authorization read cache never stores credentials or
@@ -18,6 +19,7 @@ export function strongSessionMethod(request) {
 }
 
 export async function hasCurrentStrongMfa(actor, { session = null, request = null, fresh = false } = {}) {
+  if (env.security.mfaPaused) return Boolean(actor?._id && actor.status === 'active');
   if (!actor?._id || actor.status !== 'active' || !actor.security?.mfaEnabled
     || !Number.isSafeInteger(actor.security.tokenVersion) || actor.security.tokenVersion < 0) return false;
   const read = async () => {
@@ -58,7 +60,7 @@ export async function hasCurrentStrongMfa(actor, { session = null, request = nul
 }
 
 export async function hasCurrentStrongSessionMfa(request, actor = request?.user, options = {}) {
-  if (!strongSessionMethod(request)) return false;
+  if (!env.security.mfaPaused && !strongSessionMethod(request)) return false;
   return hasCurrentStrongMfa(actor, { ...options, request });
 }
 

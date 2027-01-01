@@ -385,7 +385,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-bell",
       "Engagement",
       "Platform Notifications",
-      "Create targeted announcements, transactional notices, and emergency communications.",
+      "Send announcements and urgent notices to the people who need them.",
       "notifications"
     ],
     [
@@ -552,7 +552,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "Manage notification preferences, assigned workflows, profile, and session security.",
       "settings"
     ],
-    ["admin-order-cases", "Order Cases", "i-shield", "Operations", "Order Case Referrals", "Review source-bound Support referrals and return an independent assessment.", "specialist"]
+    ["admin-order-cases", "Order Cases", "i-shield", "Operations", "Order Case Referrals", "Answer questions Support has sent you about an order.", "specialist"]
   ],
   "seller": [
     [
@@ -709,10 +709,10 @@ export const DASHBOARD_PAGES = Object.freeze({
       "subscriptions"
     ],
     ["seller-team", "Team", "i-user", "Configuration", "Store Team", "Invite verified team members and manage their store capabilities.", "team"],
-    ["seller-affiliate", "Affiliate Campaigns", "i-award", "Growth", "Affiliate Campaigns", "Manage independently reviewed campaigns and promoter applications.", "affiliate"],
-    ["seller-cases", "Order Cases", "i-support", "Customers", "Order Cases", "Respond to source-bound order cases and private evidence requests.", "cases"],
+    ["seller-affiliate", "Affiliate Campaigns", "i-award", "Growth", "Affiliate Campaigns", "Create campaigns and choose who promotes your products.", "affiliate"],
+    ["seller-cases", "Order Cases", "i-support", "Customers", "Order Cases", "Answer questions from Support about your orders.", "cases"],
     ["seller-trust-cases", "Policy Cases", "i-shield", "Customers", "Policy Cases", "Respond to policy reviews and submit private appeals.", "trust"],
-    ["seller-business-quotes", "Business Quotations", "i-bag", "Business", "Business Quotations", "Offer exact marketplace products for approved company procurement.", "business"],
+    ["seller-business-quotes", "Business Quotations", "i-bag", "Business", "Business Quotations", "Companies ask you for a price here.", "business"],
     ["seller-business-orders", "Business Orders", "i-clipboard", "Business", "Business Orders", "Confirm company purchase orders and follow real fulfilment.", "business"]
   ],
   "promoter": [
@@ -886,7 +886,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-wallet",
       "Money movement",
       "Payout Operations",
-      "Review seller and promoter payouts, holds, submission status, and settlement evidence.",
+      "Pay sellers, promoters and riders, and follow each payout.",
       "payouts"
     ],
     [
@@ -895,7 +895,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-check",
       "Controls",
       "Reconciliation Centre",
-      "Match provider truth to the internal ledger and resolve every exception without duplicate movement.",
+      "Check that Pesapal, rider cash and our own records agree.",
       "reports"
     ],
     [
@@ -904,7 +904,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-shield",
       "Controls",
       "Financial Disputes",
-      "Investigate chargebacks, payment disputes, evidence deadlines, and protected balances.",
+      "Handle payments that customers disputed with their bank.",
       "disputes"
     ],
     [
@@ -934,7 +934,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "Manage finance notifications, review preferences, sessions, and controlled workspace settings.",
       "settings"
     ],
-    ["finance-order-cases", "Order Cases", "i-shield", "Operations", "Order Case Referrals", "Review source-bound Support referrals and return an independent assessment.", "specialist"]
+    ["finance-order-cases", "Order Cases", "i-shield", "Operations", "Order Case Referrals", "Answer questions Support has sent you about an order.", "specialist"]
   ],
   "support": [
     [
@@ -988,7 +988,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-shield",
       "Trust",
       "Escalated Cases",
-      "Coordinate high-risk disputes, evidence, specialist review, and documented outcomes.",
+      "Settle order disputes between customers and sellers.",
       "disputes"
     ],
     [
@@ -1006,7 +1006,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-download",
       "Intelligence",
       "Support Reports",
-      "Track SLA, backlog, transfer quality, CSAT, resolution reasons, and staffing trends.",
+      "Track reply times, open requests, customer ratings and how requests were solved.",
       "reports"
     ],
     [
@@ -1111,7 +1111,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-grid",
       "Trust",
       "Moderation Overview",
-      "See catalogue, review, seller, and risk queues with clear priority and evidence context.",
+      "See products, reviews, sellers and reports waiting for a decision.",
       "overview"
     ],
     [
@@ -1120,7 +1120,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-box",
       "Catalogue trust",
       "Product Moderation",
-      "Review prohibited items, counterfeit risk, listing accuracy, evidence, and appeals.",
+      "Check new products before they go on sale.",
       "products"
     ],
     [
@@ -1129,7 +1129,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-star",
       "Content trust",
       "Review Moderation",
-      "Protect verified reviews, detect manipulation, and resolve disputes with recorded reasons.",
+      "Check customer reviews before they are shown, and settle disputed ones.",
       "reviews"
     ],
     [
@@ -1147,7 +1147,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-shield",
       "Risk",
       "Risk Cases",
-      "Investigate abuse signals, protected transactions, evidence, escalation, and appeal status.",
+      "Look into reports about sellers, products and customers.",
       "disputes"
     ],
     [
@@ -1156,7 +1156,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "i-eye",
       "Controls",
       "Moderation Audit",
-      "Review sensitive moderation actions, evidence access, exports, and decision history.",
+      "See who opened documents, made decisions and downloaded files.",
       "audit"
     ],
     [
@@ -1177,7 +1177,7 @@ export const DASHBOARD_PAGES = Object.freeze({
       "Manage alerts, profile, review preferences, sessions, and account security.",
       "settings"
     ],
-    ["moderator-order-cases", "Order Cases", "i-shield", "Operations", "Order Case Referrals", "Review source-bound Support referrals and return an independent assessment.", "specialist"]
+    ["moderator-order-cases", "Order Cases", "i-shield", "Operations", "Order Case Referrals", "Answer questions Support has sent you about an order.", "specialist"]
   ],
   business: BUSINESS_PAGES,
   delivery: DELIVERY_PAGES

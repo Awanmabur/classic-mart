@@ -3,7 +3,8 @@
   const growthDraft = growth.draftSection === 'create' ? (growth.draft || {}) : {};
   const growthLabel = value => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, character => character.toUpperCase());
   const couponPage = growth.domain === 'coupons';
-  const amountUnit = ['UGX','RWF','JPY','KRW'].includes(growth.currency) ? growth.currency : growth.currency + ' minor units';
+  const amountUnit = growth.currency, amountStep = moneyStep(growth.currency);
+  const chosenProducts = new Set(String(growthDraft.productPublicIds || '').split(/[\s,]+/).filter(Boolean));
 %>
 <% if (growth.domain !== 'subscription') { %>
   <section class="panel role-form-section" id="sellerGrowthEditor">
@@ -18,17 +19,16 @@
           <label class="role-create-field">Offer type *<select name="type" required><% for (const type of ['bundle','quantity_break','free_shipping','sponsored']) { %><option value="<%= type %>" <%= growthDraft.type === type ? 'selected' : '' %>><%= growthLabel(type) %></option><% } %></select></label>
         <% } %>
         <label class="role-create-field">Availability<select name="status"><option value="draft" <%= growthDraft.status !== 'active' ? 'selected' : '' %>>Save draft</option><option value="active" <%= growthDraft.status === 'active' ? 'selected' : '' %>>Activate</option></select></label>
-        <label class="role-create-field">Percentage discount (basis points)<input type="number" name="discountBps" min="0" max="9000" step="1" value="<%= growthDraft.discountBps ?? '0' %>" inputmode="numeric"></label>
-        <label class="role-create-field">Fixed discount (<%= amountUnit %>)<input type="number" name="fixedDiscountMinor" min="0" max="2000000000" step="1" value="<%= growthDraft.fixedDiscountMinor ?? '0' %>" inputmode="numeric"></label>
+        <label class="role-create-field">Percentage discount (%)<input type="number" name="discountPercent" min="0" max="90" step="0.01" value="<%= growthDraft.discountPercent ?? '0' %>" inputmode="decimal"></label>
+        <label class="role-create-field">Fixed discount (<%= amountUnit %>)<input type="number" name="fixedDiscountAmount" min="0" max="2000000000" step="<%= amountStep %>" value="<%= growthDraft.fixedDiscountAmount ?? '0' %>" inputmode="decimal"></label>
         <label class="role-create-field">Minimum quantity<input type="number" name="minQuantity" min="1" max="9999" step="1" value="<%= growthDraft.minQuantity ?? (couponPage ? '1' : '2') %>" inputmode="numeric" required></label>
-        <label class="role-create-field">Minimum order (<%= amountUnit %>)<input type="number" name="minSubtotalMinor" min="0" max="2000000000" step="1" value="<%= growthDraft.minSubtotalMinor ?? '0' %>" inputmode="numeric"></label>
-        <label class="role-create-field">Starts at (UTC)<input type="datetime-local" name="startsAt" value="<%= growthDraft.startsAt || '' %>"></label>
-        <label class="role-create-field">Ends at (UTC)<input type="datetime-local" name="endsAt" value="<%= growthDraft.endsAt || '' %>"></label>
-        <label class="role-create-field wide">Product references<textarea name="productPublicIds" maxlength="20000" rows="3" placeholder="Product references separated by commas; leave blank for all eligible store products"><%= growthDraft.productPublicIds || '' %></textarea></label>
+        <label class="role-create-field">Minimum order (<%= amountUnit %>)<input type="number" name="minSubtotalAmount" min="0" max="2000000000" step="<%= amountStep %>" value="<%= growthDraft.minSubtotalAmount ?? '0' %>" inputmode="decimal"></label>
+        <label class="role-create-field">Starts at <span data-local-zone>(UTC)</span><input type="datetime-local" data-local-time name="startsAt" value="<%= growthDraft.startsAt || '' %>"></label>
+        <label class="role-create-field">Ends at <span data-local-zone>(UTC)</span><input type="datetime-local" data-local-time name="endsAt" value="<%= growthDraft.endsAt || '' %>"></label>
+        <fieldset class="role-create-field wide role-product-choice"><legend>Products</legend><% if (growth.products.length) { %><small>Tick the products in this offer. Tick none to include every product in your store.</small><div class="role-check-list"><% for (const product of growth.products) { %><label class="role-check"><input type="checkbox" name="productPublicIds" value="<%= product.publicId %>" <%= chosenProducts.has(product.publicId) ? 'checked' : '' %>> <%= product.title %></label><% } %></div><% } else { %><p class="form-intro">You have no approved products for this market yet. <a href="/seller/products">Manage Products</a></p><% } %></fieldset>
         <% if (!couponPage) { %><label class="role-create-field wide">Sponsored disclosure<textarea name="disclosureText" rows="2" maxlength="300" placeholder="Required for sponsored placements"><%= growthDraft.disclosureText || '' %></textarea></label><% } %>
       </div>
-      <p class="form-intro">100 basis points equals 1%. A bundle needs two products; a quantity offer needs at least two items. Delivery and sponsored offers use zero price discount. Dates use UTC; an empty start begins immediately.</p>
-      <% if (growth.products.length) { %><details class="faq-item"><summary>Choose from your approved products</summary><% for (const product of growth.products) { %><p class="form-intro"><strong><%= product.title %></strong> · <%= product.publicId %></p><% } %></details><% } else { %><p class="form-intro">You have no approved or published products for this market yet. <a href="/seller/products">Manage Products</a></p><% } %>
+      <p class="form-intro">A bundle needs two products. A quantity offer needs at least two items. Leave both discounts at 0 for free delivery and sponsored offers. Leave the start empty to begin straight away.</p>
       <div class="role-create-actions"><button class="primary-button" type="submit"><%= couponPage ? 'Create Coupon' : 'Create Promotion' %></button></div>
     </form>
   </section>
@@ -39,7 +39,7 @@
       <div id="promotion-<%= promotion.publicId %>">
         <h3><%= promotion.name %><% if (couponPage) { %> · <%= promotion.code %><% } %></h3>
         <p class="form-intro"><%= promotion.effectiveStatus %> · <%= promotion.discountLabel %> · Minimum quantity <%= promotion.minQuantity %> · Minimum order <%= formatMoney(promotion.minSubtotalMinor, growth.currency) %></p>
-        <p class="form-intro"><%= promotion.productPublicIds.length ? 'Products: ' + promotion.productPublicIds.join(', ') : 'All eligible products in your store' %><% if (promotion.disclosureText) { %> · <%= promotion.disclosureText %><% } %></p>
+        <p class="form-intro"><%= promotion.productPublicIds.length ? 'Products: ' + promotion.productPublicIds.map(id => growth.products.find(product => product.publicId === id)?.title || id).join(', ') : 'All eligible products in your store' %><% if (promotion.disclosureText) { %> · <%= promotion.disclosureText %><% } %></p>
         <% if (promotion.status !== 'expired') { %>
           <form class="role-create-form" method="post" action="<%= growth.path %>/<%= encodeURIComponent(promotion.publicId) %>/status">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= promotion.__v %>">
@@ -53,10 +53,43 @@
       </div>
     <% } %>
   </section>
+  <% if (!couponPage && growth.groupDealOptions) { %>
+  <section class="panel role-form-section" id="sellerGroupDeals">
+    <div class="role-panel-head compact"><div><span class="eyebrow">Buy together</span><h2>Group Price</h2></div><span class="role-required"><%= growth.country %> · <%= growth.currency %></span></div>
+    <p class="form-intro">Shoppers start a group and share it with friends. When enough people join, each of them can buy one item at your group price for 48 hours. Nobody pays to join, and nothing happens if a group does not fill in time. Each place needs its own phone number, confirmed by a text code, so one person cannot fill a group alone.</p>
+    <form class="role-create-form" method="post" action="/seller/promotions/group-deals">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="role-create-grid">
+        <label class="role-create-field wide">Product *<select name="productPublicId" required><option value="">Choose a product…</option><% for (const option of growth.groupDealOptions) { %><option value="<%= option.productPublicId %>"><%= option.title %> · now <%= formatMoney(option.priceMinor, growth.currency) %></option><% } %></select></label>
+        <label class="role-create-field">Group price (<%= amountUnit %>) *<input type="number" name="groupPriceAmount" min="<%= amountStep %>" max="2000000000" step="<%= amountStep %>" required inputmode="decimal"></label>
+        <label class="role-create-field">People needed *<select name="groupSize" required><% for (const size of [2, 3, 4, 5, 6, 8, 10]) { %><option value="<%= size %>" <%= size === 3 ? 'selected' : '' %>><%= size %> people</option><% } %></select></label>
+        <label class="role-create-field">Time to fill a group<select name="windowHours"><option value="24">24 hours</option><option value="48" selected>48 hours</option><option value="72">72 hours</option></select></label>
+      </div>
+      <p class="form-intro">The group price applies to the product's lowest-priced option and must stay at or above its minimum selling price. One group price per product.</p>
+      <div class="role-create-actions"><button class="primary-button" type="submit">Save Group Price</button></div>
+    </form>
+    <% if (!growth.groupDeals.length) { %><p class="form-intro">No group prices yet.</p><% } %>
+    <% for (const deal of growth.groupDeals) { %>
+      <div id="group-deal-<%= deal.publicId %>">
+        <h3><%= deal.title %> · <%= formatMoney(deal.groupPriceMinor, deal.currency) %> for <%= deal.groupSize %> people</h3>
+        <p class="form-intro"><%= growthLabel(deal.status) %> · <%= deal.groupsStarted %> groups started · <%= deal.groupsCompleted %> filled · <%= deal.windowHours %> hours to fill</p>
+        <% if (deal.status !== 'ended') { %>
+          <form class="role-create-form" method="post" action="/seller/promotions/group-deals/<%= encodeURIComponent(deal.publicId) %>/status">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= deal.version %>">
+            <div class="role-create-actions">
+              <% if (deal.status === 'paused') { %><button class="outline-button" type="submit" name="status" value="active">Resume Group Price</button><% } else { %><button class="outline-button" type="submit" name="status" value="paused">Pause Group Price</button><% } %>
+              <button class="outline-button" type="submit" name="status" value="ended">End Group Price</button>
+            </div>
+          </form>
+        <% } %>
+      </div>
+    <% } %>
+  </section>
+  <% } %>
 <% } else { %>
   <section class="panel role-form-section" id="sellerGrowthEditor">
     <div class="role-panel-head compact"><div><span class="eyebrow">Available plans</span><h2>Compare Plans</h2></div><span class="role-required"><%= growth.country %> · <%= growth.currency %></span></div>
-    <p class="form-intro">Request a plan change for independent review. Activation follows approval and payment.</p>
+    <p class="form-intro">Ask for a plan. It starts after it is approved and paid.</p>
     <% if (!growth.plans.length) { %><p class="form-intro">No active seller plans are available for your store market.</p><% } %>
     <% for (const plan of growth.plans) { %>
       <h3><%= plan.name %> · <%= formatMoney(plan.priceMinor, growth.currency) %> / <%= growthLabel(plan.cadence) %></h3>
@@ -74,7 +107,7 @@
   <%- include('seller-subscription-billing') %>
   <section class="panel role-form-section" id="sellerSubscriptionHistory">
     <div class="role-panel-head compact"><div><span class="eyebrow">History</span><h2>Enrollment and Request History</h2></div></div>
-    <% if (growth.enrollment) { %><h3><%= growth.enrollment.planName %></h3><p class="form-intro"><%= growthLabel(growth.enrollment.status) %> · <%= formatMoney(growth.enrollment.priceMinor, growth.currency) %><% if (growth.enrollment.currentPeriodEndsAt) { %> · Period ends <%= formatDate(growth.enrollment.currentPeriodEndsAt) %><% } %></p><% if (growth.enrollment.features.length) { %><ul><% for (const feature of growth.enrollment.features) { %><li><%= feature %></li><% } %></ul><% } %><% } else { %><p class="form-intro">No current seller enrollment is recorded for this store.</p><% } %>
+    <% if (growth.enrollment) { %><h3><%= growth.enrollment.planName %></h3><p class="form-intro"><%= growthLabel(growth.enrollment.status) %> · <%= formatMoney(growth.enrollment.priceMinor, growth.currency) %><% if (growth.enrollment.currentPeriodEndsAt) { %> · Period ends <%= formatDate(growth.enrollment.currentPeriodEndsAt) %><% } %></p><% if (growth.enrollment.features.length) { %><ul><% for (const feature of growth.enrollment.features) { %><li><%= feature %></li><% } %></ul><% } %><% } else { %><p class="form-intro">This store has no plan yet.</p><% } %>
     <% for (const enrollment of growth.enrollmentHistory) { %><p class="form-intro"><%= enrollment.planName %> · <%= growthLabel(enrollment.status) %> · <%= formatMoney(enrollment.priceMinor, growth.currency) %> · Started <%= formatDate(enrollment.startsAt) %><% if (enrollment.cancelledAt) { %> · Cancelled <%= formatDate(enrollment.cancelledAt) %><% } %></p><% } %>
     <% for (const change of growth.changeRequests) { %><div id="request-<%= change.publicId %>"><h3><%= change.planName %> · <%= growthLabel(change.status) %></h3><p class="form-intro"><%= formatMoney(change.requestedPriceMinor, growth.currency) %> / <%= growthLabel(change.requestedCadence) %> · Requested <%= formatDate(change.createdAt) %></p><% if (change.note) { %><p class="form-intro"><%= change.note %></p><% } %><% if (change.reviewReason) { %><p class="form-intro"><strong>Review decision:</strong> <%= change.reviewReason %><% if (change.reviewedAt) { %> · <%= formatDate(change.reviewedAt) %><% } %></p><% } %></div><% } %>
     <% if (!growth.changeRequests.length) { %><p class="form-intro">No plan requests match this page.</p><% } %>

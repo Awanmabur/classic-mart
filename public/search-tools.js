@@ -188,11 +188,17 @@
       const body = new FormData();
       body.append('image', blob, blob === file ? (file.name || 'visual-search-image') : 'visual-search-image.jpg');
       body.append('transfer', hasResultSurface ? '0' : '1');
+      // A stuck request must end with a message, never silence.
       const send = (token) => fetch('/api/v1/storefront/search-by-image', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { Accept: 'application/json', 'x-csrf-token': token },
         body,
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(45_000) : undefined,
+      }).catch((error) => {
+        throw new Error(error?.name === 'TimeoutError' || error?.name === 'AbortError'
+          ? 'Photo search is taking too long. Please try again, or type what you are looking for.'
+          : 'Photo search needs a connection. Check your internet and try again.');
       });
       let response = await send(csrfToken);
       if (response.status === 403) {
@@ -201,7 +207,12 @@
         response = await send(await actionToken());
       }
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error?.message || 'Image search failed.');
+      if (!response.ok) {
+        const code = String(payload.error?.code || '');
+        if (code.startsWith('MALWARE_SCANNER') || response.status >= 500) throw new Error('Photo search is busy right now. Please try again in a minute, or type what you are looking for.');
+        if (response.status === 429) throw new Error('You have searched by photo many times. Please wait a few minutes and try again.');
+        throw new Error(payload.error?.message || 'Image search failed.');
+      }
       const products = Array.isArray(payload.products) ? payload.products : [];
       if (!hasResultSurface) {
         if (!payload.visualSearchReady) throw new Error('Image search results could not be transferred.');
@@ -211,7 +222,7 @@
       document.dispatchEvent(new CustomEvent('classicmart:visual-search-results', {
         detail: { products, count: products.length, sourceForm: form },
       }));
-      toast(products.length ? `${products.length} visual match${products.length === 1 ? '' : 'es'} found.` : 'No visual matches were found.');
+      toast(products.length ? `${products.length} visual match${products.length === 1 ? '' : 'es'} found.` : 'No similar products found. Try another photo, or type what you are looking for.');
     } catch (error) {
       toast(error.message || 'Image search failed.', { type: 'error' });
     } finally {

@@ -84,7 +84,7 @@ async function withEntrypoint(entrypoint, mode, run) {
       }
     `);
     const replacements = {
-      'src/config/env.js': `export const env = { port: 0, buildSha: 'isolated-lifecycle-fixture' };`,
+      'src/config/env.js': `export const env = { port: 0, buildSha: 'isolated-lifecycle-fixture', security: { mfaPaused: false } };`,
       'src/config/storage.js': `export { storage as ensureStorageReady } from ${JSON.stringify(common)};`,
       'src/config/db.js': `export { connectDatabase, disconnectDatabase } from ${JSON.stringify(common)};`,
       'src/config/redis.js': `export { getRedisClient, disconnectRedis } from ${JSON.stringify(common)};`,

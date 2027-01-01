@@ -9,6 +9,7 @@ import { setFlash } from '../middleware/view.js';
 import { canAccessWorkspace } from '../dashboard/access.js';
 import { renderSellerStore } from '../dashboard/seller-store-view.js';
 import { uploadVerificationImage } from '../services/media.js';
+import { scannerDidNotRun } from '../services/malware.js';
 import {
   sellerVerificationRecord, verificationDetail, uploadSellerVerificationDocument, submitSellerVerification,
   appealSellerVerification, reviewerVerificationRecord, reviewSellerVerification, readableVerificationDocument,
@@ -29,6 +30,10 @@ const uploadLimit = rateLimit({ scope: 'seller-verification:1', windowMs: 15 * 6
 const mutationLimit = rateLimit({ scope: 'seller-verification:2', windowMs: 15 * 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
 
 async function sellerPage(request, response, error = '') {
+  if (!error && request.store.autoApproved) {
+    setFlash(request, 'success', 'Your store is open. You do not need to send documents.');
+    return response.redirect('/seller/store');
+  }
   const record = await sellerVerificationRecord(request);
   const flow = await verificationDetail(record, { revealIdentifiers: true });
   const draft = {};
@@ -42,7 +47,7 @@ function sellerAction(work, message) {
     try { await work(request, response); setFlash(request, 'success', message); return response.redirect('/seller/verification'); }
     catch (error) {
       const status = error.name === 'ZodError' ? 422 : error.code === 'LIMIT_FILE_SIZE' ? 413 : error.status;
-      if (![422, 409, 413].includes(status) || request.accepts(['html', 'json']) === 'json') throw error;
+      if ((![422, 409, 413].includes(status) && !scannerDidNotRun(error)) || request.accepts(['html', 'json']) === 'json') throw error;
       response.status(status);
       return sellerPage(request, response, error.name === 'ZodError' ? error.issues[0].message : error.code === 'LIMIT_FILE_SIZE' ? 'Upload an image smaller than 8 MB.' : error.message);
     }
@@ -58,7 +63,7 @@ router.post('/seller/verification/documents', ...seller, uploadLimit, sellerActi
   await parseUpload(request, response);
   return uploadSellerVerificationDocument(request);
 }, 'Verification document uploaded.'));
-router.post('/seller/verification/submit', ...seller, mutationLimit, sellerAction(submitSellerVerification, 'Verification submitted for independent review.'));
+router.post('/seller/verification/submit', ...seller, mutationLimit, sellerAction(submitSellerVerification, 'Verification sent for review.'));
 router.post('/seller/verification/appeal', ...seller, mutationLimit, sellerAction(appealSellerVerification, 'Appeal submitted for review.'));
 router.get('/seller/verification/documents/:documentId', ...seller, asyncHandler(async (request, response) => {
   const document = await readableVerificationDocument(request, request.params.documentId);

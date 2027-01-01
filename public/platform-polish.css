@@ -14,3 +14,10 @@ body.classic-ai-page main.classic-ai-shell { padding-inline: 0; }
 }
 @media (max-width: 760px) { :root { --cm-page-gutter: 24px; } }
 @media (max-width: 420px) { :root { --cm-page-gutter: 16px; } }
+
+/* Choosing store products by name instead of typing their codes. */
+.role-product-choice { margin: 0; padding: 0; border: 0; }
+.role-product-choice legend { padding: 0 0 7px; }
+.role-check-list { max-height: 260px; overflow-y: auto; display: grid; gap: 4px; padding: 8px; border: 1px solid var(--line, #dfe4ec); border-radius: 12px; }
+.role-check-list .role-check { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; font-weight: 500; }
+.role-check-list .role-check input { width: 18px; min-height: 18px; height: 18px; flex: none; padding: 0; }

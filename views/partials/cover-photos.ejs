@@ -1,0 +1,3 @@
+<% /* Decorative banner background made of real item photos. Falls back to the neutral frame colour when there are none. */
+   const coverRows = [...new Set((photos || []).filter(photo => typeof photo === 'string' && photo && !photo.endsWith('placeholder.svg')))].slice(0, 4); %>
+<div class="cover-photos" aria-hidden="true" data-photo-count="<%= coverRows.length %>"><% coverRows.forEach((photo, index) => { %><img alt="" decoding="async" <%= index === 0 ? 'fetchpriority=high' : '' %> src="<%= photo.replace(/\?size=thumb$/, '') %>"/><% }); %></div>

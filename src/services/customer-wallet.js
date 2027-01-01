@@ -21,7 +21,7 @@ export async function customerWalletSummary(user, { includeTopUps = true } = {})
   return { balanceMinor, currency:user.currency, topUps };
 }
 
-export async function createWalletTopUp(request,{amountMinor,idempotencyKey}) {
+export async function createWalletTopUp(request,{amountMinor,idempotencyKey,payPlanPublicId='',description='Classic Mart wallet top-up'}) {
   const actor = await currentCustomerAccess(request);
   const market = await CountrySetting.findOne({ code: request.country?.code, currency: request.country?.currency, active: true }).lean();
   if (!market || !market.payments?.card && !market.payments?.mobile) throw new AppError('Wallet funding is unavailable in this marketplace.', 409, 'WALLET_MARKET_UNAVAILABLE');
@@ -34,7 +34,7 @@ export async function createWalletTopUp(request,{amountMinor,idempotencyKey}) {
   if(idem.length<12||idem.length>140)throw new AppError('Top-up request key is invalid.',422,'IDEMPOTENCY_KEY_INVALID');
   const prior=await WalletTopUp.findOne({idempotencyKey:idem,userId:request.user._id});
   const sameRequest = row => {
-    if (row.country !== market.code || row.currency !== market.currency || row.amountMinor !== amount) throw new AppError('This funding request already belongs to a different amount or marketplace.', 409, 'WALLET_IDEMPOTENCY_CONFLICT');
+    if (row.country !== market.code || row.currency !== market.currency || row.amountMinor !== amount || String(row.payPlanPublicId || '') !== String(payPlanPublicId || '')) throw new AppError('This funding request already belongs to a different amount or marketplace.', 409, 'WALLET_IDEMPOTENCY_CONFLICT');
     return row;
   };
   if(prior)return sameRequest(prior);
@@ -48,7 +48,7 @@ export async function createWalletTopUp(request,{amountMinor,idempotencyKey}) {
         active: true, __v: market.__v || 0 }, { $inc: { __v: 1 } }, { session });
       if (currentMarket.modifiedCount !== 1) throw new AppError('Marketplace funding policy changed. Refresh before trying again.', 409, 'WALLET_MARKET_CHANGED');
       [topup] = await WalletTopUp.create([{ publicId:topUpPublicId,userId:actor._id,userPublicId:actor.publicId,
-        country:market.code,currency:market.currency,amountMinor:amount,idempotencyKey:idem,providerReference:topUpPublicId }], { session });
+        country:market.code,currency:market.currency,amountMinor:amount,idempotencyKey:idem,providerReference:topUpPublicId,...(payPlanPublicId?{payPlanPublicId}:{}) }], { session });
     });
   } catch(error) {
     if(error?.code===11000){const raced=await WalletTopUp.findOne({idempotencyKey:idem,userId:actor._id});if(raced)return sameRequest(raced);}
@@ -58,7 +58,7 @@ export async function createWalletTopUp(request,{amountMinor,idempotencyKey}) {
   const names=splitName(actor.name);
   try{
     const result=await submitPesapalOrder({
-      id:topup.providerReference,currency:topup.currency,amount:major(topup.amountMinor,topup.currency),description:'Classic Mart wallet top-up',callback_url:`${env.baseUrl}/wallet/return`,
+      id:topup.providerReference,currency:topup.currency,amount:major(topup.amountMinor,topup.currency),description:String(description||'Classic Mart wallet top-up').slice(0,100),callback_url:`${env.baseUrl}/wallet/return`,
       billing_address:{email_address:actor.email,phone_number:actor.phone,country_code:topup.country,first_name:names.firstName,last_name:names.lastName,line_1:'Classic Mart customer wallet',line_2:'',city:'',state:'',postal_code:'',zip_code:''},
     });
     if(!result?.redirect_url||!result?.order_tracking_id)throw new AppError('Pesapal did not return a wallet checkout URL.',502,'PESAPAL_ORDER_INVALID');
@@ -91,6 +91,8 @@ export async function verifyWalletTopUp(topupOrId,trackingId,request=null){
       locked.status='succeeded';locked.paidAt=locked.paidAt||new Date();locked.providerStatus=providerStatus;locked.providerTrackingId=tracking;if(data?.confirmation_code)locked.providerConfirmationCode=String(data.confirmation_code);if(data?.payment_method)locked.providerPaymentMethod=String(data.payment_method);await locked.save({session});
     });}finally{await session.endSession();}
     const done=await WalletTopUp.findById(topup._id);
+    // A part of a pay-in-parts plan moves that plan on (paid, ready to buy).
+    if(done.payPlanPublicId){const {recordPlanPayment}=await import('./pay-in-parts.js');await recordPlanPayment(done.payPlanPublicId).catch(()=>{});}
     if(request)await writeAudit(request,'customer.wallet_topup_succeeded',{targetType:'wallet_topup',targetPublicId:done.publicId,country:done.country,metadata:{amountMinor:done.amountMinor,currency:done.currency}});
     return done;
   }

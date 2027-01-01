@@ -9,6 +9,8 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 
 process.env.NODE_ENV = 'test';
+// This file covers the staff review steps, which MANUAL_APPROVALS turns on.
+process.env.MANUAL_APPROVALS = 'true';
 process.env.SIMPLE_LOGIN = 'false';
 process.env.PRIVILEGED_MFA_REQUIRED = 'true';
 process.env.MAIL_MODE = 'log';
@@ -124,7 +126,7 @@ test('Seller recovery uses current accepted store authority, independent reviews
       await assert.rejects(change.save(), error => error.code === 'SUBSCRIPTION_TERMS_IMMUTABLE');
       await SubscriptionPlan.updateOne({ _id: plan._id }, { $set: { priceMinor: 9999, 'entitlements.seatLimit': 99 }, $inc: { __v: 1 } });
       change = await SubscriptionChangeRequest.findById(change._id); const paymentKey = id('payment');
-      await ownerHttp.client.post('/seller/subscription/payments').set('Accept', 'application/json').send({ requestPublicId: change.publicId, version: change.__v, idempotencyKey: paymentKey, _csrf: ownerHttp.token }).expect(502);
+      await ownerHttp.client.post('/seller/subscription/payments').set('Accept', 'application/json').send({ requestPublicId: change.publicId, version: change.__v, idempotencyKey: paymentKey, _csrf: ownerHttp.token }).expect(503);
       charge = await SubscriptionCharge.findOne({ storeId: store._id }); assert.equal(charge.status, 'held'); assert.equal(charge.amountMinor, 2500); assert.deepEqual(charge.terms.toObject(), originalTerms);
       await ownerHttp.client.post('/seller/subscription/payments').set('Accept', 'application/json').send({ requestPublicId: change.publicId, version: change.__v, idempotencyKey: paymentKey, _csrf: ownerHttp.token }).expect(200);
       await ownerHttp.client.post('/seller/subscription/payments').set('Accept', 'application/json').send({ requestPublicId: change.publicId, version: await revision(SubscriptionChangeRequest, change), idempotencyKey: id('payment'), _csrf: ownerHttp.token }).expect(409);

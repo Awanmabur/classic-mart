@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { env } from '../config/env.js';
 import { canonicalPhone } from '../core/phone.js';
 import { AppError } from '../core/errors.js';
+import { logger } from '../config/logger.js';
+import { passwordProblem } from '../core/password-policy.js';
 import { publicAccountType, assertPublicRegistrationOpen } from '../core/registration.js';
 import {
   hashPassword,
@@ -66,6 +68,13 @@ export function assertStrongPassword(password) {
   }
 }
 
+// Members follow the published password policy, which welcomes passphrases.
+// Operator bootstrap scripts keep the stricter composition rule above.
+function assertAcceptablePassword(password, context) {
+  const problem = passwordProblem(password, context);
+  if (problem) throw new AppError(problem, 422, 'WEAK_PASSWORD');
+}
+
 async function issueCode({ user, purpose, ip }) {
   const code = randomCode();
   await VerificationToken.updateMany(
@@ -94,7 +103,7 @@ async function issueCode({ user, purpose, ip }) {
 
 export async function registerUser(input, request) {
   assertPublicRegistrationOpen(publicAccountType(input.accountType), { production: env.isProduction, configured: env.auth.publicRegistrationTypes.join(',') });
-  assertStrongPassword(input.password);
+  assertAcceptablePassword(input.password, { email: input.email, name: input.name });
   const emailNormalized = normalizeEmail(input.email);
   const phoneNormalized = canonicalPhone(input.phone);
   if (!emailNormalized || !phoneNormalized) {
@@ -152,14 +161,16 @@ export async function registerUser(input, request) {
     throw error;
   }
 
-  const developmentCode = env.auth.simpleLogin
-    ? undefined
-    : await issueCode({
-        user,
-        purpose: 'verify_email',
-        ip: request.ip,
-      });
-  return { user, developmentCode };
+  if (env.auth.simpleLogin) return { user, codeSent: false };
+  try {
+    const developmentCode = await issueCode({ user, purpose: 'verify_email', ip: request.ip });
+    return { user, developmentCode, codeSent: true };
+  } catch (error) {
+    // The account already exists. Failing the sign-up here would lock its owner
+    // out: a second attempt is refused as a duplicate. They can resend instead.
+    logger.error({ err: error, requestId: request.id, errorCode: error.code }, 'Sign-up verification email failed');
+    return { user, codeSent: false };
+  }
 }
 
 export async function resendVerification(user, request) {
@@ -226,12 +237,34 @@ export async function consumeCode(userId, purpose, code, recipientHash) {
 }
 
 export async function verifyEmail(user, code) {
-  await consumeCode(user._id, 'verify_email', code);
+  await consumeCode(user._id, 'verify_email', code, hashValue(normalizeEmail(user.email)));
   if (!user.emailVerifiedAt) {
     user.emailVerifiedAt = new Date();
     await user.save();
   }
   return user;
+}
+
+// A mistyped address would otherwise strand the account: its code can never
+// arrive and its phone number stays taken. Only an unverified address can change.
+export async function changeUnverifiedEmail(user, email, request) {
+  if (user.emailVerifiedAt) throw new AppError('This email address is already verified.', 409, 'EMAIL_ALREADY_VERIFIED');
+  const emailNormalized = normalizeEmail(email);
+  const taken = () => new AppError('An account already uses that email address.', 409, 'ACCOUNT_EXISTS');
+  if (await User.exists({ emailNormalized, _id: { $ne: user._id } })) throw taken();
+  let updated;
+  try {
+    updated = await User.findOneAndUpdate({ _id: user._id, status: 'active', emailVerifiedAt: null },
+      { $set: { email: email.trim(), emailNormalized } }, { returnDocument: 'after' });
+  } catch (error) {
+    if (error?.code === 11000) throw taken();
+    throw error;
+  }
+  if (!updated) throw new AppError('Your account changed. Refresh the page and try again.', 409, 'ACCOUNT_CHANGED');
+  // A reset code sent to the old address must not control the account any more.
+  await VerificationToken.updateMany({ userId: user._id, purpose: { $in: ['verify_email', 'password_reset'] }, consumedAt: null },
+    { $set: { consumedAt: new Date() } });
+  return issueCode({ user: updated, purpose: 'verify_email', ip: request.ip });
 }
 
 export async function resendPhoneVerification(user, request) {
@@ -316,8 +349,19 @@ export async function createDevice(user, request) {
   return device;
 }
 
+// People type their number the way they dial it: 0772 123 456, 256772... or +256...
+function recoveryIdentity(identity, country) {
+  if (String(identity).includes('@')) return normalizeIdentity(identity);
+  const typed = String(identity).trim().replaceAll('.', ' ');
+  const candidates = [normalizePhone(typed)];
+  for (const [value, region] of [[typed, country], [`+${typed.replace(/\D/g, '').replace(/^00/, '')}`, undefined]]) {
+    try { candidates.push(canonicalPhone(value, region)); } catch { /* not a number in this form */ }
+  }
+  return { phoneNormalized: { $in: [...new Set(candidates.filter(Boolean))] } };
+}
+
 export async function requestPasswordReset(identity, request) {
-  const user = await User.findOne(normalizeIdentity(identity));
+  const user = await User.findOne(recoveryIdentity(identity, request.country?.code));
   if (!user || user.status !== 'active') return {};
   const recent = await VerificationToken.findOne({
     userId: user._id,
@@ -325,12 +369,8 @@ export async function requestPasswordReset(identity, request) {
     consumedAt: null,
     createdAt: { $gt: new Date(Date.now() - 60_000) },
   }).lean();
-  const maskedEmail = user.email.replace(
-    /^(.{1,2}).*(@.*)$/,
-    (_match, start, domain) => `${start}***${domain}`,
-  );
   if (recent) {
-    return { publicId: user.publicId, maskedEmail };
+    return { publicId: user.publicId };
   }
   const developmentCode = await issueCode({
     user,
@@ -339,13 +379,12 @@ export async function requestPasswordReset(identity, request) {
   });
   return {
     publicId: user.publicId,
-    maskedEmail,
     developmentCode,
   };
 }
 
 export async function resetPassword(publicIdValue, code, password) {
-  assertStrongPassword(password);
+  assertAcceptablePassword(password);
   const user = await User.findOne({ publicId: publicIdValue }).select(
     '+passwordHash',
   );
@@ -356,7 +395,7 @@ export async function resetPassword(publicIdValue, code, password) {
       'INVALID_RESET',
     );
   }
-  await consumeCode(user._id, 'password_reset', code);
+  await consumeCode(user._id, 'password_reset', code, hashValue(normalizeEmail(user.email)));
   user.passwordHash = await hashPassword(password);
   user.security.passwordChangedAt = new Date();
   user.security.tokenVersion += 1;
@@ -375,7 +414,7 @@ export async function resetPassword(publicIdValue, code, password) {
 }
 
 export async function changePassword(userId, currentPassword, newPassword) {
-  assertStrongPassword(newPassword);
+  assertAcceptablePassword(newPassword);
   const user = await User.findById(userId).select('+passwordHash');
   if (!user || !(await verifyPassword(user.passwordHash, currentPassword))) {
     throw new AppError(

@@ -10,6 +10,7 @@ import { EventEmitter } from 'node:events';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { chromium } from '@playwright/test';
+import { previousTotpCode } from './helpers/totp.js';
 
 process.env.NODE_ENV = 'test';
 process.env.SIMPLE_LOGIN = 'false';
@@ -81,7 +82,7 @@ test('all nine Moderation destinations use current grants, genuine MFA and the a
         const enrollment = await beginMfaEnrollment(user._id, password); secret = enrollment.secret;
         // Keep the current code for a real login; reuse of the enrollment code
         // below must fail without weakening the authenticator replay protection.
-        const confirmed = await confirmMfaEnrollment(user._id, totpCode(secret, { time: Date.now() - 30_000 })); codes = confirmed.codes;
+        const confirmed = await confirmMfaEnrollment(user._id, await previousTotpCode(secret)); codes = confirmed.codes;
       }
       return { user, grant, secret, codes };
     }
@@ -142,7 +143,7 @@ test('all nine Moderation destinations use current grants, genuine MFA and the a
         .expect(302).expect('location', securityPath);
       assert.equal((await User.findById(owner.user._id)).security.mfaEnabled, false);
       page = await client.get(securityPath).expect(200);
-      owner.enrollmentCode = totpCode(owner.secret, { time: Date.now() - 30_000 });
+      owner.enrollmentCode = await previousTotpCode(owner.secret);
       await client.post('/account/mfa/confirm').type('form').send({ code: owner.enrollmentCode, next: '/moderation/overview', _csrf: csrf(page.text) })
         .expect(302).expect('location', securityPath);
       page = await client.get(securityPath).expect(200);

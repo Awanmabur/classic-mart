@@ -8,6 +8,7 @@ import { ROLES } from '../core/roles.js';
 import { superAdminAccess, requireSuperAdminStepUp } from './super-admin-access.js';
 import { createApproval, applyApproval } from './stage9.js';
 import { writeAudit } from './audit.js';
+import { isSoleSuperAdministrator } from './sole-administrator.js';
 import { marketRewardCatalogue } from './customer-rewards.js';
 import { safeCmsData, cmsRevisionDigest } from './country-admin-growth-pages.js';
 import { approvePrivacyRequest, setPrivacyLegalHold, retryPrivacyRequest, releasePrivacyRestriction, rejectPrivacyRequest } from './privacy.js';
@@ -30,9 +31,10 @@ export async function decideSuperApproval(request,id,raw){
   if(input.decision==='approve')return applyApproval(source,request.user,{request,decisionReason:input.reason,beforeApply:async({session})=>{await superAdminAccess(request,{session,write:true,country:''});}});
   return superAdminTransaction(request,async(context,session)=>{
     const row=await ApprovalRequest.findOne({_id:source._id,status:'requested'}).session(session);if(!row)throw changed();checkVersion(row,input.version);
-    if(String(row.requestedByUserId)===String(context.actor._id))throw new AppError('A different administrator must decide this request.',403,'FOUR_EYES_REQUIRED');
+    const ownRequest=String(row.requestedByUserId)===String(context.actor._id);
+    if(ownRequest&&!await isSoleSuperAdministrator(context.actor,session))throw new AppError('A different administrator must decide this request.',403,'FOUR_EYES_REQUIRED');
     row.status='rejected';row.decidedByUserId=context.actor._id;row.decidedAt=new Date();row.decisionReason=input.reason;await row.save({session});
-    await writeAudit(request,'super_admin.approval_rejected',{actor:context.actor,session,country:row.country,targetType:'approval',targetPublicId:row.publicId,metadata:{type:row.type,reason:input.reason}});return row;
+    await writeAudit(request,'super_admin.approval_rejected',{actor:context.actor,session,country:row.country,targetType:'approval',targetPublicId:row.publicId,metadata:{type:row.type,reason:input.reason,...(ownRequest?{soleAdministrator:true}:{})}});return row;
   },{country:''});
 }
 export async function requestSuperStaffChange(request,raw){
@@ -110,10 +112,10 @@ export async function requestSuperPlanPublication(request,id,raw){
     return createApproval({user:context.actor,request,type:'subscription_plan',country:plan.country,targetType:'subscription_plan',targetPublicId:id,payload:{status:input.status,sourceVersion:plan.__v||0,termsDigest:digest(sellerPlanTerms(plan))},reason:input.reason},{session});
   },{country:''});
 }
-export async function applySuperPlanApproval({approval,context,session}){
+export async function applySuperPlanApproval({approval,context,session,soleAdministrator=false}){
   if(context.actor.role!=='super_admin'||!context.grant||context.grant.role!=='super_admin'||!context.grant.operationalCountries.includes('*'))throw new AppError('A global Super Admin grant is required.',403,'SUPER_ADMIN_GRANT_REQUIRED');
   const plan=await SubscriptionPlan.findOne({publicId:approval.targetPublicId,audience:'seller',country:approval.country}).session(session);if(!plan)throw changed();checkVersion(plan,approval.payload.sourceVersion);
-  if(digest(sellerPlanTerms(plan))!==approval.payload.termsDigest||String(plan.updatedByUserId)===String(context.actor._id)||String(plan.createdByUserId)===String(context.actor._id))throw new AppError('An independent reviewer must verify unchanged plan terms.',403,'SUBSCRIPTION_PLAN_REVIEW_CONFLICT');
+  if(digest(sellerPlanTerms(plan))!==approval.payload.termsDigest||!soleAdministrator&&(String(plan.updatedByUserId)===String(context.actor._id)||String(plan.createdByUserId)===String(context.actor._id)))throw new AppError('Someone else must check this plan.',403,'SUBSCRIPTION_PLAN_REVIEW_CONFLICT');
   const next=approval.payload.status;if(!['active','retired'].includes(next)||next==='active'&&plan.status!=='draft'||next==='retired'&&plan.status!=='active')throw changed();
   plan.status=next;await plan.save({session});return {subscriptionPlan:plan.publicId,status:plan.status};
 }

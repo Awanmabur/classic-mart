@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
+import { isSoleSuperAdministrator } from './sole-administrator.js';
 import { AppError } from '../core/errors.js';
 import { env } from '../config/env.js';
 import { publicId } from '../core/ids.js';
 import { currentTraceFields } from '../core/trace.js';
 import { encryptSensitive } from '../core/sensitive.js';
 import {
-  CountrySetting, DeliveryException, DeliveryOffer, DeliveryProfile, EvidenceDocument, InventoryDiscrepancy, InventoryMovement, InventoryReservation, Order, Parcel, PaymentIntent, PlatformGrant, ReconciliationRun, ReturnRequest, SellerOrder, SellerShipment, Shipment, ShippingZone, StockItem, Store, User, Warehouse, WarehouseTask, WarehouseWave,
+  CountrySetting, DeliveryException, DeliveryOffer, DeliveryProfile, EvidenceDocument, InventoryDiscrepancy, InventoryMovement, InventoryReservation, Order, Parcel, PaymentIntent, PlatformGrant, ReconciliationRun, ReturnRequest, RiderLocation, SellerOrder, SellerShipment, Shipment, ShippingZone, StockItem, Store, User, Warehouse, WarehouseTask, WarehouseWave,
 } from '../models/index.js';
 import { ensureLedgerAccount, postLedgerTransaction, sellerSettlementBreakdown, orderFundingLedgerEntries } from './money.js';
 import { refreshOrderLifecycle, syncLegacyOrderStatus } from './order-state.js';
@@ -16,6 +17,14 @@ import { writeAudit } from './audit.js';
 import { completeReconciliationHistory } from './reconciliation-history.js';
 import { deliveryAccess, deliveryVersion } from './delivery-workspace-access.js';
 import { shipmentSource } from './delivery-source.js';
+import { alertOrderProgress } from './web-push.js';
+import { endOfLocalDay } from './shared-delivery.js';
+import { markReadyAtAgent } from './pickup-agents.js';
+
+// Shipment moves the shopper hears about on their phone and in their account.
+const SHIPMENT_ALERTS = Object.freeze(['picked_up', 'in_transit', 'delivered', 'failed', 'rescheduled']);
+// The buyer sees the rider's location only while the parcel is with the rider.
+const LIVE_LOCATION_STATUSES = Object.freeze(['picked_up', 'in_transit']);
 
 const allowedTransitions = Object.freeze({
   ready: ['offered'], offered: ['assigned', 'ready'], assigned: ['picked_up', 'failed'], picked_up: ['in_transit', 'failed'],
@@ -43,7 +52,9 @@ async function fenceDeliveryEvidence(shipment, evidence, session) {
 async function deliveryPolicyForOrder(order,session){
   let settingQuery=CountrySetting.findOne({code:order.country,active:true});if(session)settingQuery=settingQuery.session(session);const setting=await settingQuery.lean();
   let zone=null;if(order.shippingZonePublicId){let zoneQuery=ShippingZone.findOne({publicId:order.shippingZonePublicId,country:order.country,active:true});if(session)zoneQuery=zoneQuery.session(session);zone=await zoneQuery.lean();}
-  const slaHours=order.deliveryMethod==='express'?Number(zone?.expressSlaHours||setting?.delivery?.defaultExpressSlaHours||24):Number(zone?.standardSlaHours||setting?.delivery?.defaultStandardSlaHours||72);
+  let slaHours=order.deliveryMethod==='express'?Number(zone?.expressSlaHours||setting?.delivery?.defaultExpressSlaHours||24):Number(zone?.standardSlaHours||setting?.delivery?.defaultStandardSlaHours||72);
+  // A shared trip with neighbours is due by the end of its day.
+  if(order.sharedDelivery?.runDate)slaHours=Math.ceil((endOfLocalDay(order.sharedDelivery.runDate,setting?.timeZone).getTime()-Date.now())/3_600_000);
   return {slaHours:Math.max(1,Math.min(720,slaHours)),proofPolicy:{deliveryPhotoRequired:Boolean(order.paymentMethod==='cod'&&(setting?.delivery?.requirePhotoForCod??true)),signatureRequired:Boolean(setting?.delivery?.requireSignatureForDelivery),failedAttemptPhotoRequired:Boolean(setting?.delivery?.requirePhotoForFailedAttempt??true)}};
 }
 async function createDeliveryExceptionInSession({shipment,type,reasonCode,description,evidenceRequired=false,evidenceDocumentIds=[],expectedAmountMinor,observedAmountMinor,currency,actorUserId},session){
@@ -78,7 +89,7 @@ async function ensureShipmentInSession(order, actorUserId, session) {
   const pickup = String(crypto.randomInt(100000, 999999)); const delivery = String(crypto.randomInt(100000, 999999));
   const deliveryPolicy=await deliveryPolicyForOrder(order,session);const createdAt=new Date();
   const shipmentTrace={traceId:order.traceId||currentTraceFields().traceId,traceSpanId:order.traceSpanId||currentTraceFields().traceSpanId};
-  const [shipment] = await Shipment.create([{ publicId: publicId('shp'), ...shipmentTrace, orderId: order._id, orderPublicId: order.publicId, kind:'outbound', country: order.country, mode: order.deliveryMethod, pickupCodeHash: hashProofCode(pickup), deliveryCodeHash: hashProofCode(delivery), pickupCodeEncrypted: encryptSensitive(pickup), deliveryCodeEncrypted: encryptSensitive(delivery), slaDueAt:new Date(createdAt.getTime()+deliveryPolicy.slaHours*60*60*1000), proofPolicy:deliveryPolicy.proofPolicy, cod: { required: order.paymentMethod === 'cod', amountMinor: order.paymentMethod === 'cod' ? order.totals.totalMinor : 0, currency: order.totals.currency, collectedMinor: 0 }, parcelCount: Math.max(1, new Set(order.items.map(item => item.storePublicId)).size), timeline: [{ type: 'shipment_created', message: `Shipment created with ${deliveryPolicy.slaHours}h delivery SLA.`, actorUserId }] }], {session});
+  const [shipment] = await Shipment.create([{ publicId: publicId('shp'), ...shipmentTrace, orderId: order._id, orderPublicId: order.publicId, kind:'outbound', country: order.country, mode: order.deliveryMethod, ...(order.sharedDelivery?.runDate?{sharedRun:{date:order.sharedDelivery.runDate,zonePublicId:order.shippingZonePublicId||''}}:{}), pickupCodeHash: hashProofCode(pickup), deliveryCodeHash: hashProofCode(delivery), pickupCodeEncrypted: encryptSensitive(pickup), deliveryCodeEncrypted: encryptSensitive(delivery), slaDueAt:new Date(createdAt.getTime()+deliveryPolicy.slaHours*60*60*1000), proofPolicy:deliveryPolicy.proofPolicy, cod: { required: order.paymentMethod === 'cod', amountMinor: order.paymentMethod === 'cod' ? order.totals.totalMinor : 0, currency: order.totals.currency, collectedMinor: 0 }, parcelCount: Math.max(1, new Set(order.items.map(item => item.storePublicId)).size), timeline: [{ type: 'shipment_created', message: `Shipment created with ${deliveryPolicy.slaHours}h delivery SLA.`, actorUserId }] }], {session});
   const storeIds = [...new Set(order.items.map(item => item.storePublicId))];
   for (const storePublicId of storeIds) {
     await Parcel.create([{ publicId: publicId('par'), shipmentId: shipment._id, orderPublicId: order.publicId, storePublicId, barcode: `CM-${crypto.randomBytes(8).toString('hex').toUpperCase()}`, items: order.items.filter(item=>item.storePublicId===storePublicId).map(item=>({productPublicId:item.productPublicId,variantPublicId:item.variantPublicId,sku:item.sku,title:item.title,quantity:item.quantity})), timeline: [{ type: 'created', message: 'Parcel created for seller fulfilment.', actorUserId }] }], {session});
@@ -194,8 +205,8 @@ export async function transitionShipment({ shipment, nextStatus, actorUserId, pr
     await shipmentSource(current,{session,write:true});
     if(current.cod?.required&&!profile.codEnabled)throw new AppError('This delivery account is not approved to collect COD.',403,'DELIVERY_COD_NOT_ALLOWED');
     if (!canTransitionShipment(current.status, nextStatus)) throw new AppError('Shipment status transition is not allowed.', 409, 'SHIPMENT_TRANSITION_INVALID');
-    if (['in_transit','delivered','return_to_sender','returned'].includes(nextStatus) && !current.pickedUpAt) throw new AppError('Verify physical collection before moving goods in carrier custody.',409,'DELIVERY_COLLECTION_REQUIRED');
-    if (nextStatus === 'picked_up' && current.pickedUpAt) throw new AppError('This parcel is already in carrier custody.',409,'SHIPMENT_TRANSITION_INVALID');
+    if (['in_transit','delivered','return_to_sender','returned'].includes(nextStatus) && !current.pickedUpAt) throw new AppError('Confirm the parcel was collected first.',409,'DELIVERY_COLLECTION_REQUIRED');
+    if (nextStatus === 'picked_up' && current.pickedUpAt) throw new AppError('This parcel is already with a rider.',409,'SHIPMENT_TRANSITION_INVALID');
     if (['return_to_sender','returned'].includes(nextStatus) && !String(reason || '').trim()) throw new AppError('Describe the physical return to sender.',422,'REASON_REQUIRED');
     if(current.proofLockedUntil&&current.proofLockedUntil>new Date())throw new AppError('Proof-code verification is temporarily locked after repeated failures.',429,'PROOF_LOCKED');
     if(current.kind==='outbound'){
@@ -211,7 +222,7 @@ export async function transitionShipment({ shipment, nextStatus, actorUserId, pr
       if(nextStatus==='picked_up'||nextStatus==='delivered'){
         const parcels=await Parcel.find({shipmentId:current._id}).select('status').session(session).lean();
         const expected=nextStatus==='picked_up'?'handed_over':'in_transit';
-        if(!parcels.length||parcels.length!==current.parcelCount||parcels.some(parcel=>parcel.status!==expected))throw new AppError(nextStatus==='picked_up'?'Every seller parcel must be packed and handed over before carrier pickup.':'Every seller parcel must remain in carrier custody before delivery.',409,nextStatus==='picked_up'?'PARCEL_HANDOFF_REQUIRED':'PARCEL_DELIVERY_STATE');
+        if(!parcels.length||parcels.length!==current.parcelCount||parcels.some(parcel=>parcel.status!==expected))throw new AppError(nextStatus==='picked_up'?'Every seller parcel must be packed and handed over before carrier pickup.':'All parcels in this order must be with the rider before delivery.',409,nextStatus==='picked_up'?'PARCEL_HANDOFF_REQUIRED':'PARCEL_DELIVERY_STATE');
       }
     }
     const verifyField=nextStatus==='picked_up'?'pickupCodeHash':['delivered','returned'].includes(nextStatus)?'deliveryCodeHash':'';
@@ -230,18 +241,23 @@ export async function transitionShipment({ shipment, nextStatus, actorUserId, pr
       if(current.proofPolicy?.signatureRequired&&!signature)throw new AppError('Upload the required recipient signature before confirming delivery.',422,'DELIVERY_SIGNATURE_REQUIRED');
       await fenceDeliveryEvidence(current,proofEvidence,session);
       current.deliveredAt = new Date();current.lastAttemptAt=current.deliveredAt;current.deliveryProofAttempts=0;current.deliveryCodeEncrypted='';current.proofLockedUntil=null;current.proof = { type: 'otp', reference: 'verified', recordedAt: new Date() };current.proofEvidenceDocumentIds=[...new Set([...(current.proofEvidenceDocumentIds||[]).map(String),...proofEvidence.map(row=>String(row._id))])];
-      if (current.cod.required) current.cod.collectedMinor = current.cod.amountMinor;
+      // Items given back at the door are not paid for.
+      const doorMinor=current.kind==='outbound'?Number(current.doorReturn?.amountMinor||0):0;
+      if(doorMinor>Number(current.cod.required?current.cod.amountMinor:Infinity))throw new AppError('The items given back at the door cost more than the cash due.',409,'DOOR_RETURN_AMOUNT');
+      if (current.cod.required) current.cod.collectedMinor = current.cod.amountMinor - doorMinor;
       await Parcel.updateMany({ shipmentId: current._id }, { $set: { status: 'delivered' }, $push: { timeline: { type: 'delivered', message: 'Parcel delivered with verified OTP.', actorUserId } } },{session});
       await SellerShipment.updateMany({rootShipmentId:current._id},{$set:{status:'delivered',deliveredAt:current.deliveredAt},$push:{timeline:{type:'carrier.delivered',message:`Consolidated carrier shipment ${current.publicId} delivered with verified proof.`,actorUserId}}},{session});
       if(current.kind==='outbound'){
         await SellerOrder.updateMany({ orderId: current.orderId, status: { $in: ['confirmed','processing','ready'] } }, { $set: { status: 'fulfilled' }, $push: { timeline: { type: 'fulfilment.delivered', message: 'Seller parcel delivered with verified proof.' } } },{session});
         // Business completion queries the persisted carrier proof in this transaction.
         await current.save({session});
-        const order=await Order.findById(current.orderId).session(session);if(order){order.fulfillmentState='delivered';for(const item of order.items)item.deliveredQuantity=Math.max(Number(item.deliveredQuantity||0),Number(item.quantity||0));order.timeline.push({type:'fulfilment.delivered',message:'Order delivered with verified proof.'});await order.save({session});if(order.businessOrganizationId){const {recordBusinessDelivery}=await import('./business-fulfillment.js');await recordBusinessDelivery({order,orderId:order._id,actorUserId,session,request});}}
+        const order=await Order.findById(current.orderId).session(session);if(order){order.fulfillmentState='delivered';const givenBack=new Map((current.doorReturn?.lines||[]).map(line=>[line.linePublicId,Number(line.quantity||0)]));for(const item of order.items){const back=item.doorTrial?Math.min(givenBack.get(item.linePublicId)||0,Number(item.quantity||0)):0;item.doorReturnedQuantity=back;item.deliveredQuantity=Math.max(Number(item.deliveredQuantity||0),Number(item.quantity||0)-back);}order.timeline.push({type:'fulfilment.delivered',message:'Order delivered with verified proof.'});if(givenBack.size)order.timeline.push({type:'fulfilment.door_return',message:current.cod.required?'Some items were given back at the door. You paid only for what you kept.':'Some items were given back at the door. Your refund for them starts once they are back at the warehouse.'});await order.save({session});if(order.businessOrganizationId){const {recordBusinessDelivery}=await import('./business-fulfillment.js');await recordBusinessDelivery({order,orderId:order._id,actorUserId,session,request});}}
       }else if(current.kind==='return'){
         current.timeline.push({type:'return.received',message:'Returned parcel reached the seller/warehouse for inspection.',actorUserId});
       }
       await postDeliveryEarning(current,session);
+      // Pickup at a neighbourhood shop: the buyer now gets a collection code.
+      if(current.kind==='outbound'&&current.mode==='pickup')await markReadyAtAgent(current,session);
     }
     if (nextStatus === 'failed') {
       if (!reason.trim()) throw new AppError('Failed delivery requires a reason.', 422, 'REASON_REQUIRED');if(!FAILURE_CODES.has(reasonCode))throw new AppError('Choose a valid failed-delivery reason.',422,'DELIVERY_FAILURE_REASON_INVALID');
@@ -264,7 +280,7 @@ export async function transitionShipment({ shipment, nextStatus, actorUserId, pr
       current.proof={type:'otp',reference:'verified',recordedAt:new Date()};current.deliveryCodeEncrypted='';current.deliveryProofAttempts=0;current.proofLockedUntil=null;current.proofEvidenceDocumentIds=evidence.map(row=>row._id);
       await Parcel.updateMany({ shipmentId: current._id }, { $set: { status: 'returned' }, $push: { timeline: { type: 'returned', message: 'Parcel returned to seller/warehouse with receiving OTP and private handover evidence.', actorUserId } } },{session}); await SellerShipment.updateMany({rootShipmentId:current._id},{$set:{status:'returned'},$push:{timeline:{type:'carrier.returned',message:`Consolidated carrier shipment ${current.publicId} was returned with verified receiving proof.`,actorUserId}}},{session});
     }
-    current.timeline.push({ type: nextStatus, message: reason || `Shipment moved to ${nextStatus.replaceAll('_', ' ')}.`, actorUserId }); await current.save({session});if(current.kind==='outbound')await refreshOrderLifecycle(current.orderId,{session});if(request)await writeAudit(request,'delivery.shipment_'+nextStatus,{targetType:'shipment',targetPublicId:current.publicId,country:current.country,metadata:{status:nextStatus},session});result=current;
+    current.timeline.push({ type: nextStatus, message: reason || `Shipment moved to ${nextStatus.replaceAll('_', ' ')}.`, actorUserId }); await current.save({session});if(current.kind==='outbound')await refreshOrderLifecycle(current.orderId,{session});if(current.kind==='outbound'&&SHIPMENT_ALERTS.includes(nextStatus))await alertOrderProgress(current.orderId,nextStatus,{session});if(!LIVE_LOCATION_STATUSES.includes(nextStatus))await RiderLocation.deleteMany({shipmentId:current._id},{session});if(request)await writeAudit(request,'delivery.shipment_'+nextStatus,{targetType:'shipment',targetPublicId:current.publicId,country:current.country,metadata:{status:nextStatus},session});result=current;
   });if(rejection)throw rejection;return result;}finally{await session.endSession();}
 }
 
@@ -331,7 +347,7 @@ export async function reviewInventoryDiscrepancy({ discrepancyPublicId, decision
     await withWarehouseTransaction(session,async session=>{
       const discrepancy = await InventoryDiscrepancy.findOne({ publicId: discrepancyPublicId, status: 'pending_review' }).session(session);
       if (!discrepancy) throw new AppError('Pending inventory discrepancy not found.', 404, 'INVENTORY_DISCREPANCY_NOT_FOUND');
-      if (String(discrepancy.countedByUserId) === String(actorUserId)) throw new AppError('The operator who counted stock cannot approve or reject their own variance.', 409, 'INVENTORY_REVIEW_FOUR_EYES');
+      if (String(discrepancy.countedByUserId) === String(actorUserId) && !await isSoleSuperAdministrator({ _id: actorUserId }, session)) throw new AppError('The operator who counted stock cannot approve or reject their own variance.', 409, 'INVENTORY_REVIEW_FOUR_EYES');
       const note = String(reviewNote || '').trim().slice(0, 300);
       if (decision === 'reject' && !note) throw new AppError('A rejection reason is required.', 422, 'INVENTORY_REVIEW_NOTE_REQUIRED');
       if (decision === 'reject') {
@@ -597,7 +613,7 @@ async function executeWarehouseTaskInSession({task,actorUserId,disposition},sess
       parcel.pickedQuantity+=qty;parcel.status=parcel.pickedQuantity===total?'picked':'picking';parcel.timeline.push({type:'pick',message:`Picked ${qty} item(s); ${parcel.pickedQuantity}/${total} complete.`,actorUserId});await parcel.save({session});await syncSellerShipmentFromParcel(parcel,actorUserId,session);current.result={pickedQuantity:qty,totalPicked:parcel.pickedQuantity,required:total,parcelStatus:parcel.status};
     } else if (current.type === 'pack') {
       const parcel=await warehouseParcelForTask(current,warehouse,session);if(parcel.status!=='picked')throw new AppError('Parcel must be completely picked before packing.',409,'PARCEL_STATE');
-      const requirements=await warehouseParcelTaskRequirements({parcel,warehouse,session});if(!requirements.canPack)throw new AppError('Complete the authoritative warehouse picks before packing.',409,'PARCEL_STATE');
+      const requirements=await warehouseParcelTaskRequirements({parcel,warehouse,session});if(!requirements.canPack)throw new AppError('Finish picking the items before packing.',409,'PARCEL_STATE');
       await fenceWarehouseOrder(requirements.orderId,current.storeId,warehouse.country,session);
       parcel.status='packed';parcel.timeline.push({type:'pack',message:'Parcel packing verified.',actorUserId});await parcel.save({session});await syncSellerShipmentFromParcel(parcel,actorUserId,session);current.result={parcelStatus:parcel.status};
     } else if (current.type === 'dispatch') {
@@ -709,22 +725,27 @@ export async function reconcileCod({ shipment, actorUserId, request }) {
       const currentShipment = await Shipment.findById(shipment._id).session(session);
       if (!currentShipment) throw new AppError('COD shipment is missing.', 404, 'COD_SHIPMENT_MISSING');
       const access=await financeAccess(request,{session,write:true,workspace:false,country:currentShipment.country});actorUserId=access.actor._id;
-      if(currentShipment.cod.handoverByUserId?.equals(actorUserId)||currentShipment.deliveryUserId?.equals(actorUserId))throw new AppError('A different finance operator must reconcile the delivery partner cash handover.',403,'FOUR_EYES_REQUIRED');
+      if(currentShipment.cod.handoverByUserId?.equals(actorUserId)||currentShipment.deliveryUserId?.equals(actorUserId))throw new AppError('A different Finance person must reconcile the delivery partner cash handover.',403,'FOUR_EYES_REQUIRED');
       if (!currentShipment.cod.required || currentShipment.status !== 'delivered') throw new AppError('Only delivered COD shipments can be reconciled.', 409, 'COD_NOT_READY');
       if (currentShipment.cod.reconciledAt) { reconciledShipment = currentShipment; return; }
       if (!currentShipment.cod.handoverAt || !currentShipment.cod.handoverEvidenceDocumentId) throw new AppError('Delivery partner COD handover receipt is required before finance reconciliation.', 409, 'COD_HANDOVER_REQUIRED');
       if(!currentShipment.cod.reviewedAt||!currentShipment.cod.reviewedByUserId)throw new AppError('An independent Warehouse receipt review is required before finance reconciliation.',409,'COD_WAREHOUSE_REVIEW_REQUIRED');
-      if(String(currentShipment.cod.reviewedByUserId)===String(actorUserId))throw new AppError('A different Finance operator must reconcile the Warehouse cash receipt review.',403,'FOUR_EYES_REQUIRED');
+      const soleAdministrator=String(currentShipment.cod.reviewedByUserId)===String(actorUserId);
+      if(soleAdministrator&&!await isSoleSuperAdministrator(access.actor,session))throw new AppError('A different Finance operator must reconcile the Warehouse cash receipt review.',403,'FOUR_EYES_REQUIRED');
       const evidence=await EvidenceDocument.findOne({_id:currentShipment.cod.handoverEvidenceDocumentId,contextType:'delivery_job',contextPublicId:currentShipment.publicId,country:currentShipment.country,documentType:'cod_handover',ownerUserId:currentShipment.cod.handoverByUserId,status:'ready',createdAt:{$gte:currentShipment.deliveredAt}}).session(session).lean();
       if(!evidence)throw new AppError('A ready handover receipt for this shipment is required.',409,'COD_HANDOVER_REQUIRED');
       if (currentShipment.cod.mismatchExceptionPublicId) throw new AppError('Resolve the open COD handover mismatch before reconciliation.', 409, 'COD_MISMATCH_OPEN');
       if (Number(currentShipment.cod.handoverDeclaredMinor||0) !== Number(currentShipment.cod.collectedMinor||0)) throw new AppError('COD handover amount does not match the collected amount.', 409, 'COD_HANDOVER_MISMATCH');
-      if (currentShipment.cod.collectedMinor !== currentShipment.cod.amountMinor) throw new AppError('Collected COD amount does not match the order.', 409, 'COD_MISMATCH');
+      // Items given back at the door were never paid for. Their goods must be
+      // back at the warehouse first; Finance then refunds them against this cash.
+      const doorMinor=Number(currentShipment.doorReturn?.amountMinor||0);
+      if(doorMinor&&!currentShipment.doorReturn.receivedAt)throw new AppError('The warehouse must receive the items given back at the door before this cash is reconciled.',409,'DOOR_RETURN_NOT_RECEIVED');
+      if (currentShipment.cod.collectedMinor + doorMinor !== currentShipment.cod.amountMinor) throw new AppError('Collected COD amount does not match the order.', 409, 'COD_MISMATCH');
 
       const order = await Order.findById(currentShipment.orderId).session(session);
       if (!order) throw new AppError('COD order record is missing.', 409, 'COD_ORDER_MISSING');
       if(order.country!==currentShipment.country||order.publicId!==currentShipment.orderPublicId||order.totals.currency!==currentShipment.cod.currency||currentShipment.cod.currency!==access.market.currency)throw new AppError('COD shipment and order market no longer match.',409,'COD_PAYMENT_MISMATCH');
-      if(order.paymentMethod!=='cod'||order.totals.totalMinor!==currentShipment.cod.amountMinor)throw new AppError('COD cash must match the immutable original order total.',409,'COD_PAYMENT_MISMATCH');
+      if(order.paymentMethod!=='cod'||order.totals.totalMinor!==currentShipment.cod.amountMinor)throw new AppError('The cash must match the order total.',409,'COD_PAYMENT_MISMATCH');
       if (!['confirmed', 'paid'].includes(order.status)) throw new AppError('COD order is not ready for reconciliation.', 409, 'COD_ORDER_NOT_READY');
       const intent = await PaymentIntent.findOne({ orderId: order._id, provider: 'cod', status: 'pending_collection' }).session(session);
       if (!intent) throw new AppError('COD payment record is missing.', 409, 'COD_PAYMENT_MISSING');
@@ -763,7 +784,7 @@ export async function reconcileCod({ shipment, actorUserId, request }) {
       const { makeOrderCommissionsPayable } = await import('./promoters.js'); await makeOrderCommissionsPayable(order, session);
       const {consumeOrderReward}=await import('./customer-rewards.js');await consumeOrderReward(order,session);
       const { applyGrowthForPaidOrder } = await import('./stage9.js'); await applyGrowthForPaidOrder(order, session);
-      await writeAudit(request,'finance.cod_reconciled',{actor:access.actor,targetType:'shipment',targetPublicId:currentShipment.publicId,country:order.country,metadata:{orderPublicId:order.publicId,amountMinor:intent.amountMinor,currency:intent.currency},session});
+      await writeAudit(request,'finance.cod_reconciled',{actor:access.actor,targetType:'shipment',targetPublicId:currentShipment.publicId,country:order.country,metadata:{orderPublicId:order.publicId,amountMinor:intent.amountMinor,currency:intent.currency,...(soleAdministrator?{soleAdministrator:true}:{})},session});
       reconciledShipment = currentShipment;
     });
     return reconciledShipment;
@@ -783,7 +804,7 @@ export async function reconcileCodBatch({ country, deliveryUserId, businessDate,
   const shipments=await Shipment.find({country:cleanCountry,deliveryUserId,status:'delivered','cod.required':true,'cod.reconciledAt':null,'cod.handoverAt':{$ne:null},'cod.mismatchExceptionPublicId':'','cod.currency':cleanCurrency,$expr:{$eq:[{$dateToString:{date:'$deliveredAt',format:'%Y-%m-%d',timezone:setting.timeZone}},businessDate]}}).sort({deliveredAt:1}).limit(501);
   if(shipments.length>500)throw new AppError('Reconcile this driver/day in smaller shipment batches.',422,'COD_BATCH_TOO_LARGE');
   if(!shipments.length)throw new AppError('No unreconciled delivered COD shipments match this partner and date.',404,'COD_BATCH_EMPTY');
-  const expectedAmountMinor=shipments.reduce((sum,shipment)=>sum+Number(shipment.cod.amountMinor||0),0);const collectedAmountMinor=shipments.reduce((sum,shipment)=>sum+Number(shipment.cod.collectedMinor||0),0);
+  const expectedAmountMinor=shipments.reduce((sum,shipment)=>sum+Number(shipment.cod.amountMinor||0)-Number(shipment.doorReturn?.amountMinor||0),0);const collectedAmountMinor=shipments.reduce((sum,shipment)=>sum+Number(shipment.cod.collectedMinor||0),0);
   if(expectedAmountMinor!==collectedAmountMinor)throw new AppError('Driver COD collection does not match the shipment total.',409,'COD_BATCH_MISMATCH');
   if(declaredAmountMinor!==collectedAmountMinor)throw new AppError('Declared handover amount does not match the driver/day COD total.',409,'COD_DECLARED_MISMATCH');
   const session=await mongoose.startSession();let run;

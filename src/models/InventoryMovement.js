@@ -65,7 +65,10 @@ const inventoryMovementSchema = new Schema(
     binAfter: { type: String, maxlength: 80, default: '' },
     reason: { type: String, required: true, trim: true, maxlength: 300 },
     reference: { type: String, trim: true, maxlength: 120, default: '' },
-    actorUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    // Guest checkout has no account. Its reservations and stock movements are
+    // traced through the order reference instead of a user id.
+    actorType: { type: String, enum: ['user', 'guest'], default: 'user' },
+    actorUserId: { type: Schema.Types.ObjectId, ref: 'User', required() { return this.actorType !== 'guest'; } },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

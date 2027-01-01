@@ -87,10 +87,10 @@ function reviewPipeline(context, query) {
     status: 1, disputeReason: 1, moderationReason: 1, publishedAt: 1, createdAt: 1, updatedAt: 1, __v: 1, orderId: 1 } }];
 }
 function sourceFor(pageId, context, query) {
-  if (pageId === 'support-customers') return { Model: User, pipeline: customerPipeline(context, query), columns: ['Customer', 'Name', 'Contact', 'Account', 'Scoped orders', 'Scoped cases'],
+  if (pageId === 'support-customers') return { Model: User, pipeline: customerPipeline(context, query), columns: ['Customer', 'Name', 'Contact', 'Account', 'Orders', 'Support tickets'],
     map: row => ({ publicId: row.publicId, name: row.name, status: row.status, emailMasked: supportMaskedEmail(row.email), phoneMasked: supportMaskedPhone(row.phone),
       orderCount: row.orderCount, ticketCount: row.ticketCount, createdAt: row.createdAt }), cells: row => [row.publicId, row.name, row.emailMasked + (row.phoneMasked ? ' · ' + row.phoneMasked : ''), label(row.status), row.orderCount, row.ticketCount],
-    headers: ['Customer', 'Name', 'Masked email', 'Masked phone', 'Account status', 'Scoped orders', 'Scoped cases', 'Registered'],
+    headers: ['Customer', 'Name', 'Masked email', 'Masked phone', 'Account status', 'Orders', 'Support tickets', 'Registered'],
     csv: row => [row.publicId, row.name, supportMaskedEmail(row.email), supportMaskedPhone(row.phone), row.status, row.orderCount, row.ticketCount, iso(row.createdAt)] };
   if (pageId === 'support-orders') return { Model: Order, pipeline: orderPipeline(context, query), columns: ['Order', 'Country', 'Total', 'Payment', 'Fulfilment', 'Status'],
     map: row => ({ publicId: row.publicId, country: row.country, currency: row.totals.currency, totalMinor: row.totals.totalMinor, status: row.status, paymentState: row.paymentState,
@@ -172,17 +172,17 @@ export async function loadSupportContextPage(request, pageId, { forPageResponse 
   return { kind: 'context', pageId, context: supportPublicContext(context), country: context.country, columns: source.columns, items,
     rows: items.map(row => ({ id: row.publicId, href: base + '?' + new URLSearchParams({ record: row.publicId, country: context.country }), cells: source.cells(row) })),
     page: paged.page, [selectedKey]: selected, selected, lookupRequired: pageId === 'support-customers' && !query.search,
-    metrics: [{ label: pageId === 'support-customers' ? 'Matching customers' : pageId === 'support-orders' ? 'Matching orders' : 'Matching reviews', value: String(paged.page.total), detail: 'Full count for this scope and filter' },
-      { label: 'Active support cases', value: String(openCases), detail: 'Open cases in your current scope' },
-      { label: 'Overdue cases', value: String(overdueCases), detail: 'Active cases past their recorded SLA' },
-      { label: 'Review escalations', value: String(issueCount), detail: 'Open recorded moderation cases' }],
+    metrics: [{ label: pageId === 'support-customers' ? 'Matching customers' : pageId === 'support-orders' ? 'Matching orders' : 'Matching reviews', value: String(paged.page.total), detail: 'Matching your filters' },
+      { label: 'Active support cases', value: String(openCases), detail: 'Still open' },
+      { label: 'Overdue cases', value: String(overdueCases), detail: 'Past their reply deadline' },
+      { label: 'Review escalations', value: String(issueCount), detail: 'Waiting for Moderation' }],
     filters: { search: query.search, status: query.status, after: query.after, statuses: query.states.map(value => ({ value, label: label(value) })), params: { country: context.country } },
     tableTitle: pageId === 'support-customers' ? 'Customer lookup results' : pageId === 'support-orders' ? 'Order support records' : 'Review issues',
-    tableDescription: pageId === 'support-customers' ? 'Search at least three characters. Contact details remain masked until a linked assigned case authorizes disclosure.' : 'Current records within your assigned Support countries.',
+    tableDescription: pageId === 'support-customers' ? 'Search at least three characters. Contact details remain masked until a linked assigned case authorizes disclosure.' : 'In the countries you support.',
     emptyText: pageId === 'support-customers' && !query.search ? 'Enter a customer name, customer ID, exact email or full phone number to search.' : 'No records match this view.',
     insights: [{ text: 'Customer information is limited to the case and countries you currently handle.', href: '/support/queue', label: 'Open ticket queue' }],
-    workflow: [{ title: 'Review order context', text: 'Investigate recorded payment and fulfilment states before responding.', href: '/support/orders', label: 'Order help' },
-      { title: 'Handle customer support', text: 'Create a staff initiated case for an actual order owner; use the queue for case communication.', href: '/support/queue', label: 'Ticket queue' },
+    workflow: [{ title: 'Review order context', text: 'Check the payment and delivery before you reply.', href: '/support/orders', label: 'Order help' },
+      { title: 'Handle customer support', text: 'Open a case for a customer. Reply to them from the queue.', href: '/support/queue', label: 'Ticket queue' },
       { title: 'Escalate review concerns', text: 'Send documented concerns to moderation while keeping its decisions separate.', href: '/support/reviews', label: 'Review issues' }],
     exportHref: base + '/export.csv?' + new URLSearchParams({ country: context.country, search: query.search, status: query.status }) };
 }

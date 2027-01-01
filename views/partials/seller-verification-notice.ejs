@@ -1,8 +1,14 @@
-<aside class="panel dashboard-message platform-flash" data-seller-verification-notice aria-label="Store verification">
-  <strong>Store verification required</strong>
-  <p>You can review your store and prepare your catalogue. Complete store verification before publishing products or fulfilling orders.</p>
+<%
+const verificationState = locals.storeVerification?.status || 'draft';
+const notice = ['submitted', 'appealed'].includes(verificationState) ? { title: 'We are checking your documents', text: 'You have done your part. We will tell you as soon as your store is approved. You can keep adding products while you wait.', link: 'See what you sent' }
+  : verificationState === 'rejected' ? { title: 'Your documents were not accepted', text: (locals.storeVerification.reviewReason ? 'Reason: ' + locals.storeVerification.reviewReason + ' ' : '') + 'Correct them and send them again, or ask for another look.', link: 'Fix my documents' }
+  : { title: 'Store verification required', text: 'Send your documents so we can approve your store. You can add products now, and they go on sale once your store is approved.', link: 'Review store verification' };
+%>
+<aside class="panel dashboard-message platform-flash" data-seller-verification-notice="<%= verificationState %>" aria-label="Store verification">
+  <strong><%= notice.title %></strong>
+  <p><%= notice.text %></p>
   <% if (liveSeller.navigation.some(item => item.id === 'seller-store' && item.ready)) { %>
-    <a class="plain-link" href="/seller/verification">Review store verification</a>
+    <a class="plain-link" href="/seller/verification"><%= notice.link %></a>
   <% } else { %>
     <p>Ask your store owner or administrator to complete verification.</p>
   <% } %>

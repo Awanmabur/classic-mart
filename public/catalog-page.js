@@ -82,8 +82,9 @@
 
   async function api(path, options = {}) {
     const headers = { Accept: 'application/json', ...(options.headers || {}) };
-    if (state.csrfToken && options.method && options.method !== 'GET') {
-      headers['x-csrf-token'] = state.csrfToken;
+    const token = state.csrfToken || window.ClassicMartCart?.getCsrfToken?.() || '';
+    if (token && options.method && options.method !== 'GET') {
+      headers['x-csrf-token'] = token;
     }
     const response = await fetch(path, {
       credentials: 'same-origin',
@@ -260,7 +261,9 @@
         .join(' ')
         .toLowerCase();
       return (
-        (!filters.query || haystack.includes(filters.query)) &&
+        // In search mode the server has already matched the words, including
+        // translated words, fixed spelling and price ranges ("shoes under 50k").
+        (state.mode === 'search' || !filters.query || haystack.includes(filters.query)) &&
         (filters.category === 'all' ||
           product.category === filters.category) &&
         (!filters.brand ||
@@ -312,7 +315,7 @@
     return `<article class="catalog-product-card" data-product-id="${escapeHtml(product.id)}">
       <a class="catalog-product-image" href="/products/${encodeURIComponent(product.id)}" aria-label="View ${escapeHtml(product.name)} details"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.imageAlt || product.name)}" loading="${index === 0 ? 'eager' : 'lazy'}" ${index === 0 ? 'fetchpriority="high"' : ''} decoding="async" data-fallback-src="/assets/product-placeholder.svg"><span class="catalog-status-badge">${escapeHtml(product.badge)}</span>${promoterBadge(product)}</a>
       <button class="catalog-wishlist ${wished ? 'active' : ''}" data-catalog-wishlist="${escapeHtml(product.id)}" type="button" aria-label="${wished ? 'Remove from' : 'Add to'} wishlist"><img src="/assets/icons/${wished ? 'heart.svg' : 'heart-regular.svg'}" alt=""></button>
-      <div class="catalog-product-info"><div class="catalog-product-category">${escapeHtml(categoryLabel(product.category))}</div><a href="/products/${encodeURIComponent(product.id)}"><h3>${escapeHtml(product.name)}</h3></a><p>${escapeHtml(product.subtitle)} · ${escapeHtml(product.brand)}</p><div class="catalog-card-commerce"><div class="catalog-card-price"><strong>${money(product.price, product.currency)}</strong>${discount ? `<b>-${discount}%</b>` : ''}</div><div class="catalog-card-rating" aria-label="${product.reviews ? `Rated ${product.rating.toFixed(1)} from ${product.reviews} reviews` : 'No reviews yet'}"><span aria-hidden="true">★</span><strong>${product.reviews ? product.rating.toFixed(1) : 'New'}</strong>${product.reviews ? `<small>(${reviewCount(product.reviews)})</small>` : ''}</div></div><div class="catalog-card-meta"><span><img src="/assets/icons/truck-fast.svg" alt=""> Delivery at checkout</span><span>${product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}</span></div><div class="catalog-card-actions"><button data-catalog-add="${escapeHtml(product.id)}" type="button" ${product.stock < 1 ? 'disabled' : ''}><img src="/assets/icons/cart-plus.svg" alt=""> Add to cart</button><button class="${compared ? 'active' : ''}" data-catalog-compare="${escapeHtml(product.id)}" type="button">${compared ? 'Compared' : 'Compare'}</button></div></div>
+      <div class="catalog-product-info"><div class="catalog-product-category">${escapeHtml(categoryLabel(product.category))}</div><a href="/products/${encodeURIComponent(product.id)}"><h3>${escapeHtml(product.name)}</h3></a><p>${escapeHtml(product.subtitle)} · ${escapeHtml(product.brand)}</p><div class="catalog-card-commerce"><div class="catalog-card-price"><strong>${money(product.price, product.currency)}</strong>${discount ? `<b>-${discount}%</b>` : ''}</div><div class="catalog-card-rating" aria-label="${product.reviews ? `Rated ${product.rating.toFixed(1)} from ${product.reviews} reviews` : 'No reviews yet'}"><span aria-hidden="true">★</span><strong>${product.reviews ? product.rating.toFixed(1) : 'New'}</strong>${product.reviews ? `<small>(${reviewCount(product.reviews)})</small>` : ''}</div></div><div class="catalog-card-meta"><span data-delivery-line data-price="${escapeHtml(String(product.price))}"><img src="/assets/icons/truck-fast.svg" alt=""> <span data-delivery-text>Delivery at checkout</span></span><span>${product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}</span></div><div class="catalog-card-actions"><button data-catalog-add="${escapeHtml(product.id)}" type="button" ${product.stock < 1 ? 'disabled' : ''}><img src="/assets/icons/cart-plus.svg" alt=""> Add to cart</button><button class="catalog-buy-now" data-catalog-buy="${escapeHtml(product.id)}" type="button" aria-label="Buy ${escapeHtml(product.name)} now" ${product.stock < 1 ? 'disabled' : ''}>Buy now</button><button class="${compared ? 'active' : ''}" data-catalog-compare="${escapeHtml(product.id)}" type="button">${compared ? 'Compared' : 'Compare'}</button></div></div>
     </article>`;
   }
 
@@ -351,6 +354,53 @@
       ),
     ];
     nav.innerHTML = `<button data-page="${Math.max(1, state.page - 1)}" ${state.page === 1 ? 'disabled' : ''}><img src="/assets/icons/chevron-left.svg" alt=""> Previous</button>${pages.map((page, index) => `${index && page - pages[index - 1] > 1 ? '<span>…</span>' : ''}<button class="${page === state.page ? 'active' : ''}" data-page="${page}">${page}</button>`).join('')}<button data-page="${Math.min(totalPages, state.page + 1)}" ${state.page === totalPages ? 'disabled' : ''}>Next <img src="/assets/icons/chevron-right.svg" alt=""></button>`;
+  }
+
+  // How the search was read: translated words, a fixed spelling, a price
+  // range said the local way, or "cheap". Each sentence is its own element so
+  // the page language can translate it.
+  function renderUnderstood(understood) {
+    const box = qs('#catalogUnderstood');
+    if (!box) return;
+    const lines = [];
+    const actions = [];
+    if (understood) {
+      const quoted = (text) => `“${text}”`;
+      if (understood.corrected && understood.query) {
+        lines.push(`Showing results for ${quoted(understood.query)}`);
+        if (understood.original) actions.push(['exact', `Search for ${quoted(understood.original)} instead`]);
+      }
+      for (const word of understood.translated || []) lines.push(`${quoted(word.from)} means ${word.to}`);
+      const low = understood.minPrice;
+      const high = understood.maxPrice;
+      if (understood.relaxedPrice) lines.push('No exact price match. Lowest prices first.');
+      else if (low !== null && high !== null) lines.push(`Prices between ${money(low)} and ${money(high)}`);
+      else if (high !== null) lines.push(`Prices up to ${money(high)}`);
+      else if (low !== null) lines.push(`Prices from ${money(low)}`);
+      if ((low !== null || high !== null) && !understood.relaxedPrice) actions.push(['all-prices', 'Show all prices']);
+      if (understood.cheap) {
+        lines.push('Lowest prices first');
+        const sort = qs('#catalogSort');
+        if (sort && sort.value === 'featured') sort.value = 'price-low';
+      }
+    }
+    box.dataset.query = understood?.withoutPrice || '';
+    box.dataset.original = understood?.original || '';
+    box.innerHTML = `${lines.map((line) => `<span>${escapeHtml(line)}</span>`).join('')}${actions
+      .map(([name, label]) => `<button data-understood-action="${name}" type="button">${escapeHtml(label)}</button>`).join('')}`;
+    box.hidden = lines.length === 0;
+  }
+
+  function searchAgain(query, exact = false) {
+    const value = String(query || '').trim();
+    if (!value) return;
+    qs('#catalogQuery').value = value;
+    qs('#searchInput').value = value;
+    state.params.set('q', value);
+    if (exact) state.params.set('exact', '1');
+    else state.params.delete('exact');
+    history.replaceState({}, '', `${location.pathname}?${state.params}`);
+    hydrateCatalog();
   }
 
   function renderActiveFilters(filters) {
@@ -423,13 +473,21 @@
     qs('#openCatalogFilters')?.setAttribute('aria-expanded', 'false');
   }
 
-  async function toggleWishlist(productId) {
+  // A guest's wishlist and comparison live in their session; this flag only
+  // says there is something to load, so other guests skip the request.
+  const guestLists = () => { try { return localStorage.getItem('classic-mart:guest-lists') === '1'; } catch { return false; } };
+  const markGuestLists = () => { try { localStorage.setItem('classic-mart:guest-lists', '1'); } catch { /* Storage is optional. */ } };
+
+  async function toggleWishlist(productId, source = null) {
+
     const wished = state.wishlist.has(productId);
     const payload = await api(
       `/api/v1/storefront/wishlist/${encodeURIComponent(productId)}`,
       { method: wished ? 'DELETE' : 'POST' },
     );
+    if (!wished && source) window.ClassicMartCart?.flyToWishlist?.(source);
     state.wishlist = new Set(payload.wishlist);
+    if (document.body.dataset.storefrontAuthenticated !== 'true') markGuestLists();
     renderProducts();
     showToast(wished ? 'Product removed from wishlist' : 'Product saved');
   }
@@ -441,6 +499,7 @@
       { method: compared ? 'DELETE' : 'POST' },
     );
     state.comparison = new Set(payload.comparison);
+    if (document.body.dataset.storefrontAuthenticated !== 'true') markGuestLists();
     renderProducts();
     showToast(
       compared ? 'Product removed from comparison' : 'Product added to comparison',
@@ -458,6 +517,7 @@
     if (categoryRadio) categoryRadio.checked = true;
     if (query) state.params.set('q', query);
     else state.params.delete('q');
+    state.params.delete('exact');
     if (category !== 'all') state.params.set('category', category);
     else state.params.delete('category');
     history.replaceState(
@@ -480,6 +540,12 @@
 
   function bindEvents() {
     let timer;
+    qs('#catalogUnderstood')?.addEventListener('click', (event) => {
+      const action = event.target.closest('[data-understood-action]')?.dataset.understoodAction;
+      const box = qs('#catalogUnderstood');
+      if (action === 'exact') searchAgain(box.dataset.original, true);
+      if (action === 'all-prices') searchAgain(box.dataset.query);
+    });
     qs('#searchForm')?.addEventListener('submit', (event) => {
       event.preventDefault();
       filterFromHeader(true);
@@ -497,6 +563,7 @@
           qs('#searchInput').value = query;
           if (query) state.params.set('q', query);
           else state.params.delete('q');
+          state.params.delete('exact');
           history.replaceState(
             {},
             '',
@@ -554,6 +621,12 @@
           }).catch(() => {});
         }
       }
+      const buy = event.target.closest('[data-catalog-buy]');
+      if (buy) {
+        const product = state.products.find((item) => item.id === buy.dataset.catalogBuy);
+        if (product && await addToCart(product, buy)) window.location.assign('/checkout');
+        return;
+      }
       const add = event.target.closest('[data-catalog-add]');
       if (add) {
         const product = state.products.find(
@@ -565,7 +638,7 @@
       const wishlist = event.target.closest('[data-catalog-wishlist]');
       if (wishlist) {
         try {
-          await toggleWishlist(wishlist.dataset.catalogWishlist);
+          await toggleWishlist(wishlist.dataset.catalogWishlist, wishlist);
         } catch (error) {
           if (error.message !== 'Authentication required') showToast(error.message, { type: 'error' });
         }
@@ -645,7 +718,7 @@
   async function hydrateCatalog() {
     try {
       const searchParameters = new URLSearchParams();
-      for (const name of ['q', 'category', 'brand', 'seller']) {
+      for (const name of ['q', 'category', 'brand', 'seller', 'exact']) {
         const value = state.params.get(name);
         if (value) searchParameters.set(name, value);
       }
@@ -659,7 +732,7 @@
       const visualProducts = await transferredVisualResults();
       const snapshot = !shouldSearch && visualProducts === null ? initialCatalogueSnapshot() : null;
       let payload = snapshot || await api(endpoint);
-      if (snapshot && document.body.dataset.storefrontAuthenticated === 'true') {
+      if (snapshot && (document.body.dataset.storefrontAuthenticated === 'true' || guestLists())) {
         const personal = await api('/api/v1/storefront/state?summary=1');
         payload = { ...snapshot, state: personal.state, csrfToken: personal.csrfToken };
       }
@@ -674,6 +747,7 @@
       populateHeaderCategories();
       renderCategoryDirectory();
       renderFilterCategories();
+      renderUnderstood(visualProducts === null ? payload.understood : null);
       applyFilters();
       if (visualProducts !== null) {
         const title = qs('#catalogTitle');

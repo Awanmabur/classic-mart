@@ -119,7 +119,6 @@
   async function load() {
     try {
       const payload = await api('/api/v1/storefront/state');
-      if (!payload.authenticated) { location.href = `/login?next=${encodeURIComponent('/wishlist')}`; throw new Error('Authentication required'); }
       products = payload.state.wishlistProducts || [];
       recommendations = payload.state.recommendations || [];
       csrfToken = payload.csrfToken || '';

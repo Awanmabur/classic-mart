@@ -1,5 +1,5 @@
 import { Device, User } from '../models/index.js';
-import { hashToken } from '../core/crypto.js';
+import { hashToken, randomToken } from '../core/crypto.js';
 import { AppError } from '../core/errors.js';
 import { hasPermission } from '../core/roles.js';
 import { env } from '../config/env.js';
@@ -14,6 +14,21 @@ import { requiresPrivilegedMfaForRequest } from './privileged-mfa-paths.js';
 
 export const SESSION_ABSOLUTE_MS = Object.freeze({ standard: 30 * 24 * 60 * 60_000, privileged: 12 * 60 * 60_000 });
 export const absoluteSessionLifetime = actor => (mfaRequiredForUser(actor, true) ? SESSION_ABSOLUTE_MS.privileged : SESSION_ABSOLUTE_MS.standard);
+
+// Replace a revoked or expired sign-in with an empty session. The page being
+// opened may be a form, so it needs a token that belongs to the new session.
+async function endSession(request, response) {
+  const flash = request.session.flash;
+  await new Promise((resolve, reject) => {
+    request.session.regenerate(error => (error ? reject(error) : resolve()));
+  });
+  if (flash) request.session.flash = flash;
+  if (response.locals.csrfToken) {
+    request.session.csrfToken = randomToken();
+    response.locals.csrfToken = request.session.csrfToken;
+  }
+  response.locals.user = null;
+}
 
 export async function loadUser(request, response, next) {
   try {
@@ -39,14 +54,12 @@ export async function loadUser(request, response, next) {
       actor.status !== 'active' ||
       request.session.tokenVersion !== actor.security.tokenVersion
     ) {
-      request.session.destroy(() => {});
-      response.locals.user = null;
+      await endSession(request, response);
       return next();
     }
 
     if (!device) {
-      request.session.destroy(() => {});
-      response.locals.user = null;
+      await endSession(request, response);
       return next();
     }
 
@@ -58,8 +71,7 @@ export async function loadUser(request, response, next) {
       device.revokedAt = new Date();
       device.revokedReason = 'session_expired';
       await device.save();
-      request.session.destroy(() => {});
-      response.locals.user = null;
+      await endSession(request, response);
       return next();
     }
 

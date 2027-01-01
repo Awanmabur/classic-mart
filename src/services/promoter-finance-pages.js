@@ -189,7 +189,7 @@ export async function loadPromoterFinancePage(request, pageId, { now = new Date(
     const scope = ledgerScope(state, market, query.search);
     const [documents, total] = await Promise.all([LedgerTransaction.find(cursorScope(scope, query.after)).sort(cursorSort()).limit(SIZE + 1).lean(), LedgerTransaction.countDocuments(scope)]);
     const paged = pageResult(documents, { limit: SIZE, total }); result = { items: paged.items.map(row => ledgerDto(row, state)), page: paged.page };
-    columns = ['Transaction', 'Recorded', 'Reference', 'Balance change', 'Currency']; rows = result.items.map(row => ({ id: row.publicId, cells: [row.publicId, date(row.createdAt), row.referencePublicId, money(row.deltaMinor), row.currency] }));
+    columns = ['Entry', 'Date', 'For', 'Balance change', 'Currency']; rows = result.items.map(row => ({ id: row.publicId, cells: [row.publicId, date(row.createdAt), row.referencePublicId, money(row.deltaMinor), row.currency] }));
   } else if (pageId === 'promoter-payouts') {
     const scope = { ...state.payoutScope }; if (query.status !== 'all') scope.status = query.status; if (query.search) scope.publicId = new RegExp(escaped(query.search), 'i');
     const [documents, total] = await Promise.all([Payout.find(cursorScope(scope, query.after)).select('publicId amountMinor currency status requestedAt createdAt completedAt').sort(cursorSort()).limit(SIZE + 1).lean(), Payout.countDocuments(scope)]);
@@ -203,7 +203,7 @@ export async function loadPromoterFinancePage(request, pageId, { now = new Date(
     columns = ['Order', 'Created', 'Payment', 'Verified payment', 'Fulfillment', 'Refund', 'Net commission']; rows = result.items.map(row => ({ id: row.publicId, cells: [row.publicId, date(row.createdAt), label(row.paymentState), row.paymentVerified ? date(row.paymentVerifiedAt) : 'Not recorded', label(row.fulfillmentState), label(row.refundState), money(row.commissionMinor)] }));
   } else if (pageId === 'promoter-traffic') {
     result = await aggregatePage(AttributionTouch, touchPipeline(actor, market, window, query), query.after, touchDto);
-    columns = ['Visit', 'Recorded', 'Link', 'Channel', 'Campaign', 'Status']; rows = result.items.map(row => ({ id: row.publicId, cells: [row.publicId, date(row.landedAt), row.linkPublicId, row.channel, row.campaignName, label(row.status)] }));
+    columns = ['Visit', 'Date', 'Link', 'Channel', 'Campaign', 'Status']; rows = result.items.map(row => ({ id: row.publicId, cells: [row.publicId, date(row.landedAt), row.linkPublicId, row.channel, row.campaignName, label(row.status)] }));
   }
   const performancePage = ['promoter-traffic', 'promoter-conversions', 'promoter-analytics'].includes(pageId);
   const analytics = performancePage ? await performance(actor, market, window) : null;
@@ -213,19 +213,19 @@ export async function loadPromoterFinancePage(request, pageId, { now = new Date(
     if ((query.after && (!/^[A-Za-z0-9_-]+$/.test(query.after) || Buffer.from(decoded).toString('base64url') !== query.after)) || !/^(0|[1-9]\d*)$/.test(decoded) || !Number.isSafeInteger(offset) || offset < 0 || offset > MAX_EXPORT_ROWS) throw new AppError('Analytics page is unavailable.', 422, 'PROMOTER_FILTER_INVALID');
     const items = channels.slice(offset, offset + SIZE), hasMore = offset + SIZE < channels.length;
     result = { items, page: { count: items.length, total: channels.length, hasMore, next: hasMore ? Buffer.from(String(offset + SIZE)).toString('base64url') : '' } };
-    columns = ['Channel', 'Recorded visits', 'Eligible visits', 'Attributed orders', 'Net commission']; rows = items.map(row => ({ id: row.key, cells: [row.key, String(row.visits), String(row.eligibleVisits), String(row.conversions), money(row.commissionMinor)] }));
+    columns = ['Channel', 'Visits', 'Eligible visits', 'Attributed orders', 'Net commission']; rows = items.map(row => ({ id: row.key, cells: [row.key, String(row.visits), String(row.eligibleVisits), String(row.conversions), money(row.commissionMinor)] }));
   }
   const base = '/promoter/' + pageId.replace('promoter-', '');
   const metrics = performancePage ? [
-    { label: 'Eligible visits', value: analytics.eligibleVisits, detail: 'Recorded visits after blocking rules in this period' },
+    { label: 'Eligible visits', value: analytics.eligibleVisits, detail: 'Real visits, without bots and your own clicks' },
     { label: 'Attributed orders', value: analytics.conversions, detail: 'Qualifying checkouts; payment status is shown separately' },
     { label: 'Verified paid orders', value: analytics.paidConversions, detail: 'Attributed orders with matching paid payment records, including refunds' },
     { label: 'Net commission', value: money(analytics.commissionMinor), detail: 'Commission estimates and earnings after reversals in this period' },
   ] : [
-    { label: 'Available balance', value: money(state.availableMinor), detail: 'Promoter payable ledger after payout reservations' },
+    { label: 'Available balance', value: money(state.availableMinor), detail: 'Ready to withdraw' },
     { label: 'Estimated commission', value: money(state.finance.estimatedMinor), detail: 'Pending commissions are not available for withdrawal' },
     { label: 'Payouts in progress', value: money(state.finance.inFlightPayoutMinor), detail: 'Requested, approved, submitting, submitted and unknown payouts' },
-    { label: pageId === 'promoter-commissions' ? 'Reversed commission' : 'Completed payouts', value: money(pageId === 'promoter-commissions' ? state.finance.reversedMinor : state.finance.paidPayoutMinor), detail: 'Recorded amounts in your programme currency' },
+    { label: pageId === 'promoter-commissions' ? 'Reversed commission' : 'Completed payouts', value: money(pageId === 'promoter-commissions' ? state.finance.reversedMinor : state.finance.paidPayoutMinor), detail: 'In your currency' },
   ];
   const nextQuery = new URLSearchParams({ search: query.search, status: query.status, period: query.period, after: result.page.next });
   return { kind: 'finance', pageId, market, currency: market.currency, timeZone: market.timeZone, availableMinor: state.availableMinor, finance: state.finance,
@@ -234,13 +234,13 @@ export async function loadPromoterFinancePage(request, pageId, { now = new Date(
     idempotencyKey: pageId === 'promoter-payouts' ? randomUUID() : '', period: query.period, range: { start: window.start, end: window.end }, analytics,
     ...(performancePage ? { trend: analytics.trend.map(row => ({ ...row, value: pageId === 'promoter-traffic' ? row.visits : row.commissionMinor,
       display: pageId === 'promoter-traffic' ? String(row.visits) : money(row.commissionMinor) })),
-      trendLabel: pageId === 'promoter-traffic' ? 'Eligible visits' : 'Net commission', trendDescription: 'Recorded results in the ' + market.timeZone + ' calendar.',
+      trendLabel: pageId === 'promoter-traffic' ? 'Eligible visits' : 'Net commission', trendDescription: 'Your results by day (' + market.timeZone + ' time).',
       periodOptions: [{ value: '30days', label: 'Last 30 days' }, { value: '7months', label: 'Last 7 months' }, { value: 'year', label: 'This year' }] } : {}), metrics, columns, rows,
     insights: [{ text: state.finance.unknownPayoutCount ? `${state.finance.unknownPayoutCount} payouts await reconciliation.` : 'Available funds use your programme ledger, after reservations and reversals.', href: '/promoter/payouts', label: 'Review payouts' },
       { text: 'Attributed checkouts and verified payments are tracked separately. Buyer contact details remain private.', href: '/promoter/conversions', label: 'Review attributed orders' }],
     health: { value: null, label: 'Programme finance', rows: [{ label: 'Country', value: market.country }, { label: 'Currency', value: market.currency }, { label: 'Unknown payouts', value: String(state.finance.unknownPayoutCount) }] },
-    workflow: [{ title: 'Review recorded earnings', text: 'Download your scoped commission or ledger records.', href: base + '/export.csv', label: 'Download report' },
-      { title: 'Request earned funds', text: 'Use a verified destination and an amount within your available ledger balance.', href: '/promoter/payouts#promoter-payout-request', label: 'Manage payouts' }],
+    workflow: [{ title: 'Check your earnings', text: 'Download your earnings.', href: base + '/export.csv', label: 'Download report' },
+      { title: 'Request earned funds', text: 'Choose your payout account and an amount you have available.', href: '/promoter/payouts#promoter-payout-request', label: 'Manage payouts' }],
     create: { label: pageId === 'promoter-payouts' ? 'Add payout destination' : 'Download report', href: pageId === 'promoter-payouts' ? '#promoter-payout-destination' : base + '/export.csv' },
     exportHref: base + '/export.csv?' + new URLSearchParams({ search: query.search, status: query.status, period: query.period }),
     filters: { search: query.search, status: query.status, after: query.after, period: query.period, params: { period: query.period }, statuses: query.statuses.length ? [{ value: 'all', label: 'All statuses' }, ...query.statuses.map(value => ({ value, label: label(value) }))] : [] },
@@ -300,7 +300,7 @@ export async function streamPromoterFinanceCsv(request, response, pageId) {
     response.type('text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="classic-mart-promoter-analytics.csv"');
     await writeCsv(response, ['Country', 'Currency', 'Time zone', 'Period start', 'Period end']);
     await writeCsv(response, [market.country, market.currency, market.timeZone, window.start.toISOString(), window.end.toISOString()]);
-    await writeCsv(response, ['Channel', 'Recorded visits', 'Eligible visits', 'Attributed orders', 'Net commission minor']);
+    await writeCsv(response, ['Channel', 'Visits', 'Eligible visits', 'Attributed orders', 'Net commission minor']);
     for (const row of report.byChannel.filter(row => !query.search || row.key.toLowerCase().includes(query.search.toLowerCase()))) if (!await writeCsv(response, [row.key, row.visits, row.eligibleVisits, row.conversions, row.commissionMinor])) return;
     await writeCsv(response, ['Period', 'Eligible visits', 'Net commission minor']);
     for (const row of report.trend) if (!await writeCsv(response, [row.key, row.visits, row.commissionMinor])) return;
@@ -318,7 +318,7 @@ export async function streamPromoterFinanceCsv(request, response, pageId) {
     const pipeline = pageId === 'promoter-traffic' ? touchPipeline(actor, market, window, query) : pageId === 'promoter-conversions' ? conversionPipeline(actor, market, window, query) : [...commissionPipeline(actor, market), { $match: commissionFilters(query) }];
     const total = await Model.aggregate([...pipeline, { $count: 'count' }]); count = total[0]?.count || 0;
     cursor = Model.aggregate([...pipeline, { $sort: { createdAt: 1, _id: 1 } }, { $limit: MAX_EXPORT_ROWS }]).cursor({ batchSize: 100 });
-    if (pageId === 'promoter-traffic') { headers = ['Visit', 'Recorded', 'Link', 'Channel', 'Campaign', 'Status']; values = row => { const dto = touchDto(row); return [dto.publicId, dto.landedAt?.toISOString(), dto.linkPublicId, dto.channel, dto.campaignName, dto.status]; }; }
+    if (pageId === 'promoter-traffic') { headers = ['Visit', 'Date', 'Link', 'Channel', 'Campaign', 'Status']; values = row => { const dto = touchDto(row); return [dto.publicId, dto.landedAt?.toISOString(), dto.linkPublicId, dto.channel, dto.campaignName, dto.status]; }; }
     else if (pageId === 'promoter-conversions') { headers = ['Order', 'Created', 'Payment', 'Payment verified', 'Verified payment date', 'Fulfillment', 'Refund', 'Currency', 'Net commission minor']; values = row => [row.publicId, row.createdAt?.toISOString(), row.paymentState, row.paymentVerified, row.paymentVerifiedAt?.toISOString(), row.fulfillmentState, row.refundState, row.currency, row.commissionMinor]; }
     else { headers = ['Commission', 'Order', 'Campaign', 'Product', 'Currency', 'Status', 'Gross minor', 'Reversed minor', 'Net minor', 'Paid minor', 'Appeal status']; values = row => { const dto = commissionDto(row); return [dto.publicId, dto.orderPublicId, dto.campaignName, dto.productPublicId, dto.currency, dto.status, dto.amountMinor, dto.reversedAmountMinor, dto.netMinor, dto.paidMinor, dto.appeal.status]; }; }
   }

@@ -6,7 +6,7 @@ import { hasPermission } from '../core/roles.js';
 import { env } from '../config/env.js';
 import { hashToken } from '../core/crypto.js';
 import { CountrySetting, Device, PlatformGrant, User } from '../models/index.js';
-import { primaryWorkspaceFor } from '../dashboard/access.js';
+import { operatesWorkspace } from '../dashboard/access.js';
 import { countryAdminAccess } from './country-admin-workspace-access.js';
 import { staffAccessReads } from './staff-access-reads.js';
 
@@ -48,8 +48,8 @@ export async function moderationAccess(request, { session = null, write = false,
     actor.role = grant.role; actor.operationalCountries = [...grant.operationalCountries];
   }
   if (!hasPermission(actor, 'catalogue:moderate') && !hasPermission(actor, 'trust:manage')) throw new AppError('Moderation permission is required.', 403, 'MODERATION_FORBIDDEN');
-  if (request.requiredOperationalWorkspace && primaryWorkspaceFor(actor) !== request.requiredOperationalWorkspace) throw new AppError('Your operational workspace changed. Reload before continuing.', 403, 'OPERATIONAL_WORKSPACE_CHANGED');
-  if (workspace && primaryWorkspaceFor(actor) !== 'moderator') throw new AppError('A Moderation account is required for this workspace.', 403, 'MODERATION_WORKSPACE_FORBIDDEN');
+  if (request.requiredOperationalWorkspace && !operatesWorkspace(actor, request.requiredOperationalWorkspace)) throw new AppError('Your operational workspace changed. Reload before continuing.', 403, 'OPERATIONAL_WORKSPACE_CHANGED');
+  if (workspace && !operatesWorkspace(actor, 'moderator')) throw new AppError('A Moderation account is required for this workspace.', 403, 'MODERATION_WORKSPACE_FORBIDDEN');
   if (!env.auth.simpleLogin) {
     if (!actor.emailVerifiedAt || !actor.onboardingCompletedAt) throw new AppError('Complete identity verification and onboarding first.', 403, 'ACCOUNT_UNAVAILABLE');
     if (env.security.privilegedMfaRequired && !await hasCurrentStrongSessionMfa(request, actor, { session })) throw new AppError('Use a passkey or authenticator before accessing Moderation operations.', 403, 'MFA_ENROLLMENT_REQUIRED');

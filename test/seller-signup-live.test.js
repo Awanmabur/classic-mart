@@ -94,7 +94,7 @@ test('seller registration survives verification, onboarding and later login with
       assert.equal(seller.phoneVerifiedAt, undefined, 'phone verification stays optional at signup');
       assert.equal(seller.platformAccessManagedAt, undefined);
       const store = await Store.findOne({ ownerUserId: seller._id });
-      assert.equal(store.status, 'pending_verification', 'public signup never approves a seller store');
+      assert.deepEqual([store.status, store.autoApproved], ['verified', true], 'a new store opens at once, marked as not checked by staff');
       assert.ok(await StoreMember.exists({ storeId: store._id, userId: seller._id, role: 'owner', status: 'active' }));
       await agent.get('/warehouse').set('accept', 'application/json').expect(403);
       await agent.get('/dashboard/super-overview').set('accept', 'application/json').expect(403);
@@ -185,12 +185,12 @@ test('seller registration survives verification, onboarding and later login with
       const addresses = await agent.get('/addresses').expect(200);
       assert.match(addresses.text, /Original Delivery Address/);
       const store = await Store.findOne({ ownerUserId: user._id });
-      assert.equal(store.status, 'pending_verification');
+      assert.deepEqual([store.status, store.autoApproved], ['verified', true]);
       const category = await Category.create({ publicId: `cat_enrol_${suffix}`, name: 'Enrolment Goods', slug: `enrol-${suffix}`, countries: ['UG'], active: true });
-      const product = await Product.create({ publicId: `prd_enrol_${suffix}`, storeId: store._id, ownerUserId: user._id, categoryId: category._id, title: 'Unverified Seller Draft',
-        slug: `unverified-${suffix}`, description: 'A real draft fixture verifies the enrolment never approves publishing.', countries: ['UG'], status: 'draft' });
-      const denied = await agent.post(`/seller/products/${product.publicId}/submit`).set('accept', 'application/json').type('form').send({ version: product.__v, _csrf: body._csrf }).expect(409);
-      assert.equal(denied.body.error.code, 'STORE_NOT_VERIFIED');
+      const product = await Product.create({ publicId: `prd_enrol_${suffix}`, storeId: store._id, ownerUserId: user._id, categoryId: category._id, title: 'Incomplete Seller Draft',
+        slug: `unverified-${suffix}`, description: 'A real draft fixture verifies the enrolment never publishes an incomplete product.', countries: ['UG'], status: 'draft' });
+      const denied = await agent.post(`/seller/products/${product.publicId}/submit`).set('accept', 'application/json').type('form').send({ version: product.__v, _csrf: body._csrf }).expect(422);
+      assert.equal(denied.body.error.code, 'VARIANT_REQUIRED');
       assert.equal((await Product.findById(product._id)).status, 'draft');
       const returning = request.agent(app), login = await returning.get('/login').expect(200);
       await returning.post('/login').type('form').send({ email: values.email, password, _csrf: csrf(login.text) }).expect(302).expect('location', '/seller/overview');

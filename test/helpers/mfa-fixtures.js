@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { previousTotpCode } from './totp.js';
 
 // Background/domain fixtures do not sign in, but must still represent an
 // actual persisted authenticator rather than merely toggling mfaEnabled.
@@ -12,8 +13,8 @@ export async function fixtureTotpSecurity() {
 }
 
 export async function enrollFixtureTotp(user, password) {
-  const { beginMfaEnrollment, confirmMfaEnrollment, totpCode } = await import('../../src/services/mfa.js');
+  const { beginMfaEnrollment, confirmMfaEnrollment } = await import('../../src/services/mfa.js');
   const enrollment = await beginMfaEnrollment(user._id, password);
-  const result = await confirmMfaEnrollment(user._id, totpCode(enrollment.secret, { time: Date.now() - 30_000 }));
+  const result = await confirmMfaEnrollment(user._id, await previousTotpCode(enrollment.secret));
   return { ...result, secret: enrollment.secret };
 }

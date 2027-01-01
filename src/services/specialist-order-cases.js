@@ -165,15 +165,15 @@ export async function loadSpecialistOrderCases(request, workspace) {
     columns: ['Referral', 'Order', 'Market', 'Department', 'Status'], rows: valid.map(row => ({ id: row.publicId,
       cells: [row.publicId, row.orderPublicId, row.country, human(row.department), human(row.status)], href: href({ record: row.publicId }) })),
     page: paged.page, pagination: { ...paged.page, nextHref: paged.page.hasMore ? href({ after: paged.page.next }) : '' },
-    metrics: [{ label: 'Order referrals', value: String(all), detail: 'Saved cases in this workspace and market scope' },
+    metrics: [{ label: 'Order referrals', value: String(all), detail: 'All cases' },
       { label: 'Awaiting owner', value: String(count('pending')), detail: 'Not yet claimed for investigation' },
       { label: 'In investigation', value: String(count('claimed')), detail: 'Claimed by an authorized specialist' },
-      { label: 'Responses returned', value: String(count('responded')), detail: 'Recorded findings sent to Support' }],
+      { label: 'Responses returned', value: String(count('responded')), detail: 'Answers sent to Support' }],
     insights: [{ text: 'An assessment returns evidence to Support. Refunds and delivery outcomes still require their actual verified records.', href: href({ status: 'pending' }), label: 'Review pending referrals' }],
     health: { label: 'Recorded response coverage', value: all ? Math.round(100 * count('responded') / all) : null,
       rows: [{ label: 'Awaiting response', value: String(count('pending') + count('claimed')) }, { label: 'Completed assessments', value: String(count('responded')) }] },
     workflow: [{ title: 'Claim the referral', text: 'Take ownership of a saved case within your current authority.' },
-      { title: 'Check its actual sources', text: 'Review the scoped order and evidence before recording a finding.' },
+      { title: 'Check the order', text: 'Read the order and the details before you answer.' },
       { title: 'Return your assessment', text: 'Support reviews your response and records the customer resolution separately.' }] };
 }
 

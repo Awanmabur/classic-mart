@@ -142,14 +142,14 @@ export async function loadCountryAdminSupportPage(request) {
     filters: { ...filter, country: context.country, params, statuses: ['all', ...SUPPORT_TICKET_STATUSES].map(value => ({ value, label: label(value) })),
       queues: ['all', ...SUPPORT_QUEUES].map(value => ({ value, label: label(value) })), priorities: ['all', ...PRIORITIES].map(value => ({ value, label: label(value) })),
       assignments: [{ value: 'all', label: 'All ownership' }, { value: 'mine', label: 'Assigned to you' }, { value: 'unassigned', label: 'Unassigned' }] },
-    metrics: [{ label: 'Open tickets', value: stats.open, detail: 'All active conversations in the authorized scope' },
+    metrics: [{ label: 'Open tickets', value: stats.open, detail: 'Conversations still open' },
       { label: 'Waiting for requester', value: stats.waiting, detail: 'Saved conversations awaiting a customer reply' },
-      { label: 'Escalations', value: stats.escalated, detail: 'Cases recorded for specialist attention' },
-      { label: 'Overdue tickets', value: stats.overdue, detail: 'Active cases beyond their recorded SLA' }],
+      { label: 'Escalations', value: stats.escalated, detail: 'Sent to a specialist' },
+      { label: 'Overdue tickets', value: stats.overdue, detail: 'Past their reply deadline' }],
     tableTitle: 'Support conversations', tableDescription: 'Saved customer requests in the currently authorized countries.', emptyText: 'No support requests match this view.',
     pagination: { ...paged.page, nextHref: paged.page.hasMore ? href(params, { after: paged.page.next }) : '' }, exportHref: BASE + '/export.csv?' + new URLSearchParams(params),
     insights: [{ text: stats.waiting + ' conversations are waiting for a requester reply.', href: href(params, { status: 'waiting_customer' }), label: 'Review waiting requests' }],
-    workflow: [{ title: 'Claim the conversation', text: 'An independent operator owns the request before replying or updating its workflow.' },
+    workflow: [{ title: 'Claim the conversation', text: 'Take the request first, then reply.' },
       { title: 'Save a public next step', text: 'The customer sees public replies in their saved support conversation. Internal notes stay with authorized staff.' },
       { title: 'Resolve or reopen with a reason', text: 'Every change and its audit record are saved together.' }], activityHref: '/admin/reports' };
 }

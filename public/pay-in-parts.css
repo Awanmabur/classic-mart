@@ -1,0 +1,63 @@
+/* Pay in parts: the box on a product and the plan pages. */
+.cm-parts-offer { margin: 10px 0 4px; padding: 14px; border: 1px solid #cfe3d6; border-radius: 18px; background: #f3faf5; display: grid; gap: 10px; }
+.cm-parts-offer[hidden] { display: none; }
+.cm-parts-offer p { margin: 0; font-size: 13px; color: #4f5965; line-height: 1.45; }
+.cm-parts-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cm-parts-head strong { font-size: 18px; color: #0f6b3b; }
+.cm-parts-badge { padding: 3px 10px; border-radius: 999px; background: #16834d; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .02em; }
+.cm-parts-weeks { display: flex; gap: 6px; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
+.cm-parts-weeks legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.cm-parts-weeks button { min-height: 40px; padding: 0 14px; border: 1px solid #b9d8c4; border-radius: 999px; background: #fff; color: #172033; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cm-parts-weeks button[aria-pressed="true"] { border-color: #16834d; background: #16834d; color: #fff; }
+.cm-parts-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 18px; border: 0; border-radius: 999px; background: #16834d; color: #fff; font: inherit; font-weight: 800; text-decoration: none; cursor: pointer; }
+.cm-parts-primary[disabled] { opacity: .6; cursor: progress; }
+.cm-parts-error { color: #b42318 !important; }
+
+.cm-plan-page { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.cm-plan-product { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 18px; align-items: start; }
+.cm-plan-product img { width: 140px; height: 140px; object-fit: cover; border-radius: 16px; background: #f1f3f5; }
+.cm-plan-product h2 { margin: 0 0 4px; font-size: 20px; }
+.cm-plan-product h2 a { color: inherit; text-decoration: none; }
+.cm-plan-variant { margin: 0 0 6px; color: #4f5965; }
+.cm-plan-total { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
+.cm-plan-total strong { font-size: 24px; color: #0f6b3b; }
+.cm-plan-total span { color: #4f5965; }
+.cm-plan-bar { appearance: none; width: 100%; height: 12px; border: 0; border-radius: 999px; background: #e3ece6; overflow: hidden; }
+.cm-plan-bar::-webkit-progress-bar { background: #e3ece6; border-radius: 999px; }
+.cm-plan-bar::-webkit-progress-value { background: #16834d; border-radius: 999px; }
+.cm-plan-bar::-moz-progress-bar { background: #16834d; border-radius: 999px; }
+.cm-plan-status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0 0; color: #4f5965; font-weight: 700; }
+.cm-plan-chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #eef1f4; color: #172033; font-size: 12px; font-weight: 800; }
+.cm-plan-chip.active, .cm-plan-chip.awaiting_deposit { background: #fff1e6; color: #9a3412; }
+.cm-plan-chip.ready, .cm-plan-chip.completed { background: #16834d; color: #fff; }
+.cm-plan-actions { display: grid; gap: 12px; }
+.cm-plan-actions h2 { margin: 0; font-size: 18px; }
+.cm-plan-actions button, .cm-plan-actions .button { min-height: 48px; border: 0; border-radius: 999px; background: #16834d; color: #fff; font: inherit; font-weight: 800; cursor: pointer; text-align: center; }
+.cm-plan-actions .cm-plan-secondary { background: #fff; color: #0f6b3b; border: 1px solid #16834d; }
+.cm-plan-next { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0; }
+.cm-plan-next strong { font-size: 24px; color: #172033; }
+.cm-plan-late { margin: 0; padding: 10px 12px; border-radius: 12px; background: #fff4e5; color: #8a4b00; }
+.cm-plan-schedule { grid-column: 1; }
+.cm-plan-schedule h2 { margin: 0 0 10px; font-size: 18px; }
+.cm-plan-schedule ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cm-plan-schedule li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 10px 4px; border-bottom: 1px solid #eef1f4; }
+.cm-plan-schedule li div { display: grid; }
+.cm-plan-schedule li small { color: #6b7480; }
+.cm-plan-schedule li em { font-style: normal; font-size: 12px; font-weight: 800; color: #6b7480; min-width: 40px; text-align: right; }
+.cm-plan-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #b9c3cc; }
+.cm-plan-schedule li.paid .cm-plan-dot { border-color: #16834d; background: #16834d; }
+.cm-plan-schedule li.paid em { color: #16834d; }
+.cm-plan-schedule li.due .cm-plan-dot { border-color: #ff6500; }
+.cm-plan-schedule li.due em { color: #c2410c; }
+.cm-plan-stop { margin: 14px 0 0; color: #4f5965; font-size: 14px; }
+.cm-plan-stop button { padding: 0; border: 0; background: none; color: #b42318; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.cm-plan-list { display: grid; gap: 10px; }
+.cm-plan-row { display: grid; gap: 8px; padding: 14px; border: 1px solid #e3e7eb; border-radius: 16px; color: inherit; text-decoration: none; background: #fff; }
+.cm-plan-row div:first-child { display: grid; gap: 4px; }
+.cm-plan-row small { color: #4f5965; }
+@media (max-width: 760px) {
+  .cm-plan-page { grid-template-columns: 1fr; }
+  .cm-plan-product { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+  .cm-plan-product img { width: 96px; height: 96px; }
+  .cm-plan-schedule { grid-column: auto; }
+}

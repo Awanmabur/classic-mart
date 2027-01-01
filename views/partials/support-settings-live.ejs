@@ -18,7 +18,7 @@ const checked = value => [true, 'true', 'on', '1'].includes(value);
 %>
 <section class="app-page role-page active support-settings-live support-fidelity-page" data-page="<%= supportPage.id %>" data-role="support" data-page-kind="settings">
   <div class="page-heading role-page-heading"><div><span class="eyebrow">Account preferences</span><h1><%= supportPage.title %></h1><p><%= supportPage.description %></p></div><div class="support-heading-actions">
-    <% if (countries.length) { %><form class="support-country-filter" method="get" action="<%= supportPage.href %>"><input type="hidden" name="section" value="<%= section %>"><label class="sr-only" for="supportSettingsCountry">Country scope</label><select id="supportSettingsCountry" name="country"><option value="" <%= selectedCountry === '' ? 'selected' : '' %>>All assigned countries</option><% for (const country of countries) { %><option value="<%= country.code %>" <%= country.code === selectedCountry ? 'selected' : '' %>><%= country.name || country.code %></option><% } %></select><button class="plain-link" type="submit">Apply</button></form><% } %>
+    <% if (countries.length) { %><form class="support-country-filter" method="get" action="<%= supportPage.href %>"><input type="hidden" name="section" value="<%= section %>"><label class="sr-only" for="supportSettingsCountry">Country</label><select id="supportSettingsCountry" name="country"><option value="" <%= selectedCountry === '' ? 'selected' : '' %>>All assigned countries</option><% for (const country of countries) { %><option value="<%= country.code %>" <%= country.code === selectedCountry ? 'selected' : '' %>><%= country.name || country.code %></option><% } %></select><button class="plain-link" type="submit">Apply</button></form><% } %>
     <a class="outline-button icon-button" href="/account/security"><svg aria-hidden="true"><use href="#i-shield"></use></svg>Security centre</a>
   </div></div>
   <% if (settings.error) { %><p class="server-flash error platform-flash" role="alert"><%= settings.error %></p><% } %>
@@ -34,7 +34,7 @@ const checked = value => [true, 'true', 'on', '1'].includes(value);
       <% if (section === 'profile') { %>
       <form class="panel form-panel role-settings-panel active" data-role-settings-panel="profile" method="post" action="/support/settings/profile">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= profile.version %>">
-        <div class="section-heading"><div><h2>Personal Information</h2><p class="form-intro">Keep the information shown across Classic Mart accurate and consistent.</p></div><% if (user?.emailVerifiedAt) { %><span class="verified-label"><svg aria-hidden="true"><use href="#i-check"></use></svg>Verified</span><% } %></div>
+        <div class="section-heading"><div><h2>Personal Information</h2><p class="form-intro">This is what people see about you on Classic Mart.</p></div><% if (user?.emailVerifiedAt) { %><span class="verified-label"><svg aria-hidden="true"><use href="#i-check"></use></svg>Verified</span><% } %></div>
         <div class="role-form-grid">
           <label>Display name<input name="name" value="<%= draft.name ?? profile.name ?? '' %>" minlength="2" maxlength="120" autocomplete="name" required></label>
           <label>Support team name<input name="teamName" value="<%= draft.teamName ?? profile.teamName ?? '' %>" maxlength="140" autocomplete="organization"></label>

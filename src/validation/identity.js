@@ -21,21 +21,27 @@ const notPersonalPassword = (input, ctx) => {
   if (problem) ctx.addIssue({ code: 'custom', message: problem, path: ['password'] });
 };
 
+// Codes are often pasted or typed as "123 456".
+const sixDigitCode = z.string().transform(value => value.replace(/[\s-]/g, ''))
+  .pipe(z.string().regex(/^\d{6}$/, 'Enter the six-digit code.'));
+
+const emailAddress = z.string('Enter your email address.').trim().max(254, 'That email address is too long.').email('Enter a valid email address, such as name@example.com.');
+
 export const signUpSchema = z
   .object({
-    name: trimmed(2, 120),
-    email: z.string().trim().email().max(254),
+    name: z.string('Enter your full name.').trim().min(2, 'Enter your full name.').max(120, 'That name is too long.'),
+    email: emailAddress,
     phone: z
-      .string()
+      .string('Enter your phone number.')
       .trim()
-      .min(8)
-      .max(30)
-      .regex(/^\+?[\d\s()-]+$/),
+      .transform(value => value.replaceAll('.', ' '))
+      .pipe(z.string().min(8, 'Enter your full phone number.').max(30, 'Enter a valid phone number.')
+        .regex(/^\+?[\d\s()-]+$/, 'Use only digits, spaces and + in your phone number.')),
     phoneCountry: z.string().trim().regex(/^[A-Z]{2}$/).optional(),
     accountType: z.enum(PUBLIC_ACCOUNT_TYPES).default('customer'),
     password: strongPassword,
     confirmPassword: z.string(),
-    acceptTerms: z.literal('on'),
+    acceptTerms: z.literal('on', 'Accept the Terms of Service and Privacy Policy to create an account.'),
     marketing: z.string().optional(),
     referralCode: z.string().trim().max(24).optional(),
   })
@@ -46,23 +52,26 @@ export const signUpSchema = z
   .superRefine(notPersonalPassword);
 
 export const loginSchema = z.object({
-  email: z.string().trim().email().max(254),
-  password: z.string().min(1).max(128),
+  email: z.string().trim().email('Enter a valid email address, such as name@example.com.').max(254, 'That email address is too long.'),
+  password: z.string('Enter your password.').min(1, 'Enter your password.').max(128, 'That password is too long.'),
   next: z.string().max(500).optional(),
 });
 
 export const codeSchema = z.object({
-  code: z.string().trim().regex(/^\d{6}$/),
+  code: sixDigitCode,
 });
 
 export const forgotSchema = z.object({
-  identity: trimmed(3, 254),
+  identity: z.string('Enter your email address or phone number.').trim()
+    .min(3, 'Enter your email address or phone number.').max(254, 'Enter a valid email address or phone number.'),
 });
+
+export const changeEmailSchema = z.object({ email: emailAddress });
 
 export const resetSchema = z
   .object({
     publicId: trimmed(10, 80),
-    code: z.string().trim().regex(/^\d{6}$/),
+    code: sixDigitCode,
     password: strongPassword,
     confirmPassword: z.string(),
   })

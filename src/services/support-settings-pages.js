@@ -28,9 +28,9 @@ export async function loadSupportSettingsPage(request) {
   const countries = context.country ? context.countries.filter(row => row.code === context.country) : context.countries;
   const rows = countries.flatMap(row => [
     { id: row.code + '-calendar', cells: ['Reporting calendar', row.code, row.timeZone] },
-    { id: row.code + '-urgent', cells: ['Urgent ticket SLA', row.code, '4 hours'] },
-    { id: row.code + '-high', cells: ['High priority ticket SLA', row.code, '12 hours'] },
-    { id: row.code + '-standard', cells: ['Standard ticket SLA', row.code, '48 hours'] },
+    { id: row.code + '-urgent', cells: ['Urgent ticket reply time', row.code, '4 hours'] },
+    { id: row.code + '-high', cells: ['High priority reply time', row.code, '12 hours'] },
+    { id: row.code + '-standard', cells: ['Standard reply time', row.code, '48 hours'] },
   ]);
   await assertSupportReadAccess(request, context);
   return { kind: 'settings', pageId: 'support-settings', context: supportPublicContext(context), country: context.country, timeZone: context.timeZone,

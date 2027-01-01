@@ -10,6 +10,8 @@ const schema = new Schema({
   idempotencyKey:{type:String,required:true,unique:true,immutable:true,maxlength:140},
   provider:{type:String,enum:['pesapal'],default:'pesapal',required:true},
   providerReference:{type:String,required:true,unique:true,index:true,maxlength:120},
+  // Set when the money is a part of a pay-in-parts plan; it is still ordinary wallet money.
+  payPlanPublicId:{type:String,maxlength:60,index:true,immutable:true},
   providerTrackingId:{type:String,index:true,maxlength:180,default:''},
   providerConfirmationCode:{type:String,maxlength:180,default:''},
   providerPaymentMethod:{type:String,maxlength:80,default:''},

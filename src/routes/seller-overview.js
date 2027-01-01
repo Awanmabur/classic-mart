@@ -7,6 +7,7 @@ import { canAccessWorkspace, allowedWorkspacesFor } from '../dashboard/access.js
 import { liveSellerAccountHeader as liveAccountHeader } from '../dashboard/live-account-header.js';
 import { sellerNavigation, SELLER_LIVE_ROUTES } from '../dashboard/seller-navigation.js';
 import { loadSellerOverview } from '../services/seller-overview.js';
+import { sellerCoach } from '../services/seller-coach.js';
 import { csvCell } from '../core/csv.js';
 
 const router = Router();
@@ -24,6 +25,11 @@ function reportingPeriod(request) {
   }
   return query.has('period') ? query.get('period') : undefined;
 }
+
+// The shop coach: what to prepare, restock, reprice or improve next.
+router.get('/api/v1/seller/coach', ...access, asyncHandler(async (request, response) => {
+  response.json(await sellerCoach(request));
+}));
 
 router.get('/seller/overview', ...access, asyncHandler(async (request, response) => {
   const json = request.accepts(['html', 'json']) === 'json';

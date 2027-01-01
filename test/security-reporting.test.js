@@ -14,9 +14,9 @@ const app = createApp(null);
 test('every response restricts browser capabilities and names a CSP report endpoint', async () => {
   const response = await request(app).get('/health/live').expect(200);
   assert.equal(response.headers['permissions-policy'], PERMISSIONS_POLICY);
-  for (const denied of ['geolocation=()', 'payment=()', 'usb=()', 'browsing-topics=()']) assert.ok(PERMISSIONS_POLICY.includes(denied), denied);
-  // Voice search, photo search and passkeys stay available to this origin only.
-  for (const allowed of ['microphone=(self)', 'camera=(self)', 'publickey-credentials-get=(self)']) assert.ok(PERMISSIONS_POLICY.includes(allowed), allowed);
+  for (const denied of ['payment=()', 'usb=()', 'browsing-topics=()']) assert.ok(PERMISSIONS_POLICY.includes(denied), denied);
+  // Voice search, photo search, delivery location pins and passkeys stay available to this origin only.
+  for (const allowed of ['microphone=(self)', 'camera=(self)', 'geolocation=(self)', 'publickey-credentials-get=(self)']) assert.ok(PERMISSIONS_POLICY.includes(allowed), allowed);
   assert.equal(response.headers['reporting-endpoints'], 'csp-endpoint="/csp-report"');
   const csp = response.headers['content-security-policy'];
   assert.match(csp, /report-uri \/csp-report/);

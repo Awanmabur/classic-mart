@@ -7,9 +7,12 @@ import { EventEmitter } from 'node:events';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import sharp from 'sharp';
+import { previousTotpCode } from './helpers/totp.js';
 
 const suffix = crypto.randomBytes(8).toString('hex');
 process.env.NODE_ENV = 'test';
+// This file covers the staff review steps, which MANUAL_APPROVALS turns on.
+process.env.MANUAL_APPROVALS = 'true';
 process.env.SIMPLE_LOGIN = 'false';
 process.env.PRIVILEGED_MFA_REQUIRED = 'true';
 process.env.MAIL_MODE = 'log';
@@ -77,7 +80,7 @@ test('Moderation catalogue uses real grants, evidence, independent review and se
       let secret;
       if (mfa) {
         const enrollment = await beginMfaEnrollment(user._id, password); secret = enrollment.secret;
-        await confirmMfaEnrollment(user._id, totpCode(secret, { time: Date.now() - 30_000 }));
+        await confirmMfaEnrollment(user._id, await previousTotpCode(secret));
         const enrolled = await User.findById(user._id).select('+security.mfaSecretEncrypted +security.mfaRecoveryCodeHashes');
         assert.equal(enrolled.security.mfaEnabled, true);
         assert.match(enrolled.security.mfaSecretEncrypted, /^v1:/);

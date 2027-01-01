@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
 import { AppError } from '../core/errors.js';
 
 let transporter;
@@ -80,7 +81,13 @@ async function submitMail(message) {
     const result = await transport.sendMail(message);
     if (!result.accepted?.length || result.rejected?.length) throw new Error('Recipient rejected');
     return result;
-  } catch {
+  } catch (error) {
+    // Fixed identifiers only: enough to tell a bad password (EAUTH, 535) from a
+    // blocked port (ETIMEDOUT) or a refused recipient (EENVELOPE, 550).
+    logger.error({
+      mailErrorCode: /^[A-Z]{2,30}$/.test(error?.code) ? error.code : 'UNKNOWN',
+      smtpStatus: Number.isInteger(error?.responseCode) ? error.responseCode : undefined,
+    }, 'Mail provider did not accept a message');
     throw new AppError('Email delivery failed. Please try again later.', 502, 'MAIL_DELIVERY_FAILED');
   }
 }

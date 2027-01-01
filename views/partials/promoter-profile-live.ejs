@@ -36,7 +36,7 @@
     <div class="role-settings-content">
       <form class="panel form-panel role-settings-panel <%= profileSection === 'profile' ? 'active' : '' %>" id="promoterPersonalInformation" method="post" action="/promoter/profile/identity">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="version" value="<%= promoterProfile.version %>">
-        <div class="section-heading"><div><h2>Personal Information</h2><p class="form-intro">Keep the information shown across Classic Mart accurate and consistent.</p></div><% if (profileVerification.status === 'verified') { %><span class="verified-label"><svg><use href="#i-check"></use></svg>Verified promoter</span><% } else { %><span class="role-status warn"><%= profileStatusLabel(profileVerification.status) %></span><% } %></div>
+        <div class="section-heading"><div><h2>Personal Information</h2><p class="form-intro">This is what people see about you on Classic Mart.</p></div><% if (profileVerification.status === 'verified') { %><span class="verified-label"><svg><use href="#i-check"></use></svg>Verified promoter</span><% } else { %><span class="role-status warn"><%= profileStatusLabel(profileVerification.status) %></span><% } %></div>
         <div class="role-form-grid">
           <label>Full name<input name="name" value="<%= identityDraft.name ?? profileActor.name %>" required minlength="2" maxlength="120" autocomplete="name"></label>
           <label>Display name<input name="publicName" value="<%= identityDraft.publicName ?? roleProfile.publicName ?? '' %>" maxlength="100" autocomplete="nickname"></label>
@@ -58,11 +58,11 @@
             <label>Audience location<input name="audienceLocation" value="<%= channelDraft.audienceLocation ?? profileVerification.audienceLocation ?? '' %>" maxlength="180" placeholder="For example, Kampala"></label>
             <label>Content categories<input name="niches" value="<%= channelDraft.niches ?? profileTextList(profileVerification.niches) %>" maxlength="611" placeholder="Technology, Fashion" aria-describedby="promoterChannelsHint" required></label>
           </div>
-          <p class="form-intro" id="promoterChannelsHint">Separate channels and categories with commas. Submitting updated details sends your promoter profile for review.</p>
+          <p class="form-intro" id="promoterChannelsHint">Separate channels and categories with commas. Sending your details turns on your promoter account.</p>
           <label class="check-label"><input type="checkbox" name="disclosureAccepted" required <%= ['on', 'true', '1', true].includes(channelDraft.disclosureAccepted) ? 'checked' : '' %>> I will clearly disclose sponsored and affiliate promotions.</label>
           <div class="role-create-actions">
             <% if (!['verified', 'submitted', 'appealed'].includes(profileVerification.status)) { %><button class="primary-button" type="submit" formnovalidate>Save Changes</button><% } %>
-            <button class="outline-button" type="submit" formaction="/promoter/profile/verification"><%= profileVerification.status === 'verified' ? 'Submit Updated Details for Review' : 'Submit for Verification' %></button>
+            <button class="outline-button" type="submit" formaction="/promoter/profile/verification"><%= profileVerification.status === 'verified' ? 'Save Updated Details' : 'Start Promoting' %></button>
           </div>
         </form>
         <div class="role-security-row"><span><svg><use href="#i-award"></use></svg></span><div><strong>Promoter verification</strong><small><%= profileStatusLabel(profileVerification.status) %><%= profileVerification.reason ? ' · ' + profileVerification.reason : '' %></small></div></div>

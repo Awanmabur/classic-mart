@@ -48,6 +48,10 @@ assurance merely because an old ciphertext is present.
 3. Keep `SIMPLE_LOGIN=false` and `PRIVILEGED_MFA_REQUIRED=true` in production.
    Use the existing independent session, token, data-encryption and security
    integrity secrets. No separate passkey secret or biometric API key is needed.
+   `MFA_PAUSED=true` is a temporary owner switch. Sign-in and staff pages stop
+   asking for a second factor and accounts rely on their password alone. Saved
+   factors are kept. Remove the setting and restart to restore every check;
+   people who signed in during the pause must then verify or sign in again.
 4. Configure `SMS_MODE=yoola` and `YOOLA_API_KEY` to offer real SMS. An optional
    approved `YOOLA_SENDER_ID` follows [the SMS setup](SMS.md). Development log
    codes are not production delivery. If SMS is unavailable, passkeys and

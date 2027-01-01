@@ -15,7 +15,7 @@ const developmentDataChecks=[
 ];
 if(!env.isProduction)configFailures.push('NODE_ENV must be production for launch sign-off');
 if(!env.security.launchCountries.length)configFailures.push('LAUNCH_COUNTRIES is empty');
-if(!env.security.privilegedMfaRequired)configFailures.push('PRIVILEGED_MFA_REQUIRED is not true');
+if(!env.security.privilegedMfaRequired)configFailures.push(env.security.mfaPaused?'MFA_PAUSED is on':'PRIVILEGED_MFA_REQUIRED is not true');
 if(env.security.siem.mode==='off')configFailures.push('SIEM_MODE is off');
 if(!env.pesapal.notificationId)configFailures.push('PESAPAL_IPN_ID is not configured');
 if(!env.security.idsEnabled||!env.security.ipsEnabled)configFailures.push('IDS/IPS must be enabled');

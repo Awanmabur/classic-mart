@@ -146,7 +146,8 @@ export async function sellerPromotionsPage(request, coupon = false) {
   const date = value => day(value, country.timeZone);
   request.store = store;
   const now = new Date();
-  const base = { ...scope(store), type: coupon ? 'voucher' : { $in: promotionTypes } };
+  // Group buy codes are made for each member automatically and are not listed here.
+  const base = { ...scope(store), type: coupon ? 'voucher' : { $in: promotionTypes }, groupBuyPublicId: { $exists: false } };
   const selected = filters(request, promotionStatuses);
   const query = { ...base, ...(selected.status ? { status: selected.status } : {}), ...(selected.search ? { $or: [{ name: { $regex: regex(selected.search), $options: 'i' } }, { code: { $regex: regex(selected.search), $options: 'i' } }] } : {}) };
   const eligibleProductIds = await ProductVariant.distinct('productId', { storeId: store._id, currency: store.currency, active: true });
@@ -199,10 +200,10 @@ export async function sellerSubscriptionPage(request) {
     ...operations, kind: 'growth', domain: 'subscription', store: publicStore(store), country: store.country, currency: store.currency, path: '/seller/subscription', plans: plans.map(({ _id, ...plan }) => plan), enrollment: current, enrollmentHistory: [], changeRequests, pendingRequests: pending,
     filters: selected, page: paged.page, columns: ['Plan request', 'Price', 'Billing cycle', 'Requested', 'Status'],
     rows: changeRequests.map(row => ({ id: row.publicId, cells: [row.planName, money(row.requestedPriceMinor, store.currency), label(row.requestedCadence), date(row.createdAt), label(row.status)], href: `#request-${encodeURIComponent(row.publicId)}` })),
-    metrics: [{ label: 'Current plan', value: current?.planName || 'No plan', detail: current ? label(current.status) : 'No enrollment recorded' }, { label: 'Plan price', value: current ? money(current.priceMinor, store.currency) : '—', detail: 'Stored enrollment price' }, { label: 'Available plans', value: String(plans.length), detail: `${store.country} · ${store.currency}` }, { label: 'Pending requests', value: String(pending), detail: 'Awaiting independent review' }],
+    metrics: [{ label: 'Current plan', value: current?.planName || 'No plan', detail: current ? label(current.status) : 'No plan chosen yet' }, { label: 'Plan price', value: current ? money(current.priceMinor, store.currency) : '—', detail: 'Stored enrollment price' }, { label: 'Available plans', value: String(plans.length), detail: `${store.country} · ${store.currency}` }, { label: 'Pending requests', value: String(pending), detail: 'Waiting for approval' }],
     create: { label: 'Compare Plans', href: '/seller/subscription#sellerGrowthEditor' },
     insights: [{ text: 'A change request goes to review. Activation follows approval and payment.', href: '/seller/subscription#sellerGrowthEditor', label: 'Compare Plans' }],
     health: { value: null, label: 'Subscription status', rows: [{ label: 'Enrollment', value: current ? label(current.status) : 'No enrollment' }, { label: 'Period ends', value: current?.currentPeriodEndsAt ? date(current.currentPeriodEndsAt) : 'Not recorded' }, { label: 'Pending changes', value: String(pending) }] },
-    workflow: [{ title: 'Compare available plans', text: 'Review the actual prices and benefits available for your market.', href: '/seller/subscription#sellerGrowthEditor', label: 'Compare Plans' }, { title: 'Request a change', text: 'Submit one request for independent review.', href: '/seller/subscription#sellerGrowthEditor', label: 'Request Change' }, { title: 'Follow the decision', text: 'Your current enrollment stays in place until approval and payment.', href: '/seller/subscription#sellerSubscriptionHistory', label: 'View History' }],
+    workflow: [{ title: 'Compare available plans', text: 'Compare prices and benefits.', href: '/seller/subscription#sellerGrowthEditor', label: 'Compare Plans' }, { title: 'Request a change', text: 'Send one request.', href: '/seller/subscription#sellerGrowthEditor', label: 'Request Change' }, { title: 'Follow the decision', text: 'Your current enrollment stays in place until approval and payment.', href: '/seller/subscription#sellerSubscriptionHistory', label: 'View History' }],
   };
 }

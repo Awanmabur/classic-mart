@@ -20,8 +20,8 @@
       <a class="text-button utility-text-link" href="/signup?role=promoter">Promoters Center</a>
       <a class="text-button" href="/track-order">Track Order</a>
       <a class="text-button" href="/help">Help &amp; Support</a>
-      <button aria-expanded="false" class="language-button" id="languageButton" type="button">
-        <img alt="" aria-hidden="true" src="/assets/icons/globe.svg"/> <%= country?.locale?.split('-')[0].toUpperCase() || 'EN' %> | <%= currency || country?.currency || 'UGX' %>
+      <button aria-expanded="false" aria-haspopup="menu" class="language-button" id="languageButton" type="button">
+        <img alt="" aria-hidden="true" src="/assets/icons/globe.svg"/> <span class="language-code" data-site-language-code translate="no">EN</span> | <span translate="no"><%= currency || country?.currency || 'UGX' %></span>
         <img alt="" aria-hidden="true" class="tiny-icon" src="/assets/icons/chevron-down.svg"/>
       </button>
     </nav>

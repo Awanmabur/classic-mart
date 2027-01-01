@@ -6,6 +6,8 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 
 process.env.NODE_ENV = 'test';
+// This file covers the staff review steps, which MANUAL_APPROVALS turns on.
+process.env.MANUAL_APPROVALS = 'true';
 process.env.SIMPLE_LOGIN = 'false';
 process.env.PRIVILEGED_MFA_REQUIRED = 'true';
 process.env.MAIL_MODE = 'log';

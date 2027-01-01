@@ -38,7 +38,7 @@
           <input name="_csrf" type="hidden" value="<%= csrfToken %>"/>
           <label class="auth-field">
             <span>Verification code</span>
-            <span class="auth-input-wrap"><img alt="" src="/assets/icons/circle-check.svg"/><input autocomplete="one-time-code" inputmode="numeric" maxlength="6" minlength="6" name="code" pattern="\d{6}" placeholder="Six-digit code" required type="text"/></span>
+            <span class="auth-input-wrap"><img alt="" src="/assets/icons/circle-check.svg"/><input autocomplete="one-time-code" inputmode="numeric" maxlength="12" minlength="6" name="code" pattern="[\d\s\-]{6,12}" placeholder="Six-digit code" required type="text"/></span>
           </label>
           <p aria-live="polite" class="auth-message<%= pageError ? ' error' : '' %> platform-flash" role="status"><%= pageError || flash?.message || '' %><% if (flash?.details) { %><small><%= flash.details %></small><% } %></p>
           <button class="auth-submit" type="submit">Verify My Phone</button>

@@ -93,7 +93,7 @@ test('Super Admin setup guides the current global grant to its own missing ident
       await client.get(destination).expect(200);
       await client.get('/super/overview').set('Accept', 'application/json').expect(200);
       const disable = await client.post('/account/mfa/disable').type('form').send({ _csrf: csrf(completed.text), currentPassword: password, code: '000000', next: destination }).expect(403);
-      assert.match(disable.text, /MFA REQUIRED/);
+      assert.match(disable.text, /MFA_REQUIRED/);
       assert.equal((await User.findById(user._id)).security.mfaEnabled, true);
     });
 

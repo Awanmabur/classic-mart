@@ -67,6 +67,10 @@ router.get(paths('/dashboard/wallet/return'),...gates,asyncHandler(async(request
   if(!topup&&tracking)topup=await WalletTopUp.findOne({providerTrackingId:tracking,userId:request.user._id});
   if(!topup)throw new AppError('Wallet top-up was not found.',404,'WALLET_TOPUP_NOT_FOUND');
   const verified=await verifyWalletTopUp(topup,tracking,request);
+  if(verified.payPlanPublicId){
+    setFlash(request,verified.status==='succeeded'?'success':verified.status==='failed'?'error':'info',verified.status==='succeeded'?'Payment received. Thank you.':verified.status==='failed'?'That payment did not go through. Try again.':'Your payment is being confirmed. Refresh this page in a minute.');
+    return response.redirect(`/pay-in-parts/${encodeURIComponent(verified.payPlanPublicId)}`);
+  }
   setFlash(request,verified.status==='succeeded'?'success':verified.status==='failed'?'error':'info',verified.status==='succeeded'?'Wallet top-up completed.':verified.status==='failed'?'Wallet top-up could not be verified.':'Wallet top-up is still being verified.');
   response.redirect(customerDashboardPath('wallet'));
 }));

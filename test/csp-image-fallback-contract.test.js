@@ -7,7 +7,6 @@ const generators = [
   "public/compare.js",
   "public/people-page.js",
   "public/wishlist.js",
-  "public/profile-page.js",
   "public/catalog-page.js",
   "public/cart-page.js",
   "public/product-preview.js",

@@ -5,6 +5,7 @@ import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import mongoose from 'mongoose';
 import request from 'supertest';
+import { previousTotpCode } from './helpers/totp.js';
 
 const suffix = crypto.randomBytes(8).toString('hex');
 process.env.NODE_ENV = 'test';
@@ -65,7 +66,7 @@ test('Country Admin Support uses genuine country grants, browser sessions and sa
         let secret;
         if (mfa) {
           secret = (await beginMfaEnrollment(user._id, password)).secret;
-          await confirmMfaEnrollment(user._id, totpCode(secret, { time: Date.now() - 30_000 }));
+          await confirmMfaEnrollment(user._id, await previousTotpCode(secret));
           const enrolled = await User.findById(user._id).select('+security.mfaSecretEncrypted');
           assert.ok(enrolled.security.mfaEnabled);
           assert.match(enrolled.security.mfaSecretEncrypted, /^v1:/);
@@ -187,7 +188,9 @@ test('Country Admin Support uses genuine country grants, browser sessions and sa
           String(buyer.user._id), String(admin.user._id), String(order._id), foreign.publicId]) {
           assert.ok(!serialized.includes(forbidden), forbidden);
         }
-        for (const entry of [superAdmin, supportOperator, buyer]) {
+        // The platform owner can open every workspace; other roles stay out.
+        await superAdmin.agent.get('/admin/support').set('accept', 'application/json').expect(200);
+        for (const entry of [supportOperator, buyer]) {
           await entry.agent.get('/admin/support').set('accept', 'application/json').expect(403);
           await assert.rejects(support.loadCountryAdminSupportPage(await core(entry)), error => error.status === 403);
         }

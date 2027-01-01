@@ -8,14 +8,14 @@ const qaPath = qa ? '/moderation/reports/qa/' + encodeURIComponent(qa.publicId) 
 const qaIndependent = qa && !qa.originalReviewerIsYou && !qa.storeConflict && qa.provenanceVerified;
 %>
 <section class="panel role-form-section moderation-report-controls">
-  <div class="role-panel-head compact"><div><h2><%= moderationPage.id === 'moderator-audit' ? 'Audit reporting period' : 'Moderation reports' %></h2><p>Review recorded decisions and independent quality outcomes within your assigned countries.</p></div></div>
+  <div class="role-panel-head compact"><div><h2><%= moderationPage.id === 'moderator-audit' ? 'Audit reporting period' : 'Moderation reports' %></h2><p>See decisions and their quality checks in your countries.</p></div></div>
   <form method="get" action="<%= reportPath %>" class="moderation-compact-filter moderation-queue-filter">
     <input type="hidden" name="country" value="<%= reportFlow.context?.country || '' %>"><% if (reportFlow.filters?.search) { %><input type="hidden" name="search" value="<%= reportFlow.filters.search %>"><% } %>
     <% if (moderationPage.id !== 'moderator-audit') { %><label for="moderationReportType">Report<select id="moderationReportType" name="report"><% for (const option of reportFlow.reportOptions || []) { %><option value="<%= option.value %>" <%= option.value === reportFlow.report ? 'selected' : '' %>><%= option.label %></option><% } %></select></label><% } %>
     <label for="moderationReportPeriod">Period<select id="moderationReportPeriod" name="period"><% for (const option of reportFlow.periodOptions || []) { %><option value="<%= option.value %>" <%= option.value === reportFlow.period ? 'selected' : '' %>><%= option.label %></option><% } %></select></label>
     <button class="primary-button" type="submit">View report</button><a class="outline-button" href="<%= reportFlow.exportHref %>">Download CSV</a>
   </form>
-  <p class="form-intro">Decision quality is upheld outcomes divided by completed independent quality reviews. An empty sample shows no observations. CSV downloads include all matching records and public references; identity documents, customer contacts and internal notes stay private.</p>
+  <p class="form-intro">Decision quality is the share of checked decisions that were right. CSV downloads include all matching records and public references; identity documents, customer contacts and internal notes stay private.</p>
 </section>
 <% if (qa) { %>
 <section class="panel role-form-section moderation-qa-detail" id="moderation-qa-review">

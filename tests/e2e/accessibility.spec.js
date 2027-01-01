@@ -61,22 +61,25 @@ test('public pages retain the approved palette across marketing and account entr
   await expect(page.locator('.search-button')).toHaveCSS('background-color', orange);
   await expect(page.locator('.search-button')).toHaveCSS('color', onOrange);
   await expect(page.locator('.browse-button')).toHaveCSS('color', onOrange);
-  await expect(page.locator('.promo-tech strong')).toHaveCSS('color', 'rgb(8, 122, 118)');
-  await expect(page.locator('.promo-beauty strong')).toHaveCSS('color', 'rgb(237, 88, 63)');
   await expect(page.locator('#trendingGrid .badge-red').first()).toHaveCSS('background-color', 'rgb(239, 68, 68)');
   await expect(page.locator('#trendingGrid .price strong').first()).toHaveCSS('color', 'rgb(255, 77, 46)');
   await expect(page.locator('#trendingGrid .add-cart').first()).toHaveCSS('color', orange);
   await expect(page.locator('.newsletter')).toHaveCSS('background-color', 'rgb(7, 150, 144)');
   await expect(page.locator('.newsletter')).toHaveCSS('color', 'rgb(255, 255, 255)');
-  expect(await page.locator('.hero-slide-a').evaluate(element =>
-    getComputedStyle(element, '::before').backgroundColor)).toBe('rgb(0, 164, 156)');
+  // Banner backgrounds are the item photos themselves, never a flat colour.
+  const photoFills = banner => banner.evaluate(element => {
+    const photo = element.querySelector(':scope > img'), frame = element.getBoundingClientRect(), box = photo.getBoundingClientRect();
+    return photo.naturalWidth > 0 && getComputedStyle(photo).objectFit === 'cover'
+      && Math.abs(box.width - frame.width) <= 1 && Math.abs(box.height - frame.height) <= 1;
+  });
+  expect(await photoFills(page.locator('.hero-slide-a').first())).toBe(true);
+  for (const card of await page.locator('.promo-card').all()) expect(await photoFills(card)).toBe(true);
 
   await page.getByRole('button', { name: 'Slide 3', exact: true }).click();
   const thirdSlide = page.locator('.hero-slide-c');
   await expect(thirdSlide).toHaveAttribute('aria-hidden', 'false');
   await expect(thirdSlide.getByRole('heading', { level: 2 })).toBeInViewport();
-  expect(await thirdSlide.evaluate(element =>
-    getComputedStyle(element, '::before').backgroundColor)).toBe('rgb(214, 117, 94)');
+  expect(await photoFills(thirdSlide)).toBe(true);
 
   await page.goto('/products', { waitUntil: 'networkidle' });
   await expect(page.locator('.search-button')).toHaveCSS('background-color', orange);
@@ -123,9 +126,8 @@ test('mobile promotional images stay inside their own cards with reduced motion'
       expect(card.imageWidth, label).toBeLessThanOrEqual(card.width);
       expect(card.left, label).toBeGreaterThanOrEqual(-1);
       expect(card.top, label).toBeGreaterThanOrEqual(-1);
-      // The approved composition clips two pixels at the right and nine at the bottom.
-      expect(card.right, label).toBeLessThanOrEqual(3);
-      expect(card.bottom, label).toBeLessThanOrEqual(10);
+      expect(card.right, label).toBeLessThanOrEqual(1);
+      expect(card.bottom, label).toBeLessThanOrEqual(1);
     }
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `${width}px homepage reflow`).toBeLessThanOrEqual(2);

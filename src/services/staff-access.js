@@ -10,7 +10,7 @@ import { addOutboxEvent } from './outbox.js';
 import { createApproval, currentAdministrativeAuthority } from './stage9.js';
 import { currentCustomerAccess } from './customer-access.js';
 import { writeAudit } from './audit.js';
-import { strongMfaFence } from './mfa-policy.js';
+import { staffMfaFence } from './mfa-policy.js';
 import { hasCurrentStrongMfa, hasCurrentStrongSessionMfa } from './mfa-assurance.js';
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
@@ -81,7 +81,7 @@ export async function acceptPlatformStaffInvitation(request, token) {
     if (!actor.emailVerifiedAt || !actor.phoneVerifiedAt || !actor.onboardingCompletedAt) throw new AppError('Complete verified staff identity first.',409,'STAFF_VERIFICATION_REQUIRED');
     if (!await hasCurrentStrongSessionMfa(request, actor, { session })) throw new AppError('Enroll and verify a passkey or authenticator before accepting privileged staff access.',409,'STAFF_MFA_REQUIRED');
     const factorFence = await User.updateOne({ _id: actor._id, status: 'active', 'security.tokenVersion': actor.security.tokenVersion,
-      $and: [strongMfaFence()] }, { $inc: { __v: 1 } }, { session });
+      $and: [staffMfaFence()] }, { $inc: { __v: 1 } }, { session });
     if (factorFence.modifiedCount !== 1) throw new AppError('Your staff MFA changed. Reload before continuing.',409,'STAFF_MFA_REQUIRED');
     if (['seller','business','promoter','delivery','super_admin'].includes(actor.role)) throw new AppError('Use a dedicated staff account.',409,'STAFF_DEDICATED_ACCOUNT_REQUIRED');
     const inviter = await User.findById(invitation.invitedByUserId).select('+operationalCountries').session(session);

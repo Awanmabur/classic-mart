@@ -88,7 +88,7 @@ test('Country Admin catalogue edits and independent review claims use current so
       assert.equal(flow.canEdit, true); assert.deepEqual(flow.affectedCountries, ['UG']);
       assert.equal(flow.record.createdByUserId, undefined); assert.equal(flow.record._id, undefined);
       await assert.rejects(edit(category, { countries: ['UG', 'TZ'] }), error => error.code === 'COUNTRY_ADMIN_CATALOGUE_COUNTRY_FORBIDDEN');
-      await assert.rejects(edit(category, { countries: [] }), error => error.name === 'ZodError');
+      await assert.rejects(edit(category, { countries: [] }), error => error.code === 'COUNTRY_ADMIN_CATALOGUE_COUNTRY_FORBIDDEN');
       await assert.rejects(edit(category, { parentId: category.publicId }), error => error.code === 'COUNTRY_ADMIN_CATALOGUE_FIELD_FORBIDDEN');
       await assert.rejects(edit(category, { sortOrder: -1 }), error => error.code === 'COUNTRY_ADMIN_CATALOGUE_FIELD_FORBIDDEN');
       await assert.rejects(edit(category, { attributes: [] }), error => error.code === 'COUNTRY_ADMIN_CATEGORY_ATTRIBUTES_IN_USE');

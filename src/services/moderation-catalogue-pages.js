@@ -8,6 +8,7 @@ import { writeAudit } from './audit.js';
 import { reviewerProductDetail } from './product-moderation.js';
 import { reviewerVerificationRecord, verificationDetail } from './seller-verification.js';
 import { csvCell } from '../core/csv.js';
+import { requestWith } from '../core/request-view.js';
 
 const SIZE = 25;
 const PATHS = { 'moderator-products': '/moderation/products', 'moderator-sellers': '/moderation/verifications' };
@@ -86,9 +87,9 @@ export async function loadModerationCataloguePage(request, pageId, { forPageResp
   const params = { country: context.country,assignment: query.assignment,risk: query.risk }, path = PATHS[pageId], exportParams = new URLSearchParams({ ...params,status: query.status,search: query.search });
   const queueLink = values => path + '?' + new URLSearchParams({ ...params,...values });
   return { kind: 'catalogue',pageId,context: moderationPublicContext(context),country: context.country,items,page: result.page,selected,
-    metrics: [{ label: 'Awaiting review',value: stats.total,detail: 'All records within the selected scope' },
+    metrics: [{ label: 'Awaiting review',value: stats.total,detail: 'In the countries you chose' },
       { label: 'High risk',value: stats.high,detail: products ? 'Restricted or second review required' : 'Business verification cases' },
-      { label: 'Assigned to you',value: stats.mine,detail: 'Current claimed cases' },{ label: 'Unassigned',value: stats.unassigned,detail: 'Ready for independent assignment' }],
+      { label: 'Assigned to you',value: stats.mine,detail: 'Current claimed cases' },{ label: 'Unassigned',value: stats.unassigned,detail: 'Nobody is working on these yet' }],
     columns: products ? ['Product','Seller','Risk','Assigned','Status'] : ['Seller','Country','Submitted','Assigned','Status'],
     rows: items.map(row => ({ id: row.publicId,href: path + '/' + encodeURIComponent(row.publicId) + '?' + new URLSearchParams(params),
       cells: products ? [row.title,row.store.name,row.risk === 'high' ? 'High risk' : 'Standard',row.assignment,label(row.status)]
@@ -96,13 +97,13 @@ export async function loadModerationCataloguePage(request, pageId, { forPageResp
     filters: { ...query,country: context.country,params,assignments: [{ value: 'all',label: 'All assignments' },{ value: 'mine',label: 'Assigned to you' },{ value: 'unassigned',label: 'Unassigned' }],
       risks: [{ value: 'all',label: 'All risk levels' },{ value: 'high',label: 'High risk' },{ value: 'standard',label: 'Standard' }],
       statuses: (products ? ['all','submitted'] : ['all','submitted','appealed']).map(value => ({ value,label: value === 'all' ? 'All' : label(value) })) },
-    tableTitle: products ? 'Product review queue' : 'Seller verification queue',tableDescription: 'Current source records in your authorized countries.',
+    tableTitle: products ? 'Product review queue' : 'Seller verification queue',tableDescription: 'In the countries you review.',
     exportHref: path + '/export.csv?' + exportParams,emptyText: 'No review cases match this view.',
     insights: [{ text: stats.unassigned + ' cases have no reviewer assignment.',href: queueLink({ assignment: 'unassigned' }),label: 'Review unassigned cases' },
       { text: stats.high + ' cases require additional scrutiny.',href: queueLink({ risk: 'high' }),label: 'Review high-risk cases' }],
     health: { label: 'Review queue',value: null,rows: [{ label: 'Pending',value: stats.total },{ label: 'Claimed by you',value: stats.mine }],note: 'Queue counts reflect recorded assignments and current source state.' },
-    workflow: [{ title: 'Claim independently',text: 'Store owners and current or invited staff cannot decide their own cases.' },
-      { title: products ? 'Validate the listing' : 'Check current evidence',text: products ? 'Review the category policy, images, variants and available stock.' : 'Required documents must belong to this verification.' },
+    workflow: [{ title: 'Claim it',text: 'Store owners and current or invited staff cannot decide their own cases.' },
+      { title: products ? 'Validate the listing' : 'Check the documents',text: products ? 'Review the category policy, images, variants and available stock.' : 'Required documents must belong to this verification.' },
       { title: 'Record a reasoned decision',text: 'Decisions persist together with the seller notice, audit and a quality review record.' }],activityHref: '/moderation/audit' };
 }
 
@@ -122,7 +123,7 @@ export async function streamModerationCatalogueCsv(request,response,pageId) {
     const current=await moderationAccess(request,{session,country:context.country});await fenceModerationAccess(current,session);
     await writeAudit(request,'moderation.catalogue_exported',{session,actor:current.actor,targetType:'moderation_export',country:context.country||context.countries[0].code,metadata:{pageId}});
   }); } finally { await session.endSession(); }
-  const pageRequest = { ...request,query: { ...request.query,after: '' },params: {} };
+  const pageRequest = requestWith(request, { query: { ...request.query,after: '' },params: {} });
   let flow = await loadModerationCataloguePage(pageRequest,pageId);
   await assertModerationReadAccess(request,context);
   response.type('text/csv').set('Content-Disposition','attachment; filename="classic-mart-moderation-catalogue.csv"');

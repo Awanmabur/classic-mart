@@ -18,7 +18,7 @@ router.get('/promoter/overview/summary.csv', ...promoterPageGates(), asyncHandle
   const cell = csvCell;
   const rows = [['Country', 'Currency', 'Time zone', 'Period'], [overview.market.country, overview.currency, overview.timeZone, overview.period],
     ['Metric', 'Value'], ...overview.metrics.map(metric => [metric.label, metric.value]), ['Recorded this month minor', overview.monthEarnedMinor],
-    ['Period', 'Recorded visits', 'Net commission minor'], ...overview.analytics.trend.map(row => [row.key, row.visits, row.commissionMinor])];
+    ['Period', 'Visits', 'Net commission minor'], ...overview.analytics.trend.map(row => [row.key, row.visits, row.commissionMinor])];
   await writeAudit(request, 'promoter.overview_exported', { targetType: 'user', targetPublicId: request.user.publicId, country: overview.market.country });
   return response.type('text/csv').set('Content-Disposition', 'attachment; filename="classic-mart-promoter-overview.csv"').send(rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n');
 }));

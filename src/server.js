@@ -38,6 +38,7 @@ async function start() {
       resolve();
     });
   });
+  if (env.security.mfaPaused) logger.warn('MFA_PAUSED is on: accounts are protected by their password only');
   if (!shuttingDown) logger.info({ port: env.port }, 'Classic Mart ready');
 }
 

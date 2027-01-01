@@ -75,6 +75,6 @@ export async function sellerSkuProfitability({ store, limit = 100 }) {
       knownGrossContributionMinor: totalKnownReceivableMinor - totalKnownCostMinor,
       knownNetContributionMinor: totalKnownReceivableMinor - totalKnownCostMinor - totalKnownRefundSellerMinor,
     },
-    methodology: 'Contribution uses immutable order-line cost snapshots. Legacy lines without a historical cost snapshot are excluded from margin math, never treated as zero cost. Completed refund seller-receivable reversals are deducted; returned-stock cost recovery is not assumed.',
+    methodology: 'Profit uses what each item cost you when it was sold. Older sales without a saved cost are left out. Completed refund seller-receivable reversals are deducted; returned-stock cost recovery is not assumed.',
   };
 }

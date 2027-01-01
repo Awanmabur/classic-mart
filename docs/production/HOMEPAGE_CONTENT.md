@@ -25,6 +25,8 @@ stock. The catalogue also enforces an active category, verified same-market
 store, approved brand where applicable and required product approval. Stock must
 be held in an active warehouse in that market. Images come from approved public
 product media; a missing image uses the clearly generic image placeholder.
+The full-size photo fills the whole slide behind a neutral shade that keeps the
+white text readable; the small category banners beside it work the same way.
 Titles and descriptions are the actual product's saved data. The action opens
 that product. Long catalogue copy is visually limited to three lines so the
 product link stays visible; the product page retains the complete text.

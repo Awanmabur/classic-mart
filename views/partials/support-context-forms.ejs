@@ -5,7 +5,7 @@
   <div class="role-form-grid">
     <div><span>Customer</span><strong><%= safeSupportRecord.name || 'Account holder' %></strong></div><div><span>Account</span><strong><%= safeSupportRecord.status.replaceAll('_', ' ') %></strong></div>
     <div><span>Email</span><strong><%= safeSupportRecord.emailMasked || 'Unavailable' %></strong></div><div><span>Phone</span><strong><%= safeSupportRecord.phoneMasked || 'Unavailable' %></strong></div>
-    <div><span>Scoped orders</span><strong><%= safeSupportRecord.orderCount %></strong></div><div><span>Scoped cases</span><strong><%= safeSupportRecord.ticketCount %></strong></div>
+    <div><span>Orders</span><strong><%= safeSupportRecord.orderCount %></strong></div><div><span>Support tickets</span><strong><%= safeSupportRecord.ticketCount %></strong></div>
   </div>
   <% if (contextFlow.contactDisclosure) { const disclosed = contextFlow.contactDisclosure; %>
   <div class="role-form-grid"><div><span>Case authorized email</span><strong><%= disclosed.email %></strong></div><div><span>Case authorized phone</span><strong><%= disclosed.phone %></strong></div><p class="wide form-intro">Access recorded for case <%= disclosed.ticketPublicId %>. Contact details are shown only in this response.</p></div>

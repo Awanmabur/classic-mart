@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Product, Store, StoreMember, Category, Brand, ProductVariant, ProductMedia, StockItem, Warehouse, Notification, User, ModerationQaReview } from '../models/index.js';
+import { isSoleSuperAdministrator } from './sole-administrator.js';
 import { AppError } from '../core/errors.js';
 import { requestWithQuery } from '../core/request-scope.js';
 import { publicId } from '../core/ids.js';
@@ -43,7 +44,7 @@ export async function reviewerProductDetail(value, id) {
 async function independent(user, product, store, session) {
   if ([product.ownerUserId, store.ownerUserId].some(id => String(id) === String(user._id)) ||
     await StoreMember.exists({ storeId: store._id, userId: user._id, status: { $in: ['active', 'invited'] } }).session(session)) {
-    throw new AppError('An independent reviewer must handle this product.', 403, 'REVIEW_CONFLICT_OF_INTEREST');
+    throw new AppError('Someone else must handle this product, because you are involved in it.', 403, 'REVIEW_CONFLICT_OF_INTEREST');
   }
 }
 async function notify(store, product, session, message) {
@@ -70,7 +71,7 @@ export async function reviewProduct(request, action) {
       const assigned = String(moderation.assignedUserId || '') === String(request.user._id);
       const now = new Date(); let historyAction = action;
       if (action === 'claim') {
-        if (String(moderation.firstApprovalByUserId || '') === String(request.user._id)) throw new AppError('A different reviewer must complete the second review.', 409, 'MODERATION_FOUR_EYES');
+        if (String(moderation.firstApprovalByUserId || '') === String(request.user._id) && !await isSoleSuperAdministrator(access.actor, session)) throw new AppError('A different reviewer must complete the second review.', 409, 'MODERATION_FOUR_EYES');
         if (moderation.assignedUserId && !assigned) throw new AppError('Another reviewer has claimed this product.', 409, 'MODERATION_ALREADY_CLAIMED');
         moderation.assignedUserId = request.user._id; moderation.assignedAt = now;
       } else {
@@ -86,9 +87,11 @@ export async function reviewProduct(request, action) {
           if (input.decision === 'approve' && restricted && !moderation.firstApprovalByUserId) {
             moderation.firstApprovalByUserId = request.user._id; moderation.firstApprovalAt = now; moderation.firstApprovalReason = input.reason;
             moderation.secondReviewRequired = true; moderation.riskLevel = 'high'; historyAction = 'first_approval';
-            await notify(store, product, session, 'The first review is approved. A second independent reviewer must complete approval.');
+            await notify(store, product, session, 'First approval done. A second person must also approve it.');
           } else {
-            if (input.decision === 'approve' && restricted && String(moderation.firstApprovalByUserId) === String(request.user._id)) throw new AppError('A different reviewer must complete final approval.', 409, 'MODERATION_FOUR_EYES');
+            const sameReviewer = input.decision === 'approve' && restricted && String(moderation.firstApprovalByUserId) === String(request.user._id);
+            if (sameReviewer && !await isSoleSuperAdministrator(access.actor, session)) throw new AppError('A different reviewer must complete final approval.', 409, 'MODERATION_FOUR_EYES');
+            moderation.soleAdministratorReview = sameReviewer || undefined;
             product.status = input.decision === 'approve' ? 'approved' : input.decision === 'changes' ? 'changes_requested' : 'rejected';
             moderation.reviewedAt = now; moderation.reviewedByUserId = request.user._id; moderation.reason = input.reason;
             moderation.secondReviewRequired = false; historyAction = input.decision;
@@ -105,7 +108,8 @@ export async function reviewProduct(request, action) {
       moderation.reviewHistory.push({ action: historyAction, actorUserId: request.user._id, reason: input?.reason || '', at: now });
       moderation.reviewHistory = moderation.reviewHistory.slice(-200);
       product.markModified('status'); product.increment(); await product.save({ session });
-      await writeAudit(request, 'catalogue.product_' + historyAction, { session, targetType: 'product', targetPublicId: product.publicId, country: store.country });
+      await writeAudit(request, 'catalogue.product_' + historyAction, { session, targetType: 'product', targetPublicId: product.publicId, country: store.country,
+        ...(moderation.soleAdministratorReview && historyAction === 'approve' ? { metadata: { soleAdministrator: true } } : {}) });
       result = product;
     });
     if (action === 'decision') await clearStorefrontCache();

@@ -5,7 +5,7 @@ export const CUSTOMER_ROUTES = Object.freeze({
   returns: '/returns', support: '/support', profile: '/profile',
   categories: '/categories', cart: '/cart', notifications: '/notifications', club: '/club',
 });
-export const PUBLIC_CUSTOMER_PAGES = Object.freeze(new Set(['categories', 'cart', 'returns']));
+export const PUBLIC_CUSTOMER_PAGES = Object.freeze(new Set(['categories', 'cart', 'returns', 'wishlist']));
 export function customerRoute(page = 'dashboard') {
   return CUSTOMER_ROUTES[page] || CUSTOMER_ROUTES.dashboard;
 }
